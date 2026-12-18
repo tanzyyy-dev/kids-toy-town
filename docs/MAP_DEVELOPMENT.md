@@ -44,7 +44,8 @@
 2. `incidents` に、担当・作業時間・人数・報酬・勧める順番を書く。
 3. `sim.ts` の、事件が起きたときと直ったときの `switch` に、街の変化を足す。
 4. `world/Troubles.tsx` に目印と見た目を足す。
-5. 施設がなくても人の手で解決できることを、テストで確かめる。
+5. きっかけの寸劇をつけるなら、`sim.stage` に足す。
+6. 施設がなくても人の手で解決できることを、テストで確かめる。
 
 ## マップを足す
 
@@ -65,4 +66,4 @@
 
 - `npm run typecheck && npm test` と `npm run test:e2e`
 - `npx vitest run play long --disable-console-intercept` の時間と、`maxTravel`（最長の移動）・`maxStuck`（最長の立ち往生）
-- `node scripts/screenshots.mjs <出力先>` の14枚を、自分の目で見る
+- `node scripts/screenshots.mjs <出力先>` の17枚を、自分の目で見る

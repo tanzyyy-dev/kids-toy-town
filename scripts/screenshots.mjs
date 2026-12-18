@@ -9,7 +9,7 @@ const out = process.argv[2] ?? 'docs/screenshots', only = process.argv[3] ?? '';
 mkdirSync(out, { recursive: true });
 const server = spawn('node', ['scripts/serve.mjs', 'dist-e2e', '4384'], { stdio: 'ignore' });
 await new Promise((r) => setTimeout(r, 600));
-const PC = [1280, 800, 1], PHONE = [390, 844, 2], TABLET = [820, 1180, 1];
+const PC = [1280, 800, Number(process.env.DPR ?? 1)], PHONE = [390, 844, 2], TABLET = [820, 1180, 1];
 const phase = (p) => `__town.debugPhase('${p}')`;
 const until = (js) => ({ until: js });
 const rescueOne = [phase('DEVASTATED'), 800, '__town.doGoal()', until('__town.stats.rescued > 0')];
@@ -22,6 +22,9 @@ const SHOTS = [
   ['05-repair', PC, ...rescueOne, '__town.doGoal()', until("__town.snapshot().incidents.some((i) => i.kind === 'building' && i.state === 'working')"), 2500],
   ['06-build', PC, ...rescueOne, '__debug.level("fire", 1)', 1300],
   ['07-vehicle', PC, phase('DEVASTATED'), '__debug.level("fire", 2); __debug.level("works", 2)', 3000, "for (const i of [...__town.incidents.open]) if (i.kind === 'fire') __town.ask(i.id)", until("__town.snapshot().incidents.some((i) => i.kind === 'fire' && i.state === 'working' && i.unit)"), 600],
+  ['15-cat', PC, phase('PEACEFUL'), "__town.stage('building')", until('__town.animal && __town.animal.act === "swipe"'), 700],
+  ['16-rascal', PC, '__debug.level("police", 2)', phase('PEACEFUL'), "__town.stage('fire')", until('__town.rascal && __town.rascal.stage === "act"'), 900],
+  ['17-chase', PC, '__debug.level("police", 2)', phase('PEACEFUL'), "__town.stage('fire')", until('__town.rascal && __town.rascal.officer'), 1300],
   ['08-max', PC, '__debug.maxAll()', phase('PEACEFUL'), 6000],
   ['09-battle', PC, '__debug.maxAll()', phase('BOSS_BATTLE'), 14000],
   ['10-parade', PC, '__debug.maxAll()', phase('VICTORY_PARADE'), 12000],
