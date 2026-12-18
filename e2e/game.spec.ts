@@ -28,6 +28,10 @@ test('人をタップして助け、ボタンで建物を直し、施設を建�
   await expect.poll(() => coins(page), { timeout: 25_000 }).toBe(120);
   // 予定地が光る → 開く → 建てる
   await expect(goal).toHaveAttribute('data-goal', 'build', { timeout: 10_000 });
+  // 「たてる」が縦長につぶれず、文字が1行に収まっている
+  const box = (await goal.boundingBox())!;
+  expect(box.width).toBeGreaterThan(box.height * 1.6);
+  expect((await goal.locator('span').boundingBox())!.height).toBeLessThan(36);
   await goal.click({ force: true });
   await expect(page.getByTestId('facility')).toBeVisible();
   await page.getByTestId('buy').click();

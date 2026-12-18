@@ -27,7 +27,7 @@ export default function FacilityPanel({ onBuy }: { onBuy: (id: string) => boolea
       <div className="deal">
         <div className="unit"><span className="pic">{pic?.unit && <img src={pic.unit} alt="" draggable={false} />}<i>+</i></span><h2>{next.name}</h2><small>{next.arrival}</small></div>
         <button key={nope} className={`btn buy ${enough ? '' : 'short'} ${nope ? 'nope' : ''}`} data-testid="buy" aria-disabled={!enough} onClick={buy}>
-          <span className="build"><House /></span><span className="price"><Coin /><b>{next.price}</b></span><span>{enough ? (level ? 'つよくする' : 'たてる') : `あと ${next.price - coins}`}</span>
+          <span className="buy-ico"><House /></span><span className="price"><Coin /><b>{next.price}</b></span><span>{enough ? (level ? 'つよくする' : 'たてる') : `あと ${next.price - coins}`}</span>
         </button>
       </div>
     </section>
