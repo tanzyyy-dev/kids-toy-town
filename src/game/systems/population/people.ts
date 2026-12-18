@@ -29,6 +29,9 @@ export interface Person {
 /** 街の人。転ぶ・起きる・歩く・働く・喜ぶ。道順は歩道の網から引く。 */
 export class PeopleSystem {
   readonly list: Person[] = [];
+  /** 街の人ではない、通りすがり（いたずら者）。事件の担当にはならない */
+  readonly guests: Person[] = [];
+  private timers: { p: Person; t: number; then: () => void }[] = [];
   /** 平和なときは、ぶらぶら散歩する */
   stroll = true;
   onListChange: () => void = () => {};
@@ -37,13 +40,20 @@ export class PeopleSystem {
   constructor(defs: readonly PersonDef[], private readonly rng: Rng) { for (const d of defs) this.add(d); }
 
   add(d: PersonDef, staff: string | null = null, hat: string | null = null): Person {
-    const p: Person = {
-      id: this.nextId++, x: d.x, y: 0, z: d.z, heading: 0.6, shirt: d.shirt, pants: d.pants, hair: d.hair, staff, hat, home: { x: d.x, z: d.z },
-      state: 'idle', t: this.rng.range(0, 6), path: [], speed: 0, gait: 0, act: null, look: null, hop: 0, task: null, then: null,
-    };
+    const p = this.make(d, staff, hat);
     this.list.push(p);
     this.onListChange();
     return p;
+  }
+  addGuest(d: PersonDef, hat: string): Person { const p = this.make(d, null, hat); this.guests.push(p); return p; }
+  /** sec 秒後に、その人に何かさせる */
+  later(p: Person, sec: number, then: () => void) { this.timers.push({ p, t: sec, then }); }
+  release(p: Person) { p.task = null; p.act = null; p.look = null; this.set(p, 'idle'); }
+  private make(d: PersonDef, staff: string | null, hat: string | null): Person {
+    return {
+      id: this.nextId++, x: d.x, y: 0, z: d.z, heading: 0.6, shirt: d.shirt, pants: d.pants, hair: d.hair, staff, hat, home: { x: d.x, z: d.z },
+      state: 'idle', t: this.rng.range(0, 6), path: [], speed: 0, gait: 0, act: null, look: null, hop: 0, task: null, then: null,
+    };
   }
   get(id: number) { return this.list.find((p) => p.id === id); }
 
@@ -82,9 +92,17 @@ export class PeopleSystem {
   }
 
   /** 車がよける、道路を横切っている人 */
-  crossing(): Pt[] { return this.list.filter((p) => p.state === 'walk' && onRoad(p.x, p.z)); }
+  crossing(): Pt[] { return [...this.list, ...this.guests].filter((p) => p.state === 'walk' && onRoad(p.x, p.z)); }
 
   update(dt: number) {
+    for (const t of this.timers) t.t -= dt;
+    const due = this.timers.filter((t) => t.t <= 0);
+    if (due.length) { this.timers = this.timers.filter((t) => t.t > 0); for (const t of due) t.then(); }
+    for (const p of this.guests) {
+      p.t += dt; p.hop = Math.max(0, p.hop - dt * 1.1);
+      if (p.state === 'walk') this.move(p, dt);
+      else if (p.look) p.heading = dampAngle(p.heading, Math.atan2(p.look.x - p.x, p.look.z - p.z), 8, dt);
+    }
     for (const p of this.list) {
       p.t += dt;
       p.hop = Math.max(0, p.hop - dt * 1.1);

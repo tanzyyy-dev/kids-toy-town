@@ -1,11 +1,12 @@
 import { BALANCE } from '../../config/balance';
 import { nodeDef, type NodeId } from '../../config/layout';
 import { clamp, damp, dampAngle, wrapAngle, type Rng } from '../../../utils/math';
+import type { Pt } from '../population/walkways';
 import { findNodePath, neighbors } from '../traffic/roadGraph';
 import { elevation } from '../traffic/traffic';
 
 export type AnimalKind = 'cat' | 'dog';
-export type AnimalPhase = 'walk' | 'nap' | 'sit' | 'play' | 'leave' | 'gone';
+export type AnimalPhase = 'walk' | 'nap' | 'sit' | 'play' | 'leave' | 'dash' | 'flee' | 'gone';
 export type AnimalAct = 'none' | 'swipe' | 'love';
 
 export interface AnimalWorld {
@@ -17,6 +18,9 @@ export interface AnimalWorld {
   chaseNode(): NodeId | null;
   emit(kind: 'meow' | 'bark' | 'love' | 'step' | 'zzz', a: Animal): void;
 }
+
+/** 駆けこんで、1つだけいたずらをして逃げる */
+export interface AnimalJob { id: string; x: number; z: number; way: Pt[] }
 
 const NAP_HEADING = -0.62;
 /** こちらを向くときの向き。横画面と縦画面のカメラの中間 */
@@ -48,8 +52,9 @@ export class Animal {
   private napLength: number;
   private talk = 3;
   private maxAge: number;
+  private way: Pt[] = [];
 
-  constructor(readonly kind: AnimalKind, entry: NodeId, private readonly world: AnimalWorld) {
+  constructor(readonly kind: AnimalKind, entry: NodeId, private readonly world: AnimalWorld, private readonly job: AnimalJob | null = null) {
     const n = nodeDef(entry);
     this.x = n.x * 1.08; this.z = n.z;
     this.heading = Math.atan2(-n.x, 0);
@@ -57,6 +62,11 @@ export class Animal {
     this.route = [entry === 'wo' ? 'w' : 'e'];
     this.napLength = world.rng.in(BALANCE.animals.napDuration);
     this.maxAge = BALANCE.animals.duration[kind];
+    if (job) {
+      this.phase = 'dash'; this.cooldown = 99; this.talk = 0.6;
+      this.way = job.way.slice(1);
+      this.x = job.way[0]!.x; this.z = job.way[0]!.z; this.heading = Math.atan2(-this.x, 0);
+    }
     this.y = elevation(this.x);
   }
 
@@ -70,6 +80,16 @@ export class Animal {
     this.act = 'love'; this.actT = 0; this.swipe = null;
     this.world.emit(this.kind === 'cat' ? 'meow' : 'bark', this);
     this.world.emit('love', this);
+    // 見つかったら、いたずらはやめて帰る
+    if (this.phase === 'dash') this.flee();
+  }
+  private flee() {
+    this.phase = 'flee'; this.phaseT = 0;
+    // 来た道を、そのまま駆けもどる
+    const back = [...this.job!.way].reverse();
+    let i = 0;
+    back.forEach((p, n) => { if (Math.hypot(p.x - this.x, p.z - this.z) < Math.hypot(back[i]!.x - this.x, back[i]!.z - this.z)) i = n; });
+    this.way = back.slice(i);
   }
 
   /** 迎えが来るので、その場で待つ */
@@ -81,7 +101,8 @@ export class Animal {
   }
 
   startLeaving() {
-    if (this.phase === 'leave' || this.phase === 'gone') return;
+    if (this.phase === 'leave' || this.phase === 'flee' || this.phase === 'gone') return;
+    if (this.job) { this.flee(); return; }
     this.phase = 'leave'; this.phaseT = 0;
     const here = this.route[0] ?? this.last;
     const w = findNodePath(here, 'wo'), e = findNodePath(here, 'eo');
@@ -109,6 +130,7 @@ export class Animal {
   update(dt: number) {
     if (this.phase === 'gone') return;
     this.age += dt; this.phaseT += dt; this.actT += dt; this.cooldown -= dt; this.talk -= dt;
+    if (this.job) { this.updateJob(dt); return; }
     let want = this.phase === 'leave' ? this.cruise * 1.25 : this.cruise;
 
     if (this.talk < 0) {
@@ -139,6 +161,27 @@ export class Animal {
     this.move(want, dt);
   }
 
+  /** 駆けこむ → 前足でポン → 駆けもどる */
+  private updateJob(dt: number) {
+    const job = this.job!, next = this.way[0];
+    let want = 0;
+    if (this.talk < 0) { this.talk = 99; this.world.emit(this.kind === 'cat' ? 'meow' : 'bark', this); }
+    if (this.act === 'love') { this.heading = dampAngle(this.heading, CAMERA_HEADING, 6, dt); if (this.actT > 1.1) this.act = 'none'; }
+    else if (this.act === 'swipe') {
+      this.updateSwipe(dt);
+      // updateSwipe が終わると act が none に戻る
+      if (this.act !== 'swipe') this.flee();
+    } else if (next) {
+      const dx = next.x - this.x, dz = next.z - this.z, d = Math.hypot(dx, dz), diff = wrapAngle(Math.atan2(dx, dz) - this.heading);
+      const last = this.phase === 'dash' && this.way.length === 1;
+      this.heading += clamp(diff, -7 * dt, 7 * dt);
+      want = BALANCE.pranks.dash * clamp(1.2 - Math.abs(diff) * 0.8, 0.08, 1) * (last ? clamp(d / 3, 0.25, 1) : 1);
+      if (d < (last ? 0.6 : 1.3)) this.way.shift();
+    } else if (this.phase === 'dash') { this.swipe = { id: job.id, x: job.x, z: job.z, done: false }; this.act = 'swipe'; this.actT = 0.25; }
+    else { this.phase = 'gone'; return; }
+    this.advance(want, 9, dt);
+  }
+
   private move(want: number, dt: number) {
     if (want > 0) {
       let next = this.route[0];
@@ -161,7 +204,10 @@ export class Animal {
         if (Math.abs(d0 - d1) < 1.2 && this.onTray) { this.phase = 'nap'; this.phaseT = 0; this.napped = true; want = 0; this.talk = 2; }
       }
     }
-    this.speed = damp(this.speed, want, 6, dt);
+    this.advance(want, 6, dt);
+  }
+  private advance(want: number, rate: number, dt: number) {
+    this.speed = damp(this.speed, want, rate, dt);
     this.x += Math.sin(this.heading) * this.speed * dt;
     this.z += Math.cos(this.heading) * this.speed * dt;
     this.y = elevation(this.x);

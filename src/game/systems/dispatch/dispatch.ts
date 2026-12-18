@@ -171,6 +171,14 @@ export class DispatchSystem {
     this.traffic.dispatch(u.v!, l.id, at, () => { if (u.state === 'patrol') this.sendHome(u); }, this.hooks.avoid());
     return u;
   }
+  /** いたずら者を追って、街の出口のほうへ走る。追いつけないので、着いたら帰る */
+  pursue(u: Unit, side: 1 | -1) {
+    const l = [...LANES.values()].filter((x) => !x.outside && x.to === (side < 0 ? 'w' : 'e'))[0];
+    if (!l || !u.v) return;
+    u.state = 'patrol'; u.t = 0; u.lane = l.id; u.at = l.path.length * 0.8; u.v.priority = true;
+    this.hooks.onDepart(u);
+    this.traffic.dispatch(u.v, l.id, u.at, () => { if (u.state === 'patrol') this.sendHome(u); }, this.hooks.avoid());
+  }
   /** 人の受け持ちを、すべて外す（場面の切り替え） */
   release(list: readonly Person[]) { for (const p of list) { p.task = null; p.act = null; p.look = null; p.path = []; p.then = null; } }
 }

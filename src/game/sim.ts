@@ -7,7 +7,8 @@ import { MAP } from './maps';
 import type { IncidentKind } from './maps/types';
 import { Encounter } from './systems/boss/encounter';
 import { DispatchSystem } from './systems/dispatch/dispatch';
-import { Animal, type AnimalKind } from './systems/events/animal';
+import { Animal, type AnimalJob, type AnimalKind } from './systems/events/animal';
+import { dashWay, Rascal } from './systems/events/prank';
 import { FacilitySystem, type Unit } from './systems/facilities/facilities';
 import { IncidentSystem, parseIncidentId, type Incident } from './systems/incidents/incidents';
 import { Parade, roadside } from './systems/parade/parade';
@@ -70,6 +71,7 @@ export class ToyTownSim {
   encounter: Encounter | null = null;
   parade: Parade | null = null;
   animal: Animal | null = null;
+  rascal: Rascal | null = null;
   readonly toy = { visible: false, x: 0, y: 0, z: 0, t: 0, kind: 'cat' as AnimalKind };
   /** 道路のひび 0〜1 */
   readonly cracks: number[] = MAP.roadSpots.map(() => 0);
@@ -176,6 +178,7 @@ export class ToyTownSim {
     if (this.wipe) { this.wipe.t -= dt; if (this.wipe.t <= 0) { const f = this.wipe.then; this.wipe = null; f(); } }
     this.stepPhase(dt);
     this.updateAnimal(dt);
+    if (this.rascal) { this.rascal.update(dt); if (this.rascal.stage === 'gone' && !this.rascal.officer) this.dropRascal(); }
     this.encounter?.update(dt);
     const b = this.encounter?.boss, a = this.animal;
     this.traffic.obstacles = [
@@ -288,6 +291,7 @@ export class ToyTownSim {
     for (const i of this.incidents.list) this.incidents.remove(i);
     this.traffic.held.clear();
     if (this.animal) this.animal.startLeaving();
+    this.rascal?.flee();
     // みんなは、先に安全なところへ
     const down = new Set(open.map(parseIncidentId).filter((p) => p.kind === 'rescue').map((p) => Number(p.target)));
     for (const p of this.people.list) if (!down.has(p.id) && p.state !== 'down') {
@@ -383,14 +387,61 @@ export class ToyTownSim {
     return clear.length ? this.rng.pick(clear) : null;
   }
   private trickle(dt: number, keep: number, every: readonly [number, number]) {
-    if (this.incidents.list.length >= keep) return;
+    if (this.incidents.list.length + (this.animal?.phase === 'dash' ? 1 : 0) + (this.rascal ? 1 : 0) >= keep) return;
     this.trickleIn -= dt;
     if (this.trickleIn > 0) return;
     const pool = MAP.trickle.filter((t) => this.facilities.levels >= (t.minLevels ?? 0));
     let r = this.rng.next() * pool.reduce((a, t) => a + t.weight, 0);
     const kind = pool.find((t) => (r -= t.weight) <= 0)?.kind ?? 'tree';
-    this.trickleIn = this.raise(kind) ? this.rng.in(every) : 1;
+    this.trickleIn = this.stage(kind) ? this.rng.in(every) : 1;
   }
+  /** 事件を、だれかのいたずらから始める。役者がふさがっていれば false（あとで別の事件を選び直す） */
+  stage(kind: IncidentKind): boolean {
+    const byAnimal = kind === 'tree' || kind === 'building' || kind === 'road';
+    if (!byAnimal && kind !== 'fire' && !(kind === 'rescue' && this.rng.chance(BALANCE.pranks.boo))) return !!this.raise(kind);
+    if (this.encounter || (byAnimal ? this.animal : this.rascal)) return false;
+    const target = this.pickTarget(kind);
+    if (target === null) return false;
+    const at = this.locate(kind, target);
+    if (byAnimal) {
+      this.enter(this.rng.chance(0.5) ? 'cat' : 'dog', { id: `${kind}|${target}`, x: at.x, z: at.z, way: dashWay(at.x, at.z, kind === 'road' ? 2.4 : 3.6) });
+      return true;
+    }
+    const who = kind === 'rescue' ? this.people.get(Number(target))! : null;
+    // おどかされる人は、気づかずに立っている
+    if (who) { who.path = []; who.then = null; this.people.set(who, 'idle'); who.t = -20; }
+    this.rascal = new Rascal({ kind: kind as 'fire' | 'rescue', target, x: at.x, z: at.z }, this.people, this.rng, {
+      act: () => (!who || (!who.task && who.state !== 'down' && Math.hypot(who.x - at.x, who.z - at.z) < 2)) && this.prank(kind, target),
+      police: (r) => {
+        const near = (o: { x: number; z: number }) => Math.hypot(o.x - r.body.x, o.z - r.body.z) < BALANCE.pranks.notice;
+        if (!this.facilities.all.has('police') || !this.facilities.active('police')) return { officer: null, unit: null };
+        const busy = this.incidents.pending.some((i) => i.def.facility === 'police');
+        return {
+          officer: this.people.list.find((p) => p.staff === 'police' && !p.task && p.state !== 'down' && near(p)) ?? null,
+          unit: busy ? null : this.facilities.units.find((u) => u.facility === 'police' && u.state === 'home' && !!u.v?.parked && u.v.appear >= 1 && near(u.v)) ?? null,
+        };
+      },
+      pursue: (u, side) => this.dispatch.pursue(u, side),
+      emit: (k, p) => {
+        if (k === 'peek') this.sfx('tap', 0.7, 0.4);
+        else if (k === 'laugh') { this.sfx('getup', 0.8, 0.6); this.fx('note', p.x, 2, p.z, 3); }
+        else if (k === 'whistle') { this.sfx('horn', 1.7, 0.4); this.fx('star', p.x, 2.2, p.z, 3); }
+        else if (k === 'startled') { this.sfx('tumble', 1.4, 0.5); this.fx('star', p.x, 2.2, p.z, 6); }
+        else if (k === 'dodge') this.fx('star', p.x, 1.6, p.z, 4);
+        else this.fx('puff', p.x, 0.3, p.z, 1);
+      },
+    });
+    return true;
+  }
+  /** いたずらの瞬間。復興中か平和なときだけ、事件になる */
+  private prank(kind: IncidentKind, target: string): boolean {
+    if (this.phase !== 'DEVASTATED' && this.phase !== 'RECOVERY' && this.phase !== 'PEACEFUL') return false;
+    const p = this.props.get(target);
+    if (p && (p.state !== 'standing' || p.burning || (kind === 'building' && isBig(p) && this.train.near(railPosition(p.x, p.z))))) return false;
+    return !!this.raise(kind, target);
+  }
+  private dropRascal() { const r = this.rascal; if (r) this.people.guests.splice(this.people.guests.indexOf(r.body), 1); this.rascal = null; }
+
   /** しばらく操作がなければ、街の人が自分から少しずつ直す */
   private assist(dt: number) {
     if (this.idle < BALANCE.recovery.assistAfter) { this.assistIn = 0; return; }
@@ -633,7 +684,7 @@ export class ToyTownSim {
     this.dispatch.release(this.people.list);
     for (const p of this.people.list) { p.y = 0; this.people.set(p, 'idle'); }
     this.facilities.allHome();
-    this.animal = null; this.toy.visible = false;
+    this.animal = null; this.toy.visible = false; this.dropRascal();
   }
   private stepParade(dt: number) {
     const p = this.parade;
@@ -670,6 +721,10 @@ export class ToyTownSim {
 
   private startAnimal(kind: AnimalKind): boolean {
     if (this.animal || this.encounter) return false;
+    this.enter(kind, null);
+    return true;
+  }
+  private enter(kind: AnimalKind, job: AnimalJob | null) {
     this.animal = new Animal(kind, this.rng.chance(0.5) ? 'wo' : 'eo', {
       rng: this.rng,
       findToppleTarget: (x, z, r) => {
@@ -677,7 +732,10 @@ export class ToyTownSim {
         const near = [...this.props.props.values()].filter((p) => p.state === 'standing' && !p.burning && !this.incidents.at(p.id) && Math.hypot(p.x - x, p.z - z) < r && !(isBig(p) && this.train.near(railPosition(p.x, p.z))));
         return near.length ? this.rng.pick(near) : null;
       },
-      topple: (id) => { this.raise(this.props.get(id)!.kind === 'tree' ? 'tree' : 'building', id); },
+      topple: (id) => {
+        if (job) { const [k, t] = id.split('|') as [IncidentKind, string]; this.prank(k, t); return; }
+        this.raise(this.props.get(id)!.kind === 'tree' ? 'tree' : 'building', id);
+      },
       chaseNode: () => this.chaseNode(),
       emit: (k, a) => {
         if (k === 'meow') this.sfx('cat', 0.82 + this.rng.next() * 0.12, 0.8);
@@ -685,8 +743,7 @@ export class ToyTownSim {
         if (k === 'love') this.fx('heart', a.x, 4.4, a.z, 9);
         if (k === 'zzz') this.fx('zzz', a.x + Math.sin(a.heading) * 1.8, 3, a.z + Math.cos(a.heading) * 1.8, 3);
       },
-    });
-    return true;
+    }, job);
   }
   private chaseNode(): string | null {
     const a = this.animal;
@@ -704,6 +761,8 @@ export class ToyTownSim {
     const a = this.animal;
     if (!a) return;
     a.update(dt);
+    // 駆けぬけるときは、そばの車がびっくりしてはねる
+    if (a.phase === 'dash' || a.phase === 'flee') for (const v of this.traffic.vehicles) if (!v.parked && v.hop <= 0 && Math.hypot(v.x - a.x, v.z - a.z) < 3.4) { v.hop = 0.8; this.sfx('horn', VEHICLE_SPECS[v.kind].pitch, 0.25); }
     const toy = this.toy;
     if (toy.visible) {
       const rest = toy.kind === 'cat' ? 0.75 : 0.45;
@@ -731,6 +790,8 @@ export class ToyTownSim {
     }
     for (const f of this.facilities.list) if (!f.halted) out.push({ id: `fac:${f.def.id}`, x: f.def.x, y: f.level ? 1.6 : 0.3, z: f.def.z - 0.6, r: 3.6 });
     if (b) out.push({ id: 'boss', x: b.x, y: 3 + b.y, z: b.z, r: 3.6, bias: 0.8 });
+    const r = this.rascal?.body;
+    if (r && Math.abs(r.x) < 24) out.push({ id: 'rascal', x: r.x, y: r.y + 0.9, z: r.z, r: 1.6, bias: 0.5 });
     if (a) out.push({ id: 'animal', x: a.x, y: 2 + a.y, z: a.z, r: 2.8 });
     for (const v of this.traffic.vehicles) if (!v.hidden && !v.parked) out.push({ id: `car:${v.id}`, x: v.x, y: 0.8 + v.y, z: v.z, r: 1.4 });
     for (const p of this.props.props.values()) if (p.state === 'standing' && !this.incidents.at(p.id)) out.push({ id: `prop:${p.id}`, x: p.x, y: p.kind === 'signal' || p.kind === 'lamp' ? 2.5 : 1.6, z: p.z, r: isBig(p) ? 2.2 : 1 });
@@ -754,6 +815,7 @@ export class ToyTownSim {
         break;
       }
       case 'boss': { const b = this.encounter?.boss; if (!b) break; if (this.phase === 'BOSS_BATTLE') this.cheer(); else { b.tickle = 1; this.sfx('roar', 1.4, 0.4); this.fx('star', b.x, 6, b.z, 4); } break; }
+      case 'rascal': this.rascal?.caughtLooking(); break;
       case 'animal': this.animal?.pet(); { const i = this.animal && this.incidents.find('animal', this.animal.kind); if (i) this.incidents.request(i.id, 'user'); } break;
       case 'car': { const v = this.traffic.vehicles.find((c) => c.id === Number(key)); if (v) this.tapCar(v); break; }
       case 'person': { const p = this.people.get(Number(key)); if (p) this.tapPerson(p); break; }
@@ -814,7 +876,7 @@ export class ToyTownSim {
     const b = this.encounter?.boss;
     return {
       time: this.time, phase: this.phase, idle: this.idle, goal: this.goal(), vehicles: this.traffic.vehicles.length, epoch: this.epoch, bossWins: this.bossWins,
-      boss: b ? { act: b.act, x: b.x, power: this.encounter!.power } : null, parade: this.parade?.progress ?? null, animal: this.animal?.phase ?? null,
+      boss: b ? { act: b.act, x: b.x, power: this.encounter!.power } : null, parade: this.parade?.progress ?? null, animal: this.animal?.phase ?? null, rascal: this.rascal?.stage ?? null, chasing: !!this.rascal?.officer,
       levels: Object.fromEntries(this.facilities.list.map((f) => [f.def.id, f.level])), halted: this.facilities.list.filter((f) => f.halted).map((f) => f.def.id),
       standing: this.people.list.filter((p) => p.state !== 'down').length,
       incidents: this.incidents.list.map((i) => ({ id: i.id, kind: i.kind, state: i.state, progress: i.progress, unit: i.unit, people: i.people })),

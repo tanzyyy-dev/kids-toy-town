@@ -51,6 +51,17 @@ export const BALANCE = {
     duration: { cat: 62, dog: 50 }, napDuration: [11, 16] as const,
     mischiefMax: 2, mischiefCooldown: 8, mischiefRange: 6.6,
   },
+  /** 事件の前の、小さな寸劇。速さは1秒あたりの距離 */
+  pranks: {
+    /** 猫と犬が、駆けこんで逃げる */
+    dash: 9,
+    /** いたずら者：街に入る、しのび足、逃げ足。警官は、かならず少しおそい */
+    come: 5.5, sneak: 1.7, flee: 6.6, officer: 5.8,
+    /** 警官とパトカーが気づく距離 */
+    notice: 15,
+    /** 人が転ぶとき、いたずら者におどかされる割合 */
+    boo: 0.5,
+  },
   people: { walk: 1.5, run: 4 },
   session: { play: 30 * 60_000, warnAt: 15 * 60_000, rest: 60 * 60_000 },
   traffic: {

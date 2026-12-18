@@ -30,7 +30,7 @@ export interface PersonDef { x: number; z: number; shirt: string; pants: string;
 
 // ───────── 事件 ─────────
 export type IncidentKind = 'rescue' | 'fire' | 'building' | 'road' | 'tree' | 'jam' | 'animal' | 'facility' | 'rooftop';
-export type WorkAct = 'help' | 'bucket' | 'hammer' | 'sweep' | 'guide';
+export type WorkAct = 'help' | 'bucket' | 'hammer' | 'sweep' | 'guide' | 'torch' | 'boo';
 export interface IncidentDef {
   /** 専門の施設。null は、だれでも手で直す */
   facility: string | null;

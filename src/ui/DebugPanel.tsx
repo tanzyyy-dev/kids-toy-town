@@ -32,6 +32,7 @@ export default function DebugPanel({ sim }: { sim: ToyTownSim }) {
       {(['INTRO', 'BOSS_INVASION', 'DEVASTATED'] as const).map((p) => B(p, () => sim.debugPhase(p)))}
       {(['BOSS_READY', 'BOSS_BATTLE', 'VICTORY_PARADE', 'PEACEFUL'] as const).map((p) => B(p, () => { maxAll(); sim.debugPhase(p); }))}
       {(Object.keys(MAP.incidents) as IncidentKind[]).filter((k) => k !== 'facility' && k !== 'rooftop').map((k) => B(k, () => sim.raise(k)))}
+      {(['tree', 'building', 'road', 'fire', 'rescue'] as const).map((k) => B(`いたずら:${k}`, () => sim.stage(k)))}
       {MAP.facilities.map((f) => B(`${f.id} Lv${s.levels[f.id]}+`, () => level(f.id, Math.min(3, (s.levels[f.id] ?? 0) + 1))))}
       {B('max', maxAll)}{B('+100', () => useGame.getState().mutate((d) => ({ ...d, coins: d.coins + 100 })))}
       {B('15min', () => at(BALANCE.session.warnAt / MIN))}{B('30min', () => at(BALANCE.session.play / MIN))}{B('rest', () => { at(BALANCE.session.play / MIN); useGame.getState().endSession(); location.reload(); })}{B('90min', () => at((BALANCE.session.play + BALANCE.session.rest) / MIN))}
