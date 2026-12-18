@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// ドキュメント用のスクリーンショットを撮る（約30秒）。先に npm run build:e2e。
-//   node scripts/screenshots.mjs [出力先=docs/screenshots] [名前の一部]
+// ドキュメント用のスクリーンショットを撮る（約2分）。先に npm run build:e2e。
+//   node scripts/screenshots.mjs [出力先=docs/screenshots] [名前の一部。カンマ区切りで複数]
 import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -13,7 +13,12 @@ const PC = [1280, 800, Number(process.env.DPR ?? 1)], PHONE = [390, 844, 2], TAB
 const phase = (p) => `__town.debugPhase('${p}')`;
 const until = (js) => ({ until: js });
 const rescueOne = [phase('DEVASTATED'), 800, '__town.doGoal()', until('__town.stats.rescued > 0')];
-/** [名前, 画面, 手順…]。手順は、実行するJS・待つミリ秒・待つ条件 */
+const port = (name, size, ...steps) => [name, size, { map: 'minato' }, ...steps], top = (name, size, ...steps) => [name, size, { map: null }, ...steps];
+const helped = ["__town.incidents.open.find((i) => i.kind === 'rescue') && __town.doGoal()", until('__town.stats.rescued > 0')];
+/** 進み具合の違う2つのマップ。TOPのカードに出る印が変わる */
+const mixed = "__game.getState().mutate((s) => ({ ...s, coins: 240, maps: { ...s.maps, kotokoto: { ...s.maps.kotokoto, played: true, phase: 'PEACEFUL', bossWins: 1, facilities: { fire: 3, hospital: 3, police: 3, works: 3 } } } }))";
+const sail = (f, k) => [phase('DEVASTATED'), `__debug.level('${f}', 3)`, 4500, `{ const i = __town.incidents.open.find((x) => x.kind === '${k}') ?? __town.raise('${k}'); __town.ask(i.id); }`, until(`__town.sea.ships.some((s) => s.role === 'service' && s.state === 'hold' && s.workAt)`), 1800];
+/** [名前, 画面, {map}（なければことことタウン。null は TOP）, 手順…]。手順は、実行するJS・待つミリ秒・待つ条件 */
 const SHOTS = [
   ['01-first', PC, 2500],
   ['02-invasion', PC, phase('BOSS_INVASION'), 9000],
@@ -24,7 +29,7 @@ const SHOTS = [
   ['07-vehicle', PC, phase('DEVASTATED'), '__debug.level("fire", 2); __debug.level("works", 2)', 3000, "for (const i of [...__town.incidents.open]) if (i.kind === 'fire') __town.ask(i.id)", until("__town.snapshot().incidents.some((i) => i.kind === 'fire' && i.state === 'working' && i.unit)"), 600],
   ['15-cat', PC, phase('PEACEFUL'), "__town.stage('building')", until('__town.animal && __town.animal.act === "swipe"'), 700],
   ['16-rascal', PC, '__debug.level("police", 2)', phase('PEACEFUL'), "__town.stage('fire')", until('__town.rascal && __town.rascal.stage === "act"'), 900],
-  ['17-chase', PC, '__debug.level("police", 2)', phase('PEACEFUL'), "__town.stage('fire')", until('__town.rascal && __town.rascal.officer'), 1300],
+  ['17-chase', PC, '__debug.level("police", 2)', phase('PEACEFUL'), "__town.stage('fire')", until("__town.rascal ? __town.rascal.officer : void __town.stage('fire')"), 1300],
   ['08-max', PC, '__debug.maxAll()', phase('PEACEFUL'), 6000],
   ['09-battle', PC, '__debug.maxAll()', phase('BOSS_BATTLE'), 14000],
   ['10-parade', PC, '__debug.maxAll()', phase('VICTORY_PARADE'), 12000],
@@ -32,21 +37,43 @@ const SHOTS = [
   ['12-rest', PC, '__debug.maxAll()', 500, '__debug.at(30); __town.speed = 6', until("document.querySelector('[data-testid=rest]')"), 1500],
   ['13-phone', PHONE, ...rescueOne, 1500],
   ['14-tablet', TABLET, phase('DEVASTATED'), '__debug.level("fire", 1)', 3500, "__game.getState().openFacility('fire')", 1200],
+  top('20-top', PC, 2600),
+  top('21-top-kotokoto', PC, mixed, 2600, { hover: 'map-kotokoto' }, 500),
+  top('22-top-minato', PC, mixed, 2600, { hover: 'map-minato' }, 500),
+  port('23-port', PC, 3500),
+  port('24-octopus', PC, phase('BOSS_INVASION'), until("__town.encounter?.hits.length"), 700),
+  port('25-port-broken', PC, phase('DEVASTATED'), 3500),
+  port('26-port-recovery', PC, phase('DEVASTATED'), 800, ...helped, '__town.doGoal()', until("__town.incidents.list.some((i) => i.kind === 'container' && i.state === 'working')"), 3500),
+  port('27-port-build', PC, phase('DEVASTATED'), 600, '__debug.level("rescue", 1)', 1300),
+  port('28-fireboat', PC, ...sail('fire', 'fire')),
+  port('29-port-max', PC, '__debug.maxAll()', phase('PEACEFUL'), 7000),
+  port('30-port-battle', PC, '__debug.maxAll()', phase('BOSS_BATTLE'), 15000),
+  port('31-sea-parade', PC, '__debug.maxAll()', phase('VICTORY_PARADE'), 12000),
+  port('32-port-peaceful', PC, '__debug.maxAll()', phase('VICTORY_PARADE'), 500, phase('PEACEFUL'), 26000),
+  top('33-moving', PC, 800, "void __go('minato')", 650),
+  port('34-top-rest', PC, 500, '__debug.at(30); __town.speed = 6', until("document.querySelector('[data-testid=rest]')"), 1500),
+  port('35-port-phone', PHONE, phase('DEVASTATED'), 3500),
+  port('36-port-tablet', TABLET, '__debug.maxAll()', phase('PEACEFUL'), 6000),
+  port('37-squirt', PC, phase('PEACEFUL'), "while (!__town.squirt && !__town.stage('container'));", until("__town.squirt?.stage === 'slap'"), 350),
+  top('38-top-phone', PHONE, mixed, 2600),
+  top('39-top-tablet', TABLET, mixed, 2600),
+  top('40-top-landscape', [844, 390, 2], mixed, 2600),
 ];
 const browser = await chromium.launch({ args: process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : [] });
-const queue = SHOTS.filter(([n]) => n.includes(only));
+const queue = SHOTS.filter(([n]) => only.split(',').some((o) => n.includes(o)));
 async function worker() {
   for (let s; (s = queue.shift());) {
     const [name, [width, height, deviceScaleFactor], ...steps] = s;
     const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor });
     const page = await ctx.newPage();
     page.on('pageerror', (e) => console.log(name, e.message));
-    await page.goto('http://127.0.0.1:4384/?seed=1');
-    await page.waitForSelector('[data-ready=true]');
-    await page.waitForFunction(() => '__debug' in window);
+    const map = typeof steps[0] === 'object' && 'map' in steps[0] ? steps.shift().map : 'kotokoto';
+    await page.goto(`http://127.0.0.1:4384/?seed=1${map ? `&map=${map}` : ''}`);
+    if (map) { await page.waitForSelector('[data-ready=true]'); await page.waitForFunction(() => '__debug' in window); } else await page.waitForSelector('[data-testid=top]');
     try {
       for (const x of steps) {
         if (typeof x === 'number') await page.waitForTimeout(x);
+        else if (x.hover) await page.getByTestId(x.hover).hover();
         else if (typeof x === 'string') await page.evaluate(`{ ${x} }`);
         else await page.waitForFunction(`!!(${x.until})`, null, { timeout: 30_000 });
       }
