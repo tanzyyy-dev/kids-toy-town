@@ -1,0 +1,140 @@
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import type { ToyTownSim } from '../sim';
+import { AnimalView } from './AnimalView';
+import { SimContext, useSim } from './context';
+import { Landmarks } from './Landmarks';
+import { Particles } from './Particles';
+import { PropLayer } from './PropLayer';
+import { CameraRig, Lights, pan, setZoom, view } from './Stage';
+import { VehicleLayer } from './VehicleLayer';
+
+/** シミュレーションを進め、重い端末では画質を自動で下げる */
+function Driver({ onQuality }: { onQuality: (q: number) => void }) {
+  const sim = useSim();
+  const perf = useRef({ t: 0, n: 0, level: 0, warm: 0 });
+  const setDpr = useThree((s) => s.setDpr);
+  useFrame(({ gl }, dt) => {
+    sim.update(dt);
+    const p = perf.current;
+    if (__DEBUG_TOOLS__) Object.assign(window, { __gl: gl.info.render, __mem: gl.info.memory });
+    p.warm += dt;
+    if (p.warm < 4 || dt > 0.5) return;
+    p.t += dt; p.n++;
+    if (p.t > 4) {
+      const fps = p.n / p.t;
+      if (fps < 33 && p.level < 2) { p.level++; if (p.level === 1) setDpr(1); onQuality(p.level); }
+      p.t = p.n = 0;
+    }
+  }, -1);
+  return null;
+}
+
+/** タップした場所にいちばん近い「さわれるもの」を選ぶ。小さな指でも当たりやすい。 */
+function Touch({ onTouch }: { onTouch: () => void }) {
+  const sim = useSim();
+  const { camera, gl, size } = useThree();
+  useEffect(() => {
+    const el = gl.domElement;
+    const v = new THREE.Vector3();
+    const ptr = new Map<number, { x: number; y: number }>();
+    let start: { x: number; y: number; t: number } | null = null, moved = false, pinch = 0;
+
+    const pick = (px: number, py: number) => {
+      const zoom = (camera as THREE.OrthographicCamera).zoom;
+      let best: string | null = null, score = 1;
+      for (const t of sim.tappables()) {
+        v.set(t.x, t.y, t.z).project(camera);
+        const d = Math.hypot((v.x * 0.5 + 0.5) * size.width - px, (-v.y * 0.5 + 0.5) * size.height - py);
+        const s = d / Math.max(t.r * zoom, 26);
+        if (s < score) { score = s; best = t.id; }
+      }
+      if (best) { sim.tap(best); return; }
+      // 何もない地面でも、小さな星で返事をする
+      v.set((px / size.width) * 2 - 1, -(py / size.height) * 2 + 1, -1).unproject(camera);
+      const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
+      v.addScaledVector(dir, (0.3 - v.y) / dir.y);
+      sim.tapGround(v.x, v.z);
+    };
+    const pos = (e: PointerEvent) => { const r = el.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    const spread = () => { const [a, b] = [...ptr.values()]; return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; };
+    const down = (e: PointerEvent) => {
+      onTouch();
+      ptr.set(e.pointerId, pos(e));
+      if (ptr.size === 1) { start = { ...pos(e), t: performance.now() }; moved = false; } else { moved = true; pinch = spread(); }
+    };
+    const move = (e: PointerEvent) => {
+      const last = ptr.get(e.pointerId);
+      if (!last) return;
+      const now = pos(e);
+      ptr.set(e.pointerId, now);
+      if (ptr.size === 2) { const s = spread(); if (pinch > 0) setZoom(view.zoom * (s / pinch)); pinch = s; return; }
+      if (start && Math.hypot(now.x - start.x, now.y - start.y) > 14) moved = true;
+      if (moved) {
+        const cam = camera as THREE.OrthographicCamera;
+        const r = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), f = new THREE.Vector3(r.z, 0, -r.x);
+        const k = new THREE.Vector3(); cam.getWorldDirection(k);
+        const a = -(now.x - last.x) / cam.zoom, b = (now.y - last.y) / cam.zoom / Math.max(0.3, -k.y);
+        pan(r.x * a + f.x * b, r.z * a + f.z * b);
+      }
+    };
+    const up = (e: PointerEvent) => {
+      const had = ptr.delete(e.pointerId);
+      if (had && e.type === 'pointerup' && !moved && start && ptr.size === 0) { const p = pos(e); pick(p.x, p.y); }
+      pinch = 0;
+    };
+    const wheel = (e: WheelEvent) => { e.preventDefault(); setZoom(view.zoom * Math.exp(-e.deltaY * 0.0016)); };
+    el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('pointerleave', up);
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => {
+      el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); el.removeEventListener('pointerleave', up);
+      el.removeEventListener('wheel', wheel);
+    };
+  }, [camera, gl, size, sim, onTouch]);
+  useEffect(() => {
+    if (!__DEBUG_TOOLS__) return;
+    // E2Eから「この物は画面のどこ？」を聞けるようにする
+    Object.assign(window, { __locate: (id: string) => {
+      const t = sim.tappables().find((o) => o.id === id);
+      if (!t) return null;
+      const v = new THREE.Vector3(t.x, t.y, t.z).project(camera);
+      return { x: (v.x * 0.5 + 0.5) * size.width, y: (-v.y * 0.5 + 0.5) * size.height };
+    } });
+  }, [camera, size, sim]);
+  return null;
+}
+
+function Ready({ onReady }: { onReady: () => void }) {
+  const n = useRef(0);
+  useFrame(() => { if (++n.current === 2) onReady(); });
+  return null;
+}
+
+export function GameCanvas({ sim, onTouch, onReady }: { sim: ToyTownSim; onTouch: () => void; onReady: () => void }) {
+  const [quality, setQuality] = useState(0);
+  const [visible, setVisible] = useState(!document.hidden);
+  useEffect(() => {
+    const f = () => setVisible(!document.hidden);
+    document.addEventListener('visibilitychange', f);
+    return () => document.removeEventListener('visibilitychange', f);
+  }, []);
+  return (
+    <Canvas
+      orthographic dpr={[1, 1.75]} shadows="percentage" frameloop={visible ? 'always' : 'never'}
+      gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 1.02 }}
+      events={undefined} style={{ touchAction: 'none' }} aria-label="おもちゃの まち" role="img"
+    >
+      <SimContext.Provider value={sim}>
+        <CameraRig />
+        <Driver onQuality={setQuality} />
+        <Touch onTouch={onTouch} />
+        <Lights shadows={quality < 2} />
+        <Landmarks /><PropLayer /><VehicleLayer /><AnimalView /><Particles />
+        <Ready onReady={onReady} />
+      </SimContext.Provider>
+    </Canvas>
+  );
+}
