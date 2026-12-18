@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { TRAY } from '../config/layout';
+import { MAP } from '../maps';
 import { nightUniform } from '../models/materials';
 import { useGame } from '../state/store';
 import { clamp, clamp01, damp, lerp, smooth } from '../../utils/math';
@@ -15,6 +16,8 @@ export const view = {
   zoom: 1, panX: 0, panZ: 0,
   /** デバッグ用：時刻を固定する（0〜1） */
   fixedDay: null as number | null,
+  /** デバッグ用：船の航路を線で見せる */
+  routes: false,
 };
 let cam: { camera: THREE.Camera; w: number; h: number } | null = null;
 /** 街の中の場所が、画面のどこに見えるか（コインが飛ぶ演出に使う） */
@@ -114,7 +117,7 @@ export function CameraRig() {
     const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
     const up = new THREE.Vector3().crossVectors(dir, right);
     // 縦画面は、まわりの線路を少し画面の外に出して街を大きく見せる
-    const hx = lerp(15.6, TRAY.halfX + 0.6, wide), hz = lerp(13.4, TRAY.halfZ + 0.6, wide);
+    const hx = lerp(MAP.frame.x, TRAY.halfX + 0.6, wide), hz = lerp(MAP.frame.z, TRAY.halfZ + 0.6, wide);
     let w = 0, lo = Infinity, hi = -Infinity;
     for (const x of [-hx, hx]) for (const z of [-hz, hz]) for (const y of [0, 3.4]) {
       if (y && z > 0) continue;

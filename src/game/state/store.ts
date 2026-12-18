@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { BACKUP_KEY, browserStorage, defaultSave, loadSave, mapOf, writeSave, type MapSave, type SaveData, type SaveStorage, type SoundSettings } from '../../persistence/save';
+import { backupKey, browserStorage, defaultSave, loadSave, mapOf, writeSave, type MapSave, type SaveData, type SaveStorage, type SoundSettings } from '../../persistence/save';
 import { clock } from '../core/clock';
 import { resumePhase } from '../core/phase';
 import { newSession, normalizeSession, sessionStatus, type SessionStatus } from '../core/session';
@@ -23,7 +23,9 @@ export interface GameStore {
   buy(id: string): PurchaseResult;
   patchMap(p: Partial<MapSave> | ((m: MapSave) => Partial<MapSave>)): void;
   session(): SessionStatus;
-  /** 遊び始める。休憩中は始められない */
+  /** マップを選んで遊ぶ。最初に選んだときに30分が始まる。休憩中は選べない */
+  enterMap(id: string): boolean;
+  /** 最後に遊んだマップで始める */
   startSession(): boolean;
   markWarned(): void;
   /** 30分が過ぎたことを街に反映する。何度呼んでも1回だけ */
@@ -44,7 +46,7 @@ function wreckFor(save: SaveData, kind: 'first' | 'session'): Partial<MapSave> {
   const m = mapOf(save), def = MAPS[save.mapId]!, epoch = m.epoch + 1;
   const halted = def.facilities.filter((f) => (m.facilities[f.id] ?? 0) > 0).map((f) => `facility|${f.id}`);
   const list = [...halted, ...(kind === 'first' ? def.wreck : def.sessionWreck)];
-  return { epoch, open: numbered(epoch, 0, list), seq: list.length, damage: list.length };
+  return { epoch, work: [], open: numbered(epoch, 0, list), seq: list.length, damage: list.length };
 }
 
 /** 進行状況の入れもの。変わるたびに保存する。毎フレーム動く値はここに入れない。 */
@@ -91,15 +93,18 @@ export function createGameStore(storage: SaveStorage | null) {
         });
       },
       session() { return sessionStatus(get().save.session, clock.now()); },
-      startSession() {
+      startSession() { return get().enterMap(get().save.mapId); },
+      enterMap(id) {
         let ok = false;
+        if (!MAPS[id]) return false;
+        // 時間切れがまだ反映されていなければ、先に済ませる。終わりの襲来が、選び直したマップへ行かないように
+        get().endSession();
         mutate((s) => {
           const now = clock.now(), session = s.session && normalizeSession(s.session, now), st = sessionStatus(session, now);
-          if (st.kind === 'play') { ok = true; return session === s.session ? s : { ...s, session }; }
           if (st.kind === 'rest') return session === s.session ? s : { ...s, session };
           ok = true;
-          const m = mapOf(s);
-          return withMap({ ...s, session: newSession(now) }, { phase: m.phase === 'COOLDOWN' ? 'DEVASTATED' : resumePhase(m.phase) });
+          const next = { ...s, mapId: id, session: st.kind === 'play' ? session : newSession(now) }, m = mapOf(next);
+          return withMap(next, { played: true, phase: m.phase === 'COOLDOWN' ? 'DEVASTATED' : resumePhase(m.phase) });
         });
         return ok;
       },
@@ -124,7 +129,7 @@ export function createGameStore(storage: SaveStorage | null) {
           const fresh = defaultSave(), session = s.session;
           return { ...fresh, sound: s.sound, coins: BALANCE.economy.initialCoins, lastGrant: s.lastGrant, session };
         });
-        try { storage?.removeItem(BACKUP_KEY); } catch { /* 消せなくても困らない */ }
+        try { for (const v of [1, 2]) storage?.removeItem(backupKey(v)); } catch { /* 消せなくても困らない */ }
       },
     };
   });

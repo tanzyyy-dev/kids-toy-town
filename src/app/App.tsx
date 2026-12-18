@@ -1,35 +1,81 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { audio } from '../audio/engine';
-import { createTown } from '../game/core/bind';
 import { clock } from '../game/core/clock';
 import type { ToyTownSim } from '../game/sim';
 import { useGame } from '../game/state/store';
 import { SAVE_KEY } from '../persistence/save';
-import { OtherTab, Rest, useSession } from '../ui/Rest';
-import { Town } from './Town';
+import { OtherTab } from '../ui/Rest';
+import { Cover, Top } from '../ui/Top';
 import { useOnlyTab } from './onlyTab';
 
-type Screen = ToyTownSim | 'rest' | null;
-// 乱数の種は、デバッグ時だけURLで固定できる（?seed=1）
-const open = () => createTown(useGame, __DEBUG_TOOLS__ ? Number(new URLSearchParams(location.search).get('seed')) || undefined : undefined);
-/** 開いたとき：時間が過ぎていれば終わりを反映し、初めてなら遊び始める */
-function enter(): Screen {
-  const g = useGame.getState();
-  g.endSession();
-  const st = useGame.getState().session();
-  // 休憩が明けても、自分から「あそぶ」を押すまで始めない
-  if (st.kind === 'rest' || st.kind === 'over') return 'rest';
-  return g.startSession() ? open() : 'rest';
-}
+/** 3Dの部分は、最初のマップを選ぶまで読まない。TOPをすぐに出すため */
+const town = () => import('./Town');
+const Town = lazy(town);
+const param = (n: string) => (__DEBUG_TOOLS__ ? new URLSearchParams(location.search).get(n) : null);
+const COVER_IN = 380, COVER_MIN = 900, COVER_OUT = 420;
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * TOP画面とマップの行き来。動いている街は、いつも1つだけ。
+ * 出るときは「保存 → 音を止める → 3Dを片づける」、入るときは「必要なものを読む → 街を作る → 幕を開ける」の順。
+ */
 function Game() {
-  const [screen, setScreen] = useState<Screen>(null);
-  useEffect(() => { setScreen(enter()); }, []);
-  const status = useSession();
-  const onEnd = useCallback(() => { audio.play('rest'); audio.setMood(null); setScreen('rest'); }, []);
-  useEffect(() => { if (screen === 'rest') { audio.setMood(null); document.getElementById('boot')?.classList.add('done'); } }, [screen]);
-  if (screen === 'rest') return <Rest status={status} onStart={() => { if (useGame.getState().startSession()) { audio.unlock(); setScreen(open()); } }} />;
-  return screen && <Town sim={screen} onEnd={onEnd} />;
+  const [sim, setSim] = useState<ToyTownSim | null>(null);
+  const [cover, setCover] = useState<{ to: string | null; out: boolean } | null>(null);
+  const now = useRef<ToyTownSim | null>(null), busy = useRef(false), since = useRef(0);
+
+  const leave = useCallback((save: boolean) => {
+    if (!now.current) return;
+    if (save) now.current.suspend();
+    now.current = null;
+    audio.leave();
+    const g = useGame.getState(); g.setPanel('none'); g.setFocus(null);
+    setSim(null);
+  }, []);
+  const go = useCallback(async (id: string) => {
+    if (busy.current) return;
+    const g = useGame.getState();
+    g.endSession();
+    if (g.session().kind === 'rest') return;
+    busy.current = true; since.current = performance.now();
+    audio.play('engine', 1.1, 0.6); audio.setTrack(null);
+    setCover({ to: id, out: false });
+    try {
+      const [{ open }] = await Promise.all([town().then(() => import('./enter')), wait(COVER_IN)]);
+      // 乱数の種は、デバッグ時だけURLで固定できる（?seed=1）
+      const s = await open(id, Number(param('seed')) || undefined);
+      if (!s) { busy.current = false; setCover(null); return; }
+      now.current = s; setSim(s);
+    } catch { busy.current = false; setCover(null); audio.setTrack('top'); }
+  }, []);
+  const onReady = useCallback(async () => {
+    await wait(Math.max(0, COVER_MIN - (performance.now() - since.current)));
+    setCover((c) => c && { ...c, out: true });
+    await wait(COVER_OUT);
+    setCover(null); busy.current = false;
+  }, []);
+  const onMap = useCallback(async () => {
+    if (busy.current) return;
+    busy.current = true;
+    setCover({ to: null, out: false });
+    await wait(COVER_IN);
+    leave(true);
+    await wait(60);
+    setCover({ to: null, out: true });
+    await wait(COVER_OUT);
+    setCover(null); busy.current = false;
+  }, [leave]);
+  const onEnd = useCallback(() => { audio.play('rest'); leave(false); }, [leave]);
+
+  // デバッグ用：?map=minato で、TOPを通らずに始める
+  useEffect(() => { const id = param('map'); if (id) void go(id); }, [go]);
+  useEffect(() => { if (__DEBUG_TOOLS__) Object.assign(window, { __go: (id: string | null) => { if (id === null) void onMap(); else void (async () => { if (now.current) { await onMap(); } await go(id); })(); } }); }, [go, onMap]);
+  return (
+    <>
+      {sim ? <Suspense fallback={null}><Town key={sim.uid} sim={sim} covered={!!cover} onEnd={onEnd} onMap={onMap} onReady={onReady} /></Suspense> : <Top onPick={go} busy={!!cover} />}
+      {cover && <Cover to={cover.to} out={cover.out} />}
+    </>
+  );
 }
 
 export function App() {
@@ -47,7 +93,7 @@ export function App() {
       window.removeEventListener('pointerdown', unlock); window.removeEventListener('keydown', unlock); window.removeEventListener('storage', changed);
     };
   }, []);
-  useEffect(() => { if (tab.state === 'other') { audio.setMood(null); document.getElementById('boot')?.classList.add('done'); } }, [tab.state]);
+  useEffect(() => { if (tab.state === 'other') { audio.setTrack(null); document.getElementById('boot')?.classList.add('done'); } }, [tab.state]);
   if (tab.state === 'wait') return null;
   return tab.state === 'other' ? <OtherTab onTake={() => { useGame.getState().refresh(); tab.take(); }} /> : <Game />;
 }

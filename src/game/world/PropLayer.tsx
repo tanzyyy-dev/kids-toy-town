@@ -5,17 +5,24 @@ import { TREES } from '../config/layout';
 import { clockHand, clockModel, houseModel, lampModel, shopModel, SIGNAL_LAMPS, signalModel, signModel } from '../models/buildings';
 import { plastic } from '../models/materials';
 import { treeModel } from '../models/scenery';
+import type { PropKind } from '../maps/types';
 import type { Prop } from '../systems/repair/props';
 import { clamp01, easeOutBounce, smooth } from '../../utils/math';
 import { useSim } from './context';
+import { VIEW, type PropLook } from './mapView';
 
-const HALF: Record<Prop['kind'], number> = { house: 1.45, shop: 2.75, clock: 1, tree: 0.12, signal: 0.15, lamp: 0.12, sign: 0.3 };
+/** どのマップでも使うもの。ほかは、マップの見た目が持つ */
+const LOOKS: Partial<Record<PropKind, PropLook>> = {
+  house: { half: 1.45, geo: houseModel, shade: true }, shop: { half: 2.75, geo: shopModel, shade: true }, clock: { half: 1, geo: clockModel }, tree: { half: 0.12, geo: (v) => treeModel(v as 0 | 1) },
+  signal: { half: 0.15, geo: signalModel }, lamp: { half: 0.12, geo: lampModel }, sign: { half: 0.3, geo: signModel },
+};
+const lookOf = (k: PropKind) => VIEW.props?.[k] ?? LOOKS[k];
 const LAMP_COLORS = { green: ['#2df59a', '#35695c'], yellow: ['#ffd21f', '#75673f'], red: ['#ff4a40', '#7a424c'] } as const;
 const UP = new THREE.Vector3(0, 1, 0);
 const tmp = { axis: new THREE.Vector3(), e: new THREE.Vector3(), re: new THREE.Vector3(), q: new THREE.Quaternion(), h: new THREE.Quaternion(), p: new THREE.Vector3(), s: new THREE.Vector3(), m: new THREE.Matrix4(), l: new THREE.Matrix4() };
 
 /** 0: 立っている … 1: 倒れきった */
-function tilt(p: Prop): number {
+export function tilt(p: Prop): number {
   if (p.state === 'standing') return 0;
   if (p.state === 'falling') { const t = clamp01(p.t / 1.1); return t < 0.35 ? -0.05 * Math.sin((t / 0.35) * Math.PI) : easeOutBounce((t - 0.35) / 0.65); }
   if (p.state === 'repairing') return 1 - smooth((p.raise - 0.12) / 0.78);
@@ -23,36 +30,24 @@ function tilt(p: Prop): number {
 }
 
 /** 倒れるものの行列。倒れる側の底のふちを軸に回す */
-function propMatrix(p: Prop, sway: number, scale: number, out: THREE.Matrix4) {
+export function propMatrix(p: Prop, sway: number, scale: number, out: THREE.Matrix4, k: PropLook = lookOf(p.kind)!) {
   const t = tilt(p);
   const fx = Math.sin(p.fall), fz = Math.cos(p.fall);
-  const angle = t * (Math.PI / 2) * 0.97 + Math.sin(p.wiggle * 16) * p.wiggle * 0.07 + sway;
+  const angle = t * (k.lean ?? (Math.PI / 2) * 0.97) + Math.sin(p.wiggle * 16) * p.wiggle * 0.07 + sway;
   tmp.q.setFromAxisAngle(tmp.axis.set(fz, 0, -fx), angle);
-  tmp.e.set(fx, 0, fz).multiplyScalar(angle >= 0 ? HALF[p.kind] : -HALF[p.kind]);
+  tmp.e.set(fx, 0, fz).multiplyScalar(angle >= 0 ? k.half : -k.half);
   tmp.re.copy(tmp.e).applyQuaternion(tmp.q);
   const lift = p.state === 'repairing' ? Math.sin(clamp01((p.raise - 0.1) / 0.8) * Math.PI) * 0.7 : 0;
-  tmp.p.set(p.x, 0.06 + lift, p.z).add(tmp.e).sub(tmp.re);
+  tmp.p.set(p.x, (k.y ?? 0.06) + lift - Math.max(0, t) * (k.sink ?? 0), p.z).add(tmp.e).sub(tmp.re);
   tmp.q.multiply(tmp.h.setFromAxisAngle(UP, p.heading));
   const sq = 1 + Math.sin(p.wiggle * 12) * p.wiggle * 0.06;
   out.compose(tmp.p, tmp.q, tmp.s.set(scale, scale * sq, scale));
 }
 
-const geometryOf = (p: Prop): THREE.BufferGeometry => {
-  switch (p.kind) {
-    case 'house': return houseModel(p.variant ?? 0);
-    case 'shop': return shopModel();
-    case 'clock': return clockModel();
-    case 'lamp': return lampModel();
-    case 'sign': return signModel();
-    case 'signal': return signalModel();
-    case 'tree': return treeModel((p.variant ?? 0) as 0 | 1);
-  }
-};
-
 export function PropLayer() {
   const sim = useSim();
   const props = useMemo(() => [...sim.props.props.values()], [sim]);
-  const solid = useMemo(() => props.filter((p) => p.kind !== 'tree'), [props]);
+  const solid = useMemo(() => props.filter((p) => p.kind !== 'tree' && lookOf(p.kind)), [props]);
   const signals = useMemo(() => props.filter((p) => p.kind === 'signal'), [props]);
   const refs = useRef<(THREE.Mesh | null)[]>([]);
   const lamps = useRef<THREE.InstancedMesh>(null);
@@ -80,10 +75,11 @@ export function PropLayer() {
     solid.forEach((p, i) => {
       const mesh = refs.current[i];
       if (!mesh) return;
-      const still = p.state === 'standing' && p.wiggle === 0;
+      const k = lookOf(p.kind)!, still = p.state === 'standing' && p.wiggle === 0 && !k.afloat;
       if (still && settled.current.has(p.id)) return;
       if (still) settled.current.add(p.id); else settled.current.delete(p.id);
-      propMatrix(p, 0, 1, mesh.matrix);
+      propMatrix(p, k.afloat ? Math.sin(sim.time * 1.5 + p.x) * 0.05 : 0, 1, mesh.matrix, k);
+      if (k.afloat) mesh.matrix.elements[13]! += Math.sin(sim.time * 1.2 + p.z) * 0.05;
       mesh.matrixWorldNeedsUpdate = true;
     });
     for (const t of trees) {
@@ -119,7 +115,7 @@ export function PropLayer() {
   return (
     <>
       {solid.map((p, i) => (
-        <mesh key={p.id} ref={(m) => { refs.current[i] = m; settled.current.delete(p.id); }} geometry={geometryOf(p)} material={plastic} matrixAutoUpdate={false} castShadow receiveShadow={p.kind === 'house' || p.kind === 'shop'}>
+        <mesh key={p.id} ref={(m) => { refs.current[i] = m; settled.current.delete(p.id); }} geometry={lookOf(p.kind)!.geo(p.variant ?? 0)} material={plastic} matrixAutoUpdate={false} castShadow receiveShadow={!!lookOf(p.kind)!.shade}>
           {p.kind === 'clock' && [0, 1, 2, 3].map((n) => (
             <group key={n} position={n < 2 ? [0, 4.5, 0.96 + (n % 2) * 0.03] : [0.96 + (n % 2) * 0.03, 4.5, 0]} rotation={[0, n < 2 ? 0 : Math.PI / 2, 0]}>
               <mesh ref={(m) => { hands.current[n] = m; }} geometry={clockHand(n % 2 === 1)} material={plastic} />

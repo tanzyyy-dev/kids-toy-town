@@ -1,10 +1,12 @@
 import type { BossDef } from '../../maps/types';
-import { damp, dampAngle, wrapAngle, clamp } from '../../../utils/math';
+import { clamp, damp, dampAngle, smooth, wrapAngle } from '../../../utils/math';
 import { elevation } from '../traffic/traffic';
 
 export type BossAct = 'idle' | 'walk' | 'roar' | 'stomp' | 'laugh' | 'dizzy' | 'surrender' | 'bow';
 /** こちらを向くときの向き。横画面と縦画面のカメラの中間 */
 const CAMERA_HEADING = 0.85;
+/** 海のボスがもぐる深さ */
+const DEEP = -8;
 
 /** 怪獣の体。どこへ行って何をするかは、encounter が決める。 */
 export class Boss {
@@ -22,12 +24,18 @@ export class Boss {
   constructor(readonly def: BossDef) {
     [this.x, this.z] = def.enter;
     this.heading = Math.atan2(def.center[0] - this.x, def.center[1] - this.z);
-    this.y = elevation(this.x);
+    this.y = this.height();
+  }
+  /** 陸のボスは台の高さに合わせる。海のボスは、登場と退場のとき水にもぐる */
+  private height() {
+    if (this.def.medium === 'land') return elevation(this.x);
+    const near = (p: readonly [number, number]) => Math.hypot(p[0] - this.x, p[1] - this.z), d = Math.min(near(this.def.enter), near(this.def.exit));
+    return DEEP * (1 - smooth(d / 3.5));
   }
   walkTo(x: number, z: number, pace = 1) { this.goal = { x, z }; this.pace = pace; this.set('walk'); }
   set(a: BossAct) { this.act = a; this.t = 0; if (a !== 'walk') this.goal = null; }
   get arrived() { return this.act === 'walk' && !this.goal; }
-  get onTray() { return Math.abs(this.x) < 22; }
+  get onTray() { return this.def.medium === 'land' ? Math.abs(this.x) < 22 : this.y > DEEP * 0.6; }
 
   update(dt: number) {
     this.t += dt; this.age += dt;
@@ -43,7 +51,7 @@ export class Boss {
     this.speed = damp(this.speed, want, 7, dt);
     this.x += Math.sin(this.heading) * this.speed * dt;
     this.z += Math.cos(this.heading) * this.speed * dt;
-    this.y = elevation(this.x);
+    this.y = this.height();
     this.gait += this.speed * dt * 0.9;
     const n = this.act === 'stomp' ? Math.floor(this.t * 2.2) : Math.floor(this.gait / Math.PI);
     if (n !== this.step) { this.step = n; if (n > 0) this.onStep(); }

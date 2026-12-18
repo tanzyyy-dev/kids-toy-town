@@ -1,5 +1,6 @@
 import { BALANCE } from '../../config/balance';
 import { nodeDef, type NodeId } from '../../config/layout';
+import { MAP } from '../../maps';
 import { clamp, damp, dampAngle, wrapAngle, type Rng } from '../../../utils/math';
 import type { Pt } from '../population/walkways';
 import { findNodePath, neighbors } from '../traffic/roadGraph';
@@ -59,7 +60,7 @@ export class Animal {
     this.x = n.x * 1.08; this.z = n.z;
     this.heading = Math.atan2(-n.x, 0);
     this.last = entry;
-    this.route = [entry === 'wo' ? 'w' : 'e'];
+    this.route = [neighbors(entry)[0]!];
     this.napLength = world.rng.in(BALANCE.animals.napDuration);
     this.maxAge = BALANCE.animals.duration[kind];
     if (job) {
@@ -105,7 +106,7 @@ export class Animal {
     if (this.job) { this.flee(); return; }
     this.phase = 'leave'; this.phaseT = 0;
     const here = this.route[0] ?? this.last;
-    const w = findNodePath(here, 'wo'), e = findNodePath(here, 'eo');
+    const w = findNodePath(here, MAP.entries[0]), e = findNodePath(here, MAP.entries[1]);
     this.route = this.x < 0 ? w : e;
   }
 
@@ -185,7 +186,7 @@ export class Animal {
   private move(want: number, dt: number) {
     if (want > 0) {
       let next = this.route[0];
-      if (!next) { next = this.phase === 'leave' ? (this.x < 0 ? 'wo' : 'eo') : this.chooseNext(); this.route.push(next); }
+      if (!next) { next = this.phase === 'leave' ? MAP.entries[this.x < 0 ? 0 : 1] : this.chooseNext(); this.route.push(next); }
       const n = nodeDef(next);
       const dx = n.x - this.x, dz = n.z - this.z;
       const diff = wrapAngle(Math.atan2(dx, dz) - this.heading);

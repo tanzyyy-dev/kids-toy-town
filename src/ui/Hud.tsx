@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { audio } from '../audio/engine';
-import type { IncidentKind } from '../game/maps/types';
+import { MAP } from '../game/maps';
+import type { MarkerIcon } from '../game/maps/types';
 import type { Goal, ToyTownSim } from '../game/sim';
 import { useGame } from '../game/state/store';
 import { toScreen } from '../game/world/Stage';
-import { Boss, Cheer, Coin, Drop, Gear, Help, House, Paw, Signal, Speaker, Wrench } from './icons';
+import { Anchor, Boss, Cheer, Coin, Drop, Gear, Help, House, MapIcon, Paw, Signal, Speaker, Wrench } from './icons';
 
 /** コインの数字を、ぱらぱらとめくるように増減させる */
-function useCounting(value: number) {
+export function useCounting(value: number) {
   const [shown, setShown] = useState(value);
   const from = useRef(value);
   useEffect(() => {
@@ -25,7 +26,7 @@ function useCounting(value: number) {
   return shown;
 }
 
-function Gift() {
+export function Gift({ short }: { short?: boolean }) {
   const gift = useGame((s) => s.gift);
   useEffect(() => {
     if (!gift) return;
@@ -35,7 +36,7 @@ function Gift() {
   }, [gift]);
   if (!gift) return null;
   return (
-    <div className="gift" key={gift.n} role="status" data-testid="gift">
+    <div className={`gift ${short ? 'beside' : ''}`} key={gift.n} role="status" data-testid="gift">
       {[0, 1, 2, 3, 4].map((i) => <span key={i} className="gift-coin" style={{ animationDelay: `${0.5 + i * 0.13}s`, left: `${18 + i * 15}%` }}><Coin /></span>)}
       <b>きょうの コイン</b><strong>+{gift.amount}</strong>
     </div>
@@ -64,28 +65,28 @@ function FlyingCoins({ sim, to }: { sim: ToyTownSim; to: React.RefObject<HTMLDiv
 }
 
 const GOAL: Record<Goal['type'], string> = { rescue: 'たすける', repair: 'なおす', build: 'たてる', boss: 'おいかえす', cheer: 'おうえん' };
-const KIND: Partial<Record<IncidentKind, () => React.ReactElement>> = { fire: Drop, animal: Paw, jam: Signal };
+const KIND: Partial<Record<MarkerIcon, () => React.ReactElement>> = { water: Drop, paw: Paw, traffic: Signal, anchor: Anchor };
 function GoalIcon({ g }: { g: Goal }) {
   if (g.type === 'rescue') return <Help />;
   if (g.type === 'build') return <House />;
   if (g.type === 'boss') return <Boss />;
   if (g.type === 'cheer') return <Cheer />;
-  const K = KIND[g.kind!] ?? Wrench;
+  const K = KIND[MAP.incidents[g.kind!]?.icon ?? 'wrench'] ?? Wrench;
   return <K />;
 }
 
-interface View { goal: Goal | null; power: number | null; left: number; warning: boolean; upgrade: boolean; hint: boolean }
+interface View { busy: boolean; goal: Goal | null; power: number | null; left: number; warning: boolean; upgrade: boolean; hint: boolean }
 const look = (sim: ToyTownSim): View => {
   const st = useGame.getState().session(), goal = sim.goal();
   return {
-    goal, hint: sim.hint, upgrade: goal?.type === 'build' && sim.facilities.get(goal.id).level > 0,
+    busy: sim.phase === 'SESSION_END_INVASION' || sim.phase === 'COOLDOWN', goal, hint: sim.hint, upgrade: goal?.type === 'build' && sim.facilities.get(goal.id).level > 0,
     power: sim.phase === 'BOSS_BATTLE' ? Math.round((sim.encounter?.power ?? 1) * 40) / 40 : null,
     left: st.kind === 'play' ? Math.round((st.left / st.total) * 120) / 120 : 0, warning: st.kind === 'play' && st.warning,
   };
 };
 
-/** 残り時間。時計がだんだん減り、後半はモコドンの顔になる。数字は出さず、せかさない */
-function SessionClock({ left, warning }: { left: number; warning: boolean }) {
+/** 残り時間。時計がだんだん減り、後半はボスの顔になる。数字は出さず、せかさない */
+export function SessionClock({ left, warning }: { left: number; warning: boolean }) {
   const r = 24, len = 2 * Math.PI * r;
   return (
     <div className={`clock ${warning ? 'warn' : ''}`} role="img" aria-label={`あそべる じかん あと ${Math.ceil(left * 30)}ふん`} data-testid="clock" data-warning={warning}>
@@ -97,11 +98,19 @@ function SessionClock({ left, warning }: { left: number; warning: boolean }) {
   );
 }
 
-export function Hud({ sim }: { sim: ToyTownSim }) {
+/** 遊んでいるあいだの音のボタン。TOP画面でも使う */
+export function SoundButton() {
+  const muted = useGame((s) => s.save.sound.muted), { setSound } = useGame.getState();
+  return <button className="btn round" aria-label={muted ? 'おとを だす' : 'おとを けす'} aria-pressed={muted} data-testid="sound" onClick={() => { setSound({ muted: !muted }); if (muted) setTimeout(() => audio.play('tap'), 60); }}><Speaker off={muted} /></button>;
+}
+export function SettingsButton() {
+  const panel = useGame((s) => s.panel), { setPanel } = useGame.getState();
+  return <button className="btn round" aria-label="せってい" data-testid="settings" aria-expanded={panel === 'settings'} onClick={() => { audio.play('tap'); setPanel(panel === 'settings' ? 'none' : 'settings'); }}><Gear /></button>;
+}
+
+export function Hud({ sim, onMap }: { sim: ToyTownSim; onMap: () => void }) {
   const coins = useGame((s) => s.save.coins);
-  const muted = useGame((s) => s.save.sound.muted);
   const panel = useGame((s) => s.panel);
-  const { setPanel, setSound } = useGame.getState();
   const shown = useCounting(coins);
   const wallet = useRef<HTMLDivElement>(null);
   const [v, setV] = useState(() => look(sim));
@@ -120,9 +129,9 @@ export function Hud({ sim }: { sim: ToyTownSim }) {
       </div>
       <div className="hud top-right">
         <SessionClock left={v.left} warning={v.warning} />
-        <button className="btn round" aria-label={muted ? 'おとを だす' : 'おとを けす'} aria-pressed={muted} data-testid="sound" onClick={() => { setSound({ muted: !muted }); if (muted) setTimeout(() => audio.play('tap'), 60); }}><Speaker off={muted} /></button>
-        <button className="btn round" aria-label="せってい" data-testid="settings" aria-expanded={panel === 'settings'} onClick={() => { audio.play('tap'); setPanel(panel === 'settings' ? 'none' : 'settings'); }}><Gear /></button>
+        <SoundButton /><SettingsButton />
       </div>
+      {!v.busy && panel !== 'facility' && <div className="hud bottom-left"><button className="btn round map-button" aria-label="マップを えらぶ" data-testid="to-top" onClick={() => { audio.play('tap'); onMap(); }}><MapIcon /></button></div>}
       {v.power !== null && (
         <div className="power" role="img" aria-label="みんなの ちから" data-testid="power"><i><b style={{ width: `${v.power * 100}%` }} /></i><span><Boss sleepy={v.power >= 1} /></span></div>
       )}

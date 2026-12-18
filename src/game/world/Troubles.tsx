@@ -2,16 +2,21 @@ import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { MAP } from '../maps';
-import type { IncidentKind } from '../maps/types';
-import { flameGeometry, markerModel, roadCrack, type MarkerIcon } from '../models/facilities';
+import { flameGeometry, markerModel, roadCrack } from '../models/facilities';
 import { plastic } from '../models/materials';
+import type { IncidentOn } from '../maps/types';
 import type { Incident } from '../systems/incidents/incidents';
 import { clamp01, damp, easeOutBack } from '../../utils/math';
 import { useSim } from './context';
+import { VIEW } from './mapView';
 
-const ICON: Record<IncidentKind, MarkerIcon> = { rescue: 'help', rooftop: 'help', fire: 'water', animal: 'paw', jam: 'traffic', building: 'wrench', road: 'wrench', tree: 'wrench', facility: 'wrench' };
+/** 目印の高さ。書いていないものは、建物の高さに合わせる */
+const TOP: Partial<Record<IncidentOn, number>> = { person: 2.1, road: 1.7, animal: 5.4, node: 2.4, float: 1.9 };
+/** 火が乗る、屋根の高さ */
+const ROOF = 2.9;
 /** 同時に出す目印の数。多すぎると、どれを押すか迷う */
 const SHOW = 6;
+const WIDE: readonly IncidentOn[] = ['prop', 'facility', 'roof', 'float'];
 const flat = (color: string) => new THREE.MeshBasicMaterial({ color, toneMapped: false, transparent: true, depthWrite: false });
 
 function Flames() {
@@ -25,10 +30,11 @@ function Flames() {
     for (const p of sim.props.props.values()) {
       if (p.flame < 0.02 || n > 54) continue;
       // ゆらゆら、ろうそくのように揺れる。点滅はさせない
+      const base = VIEW.props?.[p.kind]?.flame ?? ROOF, fit = base < ROOF ? 0.62 : 1;
       [[0, 0, 1.75], [0.95, 0.5, 1.2], [-0.9, 0.5, 1.3]].forEach(([dx, dz, size], i) => {
-        const w = sim.time * 4 + i * 2 + p.x, k = p.flame * size! * (1 + Math.sin(w) * 0.1);
+        const w = sim.time * 4 + i * 2 + p.x, k = p.flame * size! * fit * (1 + Math.sin(w) * 0.1);
         for (const [scale, color, front] of [[1, '#ff8a3d', 0], [0.6, '#ffd84a', 1.2]] as const) {
-          T.p.set(p.x + dx!, 2.9 - Math.abs(dx!) * 0.75, p.z + dz!).addScaledVector(v, -4 - front);
+          T.p.set(p.x + dx! * fit, base - Math.abs(dx!) * 0.75 * fit, p.z + dz! * fit).addScaledVector(v, -4 - front);
           im.setMatrixAt(n, T.m.compose(T.p, T.q.setFromEuler(T.e.set(0, 0, Math.sin(w * 0.8) * 0.12)), T.s.set(k * scale * 1.15, k * scale * (1 + Math.sin(w * 1.3) * 0.08), k * scale * 1.15)));
           im.setColorAt(n++, T.c.set(color));
         }
@@ -70,7 +76,7 @@ function Markers() {
     const dt = Math.min(raw, 0.1), t = sim.time, g = sim.goal(), d = camera.getWorldDirection(T.d);
     // 平行投影なので、カメラのほうへ寄せても画面の位置は変わらない。建物に隠れなくなる
     const front = (o: THREE.Object3D, x: number, y: number, z: number, by = 24) => { o.position.set(x, y, z).addScaledVector(d, -by); o.quaternion.copy(camera.quaternion); };
-    const top = (i: Incident) => (i.kind === 'rescue' ? 2.1 : i.kind === 'road' ? 1.7 : i.kind === 'animal' ? 5.4 : i.kind === 'jam' ? 2.4 : i.kind === 'tree' ? 2 : i.kind === 'fire' ? 4.9 : i.y + 2.8);
+    const top = (i: Incident) => (TOP[i.def.on] ?? (i.def.burns ? (VIEW.props?.[sim.props.get(i.target)?.kind ?? 'house']?.flame ?? ROOF) + 2 : i.kind === 'tree' ? 2 : i.y + 2.8));
     const list = sim.incidents.list, quiet = sim.phase === 'BOSS_INVASION' || sim.phase === 'SESSION_END_INVASION' || sim.phase === 'COOLDOWN';
     const open = quiet ? [] : list.filter((i) => i.state !== 'working' && !(i.state === 'open' && sim.phase === 'BOSS_BATTLE'))
       .sort((a, b) => Number(b.id === g?.id) - Number(a.id === g?.id) || Number(a.state === 'open') - Number(b.state === 'open') || a.def.priority - b.def.priority || a.id.localeCompare(b.id, 'en', { numeric: true })).slice(0, SHOW);
@@ -82,7 +88,7 @@ function Markers() {
       const best = i.id === g?.id, want = best ? 1.35 : i.state === 'open' ? 0.72 : 0.6;
       const k = damp(T.grow.get(i.id) ?? 0, want, 9, dt);
       T.grow.set(i.id, k);
-      m.geometry = markerModel(ICON[i.kind]);
+      m.geometry = markerModel(i.def.icon);
       front(m, i.x, top(i) + (best ? 0.85 + Math.abs(Math.sin(t * 3.2)) * 0.4 : Math.sin(t * 2 + n) * 0.08), i.z, best ? 30 : 24);
       if (i.state !== 'open') m.rotateZ(Math.sin(t * 7) * 0.16);
       m.scale.setScalar(Math.max(0.01, k));
@@ -99,15 +105,15 @@ function Markers() {
       (o.children[1] as THREE.Mesh).geometry.setDrawRange(0, Math.ceil(i.progress * 48) * 6);
     });
     // 足もとの光の輪と、指
-    const at = g && (g.type === 'rescue' || g.type === 'repair' || g.type === 'build') && !quiet ? g : null, build = at?.type === 'build';
+    const at = g && (g.type === 'build' || sim.incidents.all.has(g.id)) && !quiet ? g : null, build = at?.type === 'build';
     halo.current!.visible = !!at; up.current!.visible = build;
     T.h = damp(T.h, at && sim.hint ? 1 : 0, 8, dt);
     hand.current!.visible = T.h > 0.03 && !!at;
     if (!at) return;
-    const size = build ? 4.4 : at.kind === 'building' || at.kind === 'fire' || at.kind === 'facility' ? 2.3 : 1.15;
+    const size = build ? 4.4 : WIDE.includes(sim.incidents.all.get(at.id)?.def.on ?? 'person') ? 2.3 : 1.15;
     halo.current!.position.set(at.x, 0.2, at.z);
     halo.current!.children.forEach((c, i) => { const u = (t * 0.7 + i * 0.5) % 1; c.scale.setScalar(size * (0.8 + u * 0.55)); haloMats[i]!.opacity = (1 - u) * 0.9; });
-    const y = build ? at.y + 3.4 : top(sim.incidents.all.get(at.id) ?? ({ kind: at.kind!, y: at.y } as Incident)) + 0.85;
+    const y = build ? at.y + 3.4 : top(sim.incidents.all.get(at.id)!) + 0.85;
     if (build) { front(up.current!, at.x, y + Math.abs(Math.sin(t * 3.2)) * 0.5, at.z, 30); up.current!.scale.setScalar(1.7); }
     const press = Math.abs(Math.sin(t * 2.6));
     front(hand.current!, at.x, y, at.z, 34);

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { audio } from '../audio/engine';
 import { buyFacility, endSessionIfDue } from '../game/core/bind';
-import { facilityDef } from '../game/maps';
+import { facilityDef, MAP } from '../game/maps';
 import type { ToyTownSim } from '../game/sim';
 import { useGame } from '../game/state/store';
 import { GameCanvas } from '../game/world/GameCanvas';
@@ -15,17 +15,18 @@ const closePanels = () => { if (useGame.getState().panel !== 'none') useGame.get
 const look = (x: number, z: number, sec: number, zoom: number) => useGame.getState().setFocus({ x, z, zoom, until: performance.now() / 1000 + sec });
 
 /** 遊んでいるあいだの画面。休憩に入ると、3Dごと片づけられる */
-export function Town({ sim, onEnd }: { sim: ToyTownSim; onEnd: () => void }) {
+export default function Town({ sim, covered, onEnd, onMap, onReady: ready1 }: { sim: ToyTownSim; covered: boolean; onEnd: () => void; onMap: () => void; onReady: () => void }) {
   const panel = useGame((s) => s.panel);
   const [ready, setReady] = useState(false);
   const [wipe, setWipe] = useState(0);
   const [notice, setNotice] = useState(false);
 
   useEffect(() => {
-    audio.setMood(sim.mood);
+    audio.enter(MAP.sfx);
+    audio.setTrack(MAP.bgm[sim.mood]);
     return sim.on((e) => {
       if (e.type === 'sfx') audio.play(e.name, e.rate, e.volume);
-      else if (e.type === 'mood') audio.setMood(e.mood);
+      else if (e.type === 'mood') audio.setTrack(MAP.bgm[e.mood]);
       else if (e.type === 'wipe') setWipe((n) => n + 1);
       else if (e.type === 'facility') useGame.getState().openFacility(e.id);
       else if (e.type === 'phase') {
@@ -34,6 +35,13 @@ export function Town({ sim, onEnd }: { sim: ToyTownSim; onEnd: () => void }) {
         if (e.phase === 'DEVASTATED') { const g = sim.goal(); if (g) look(g.x, g.z, 3.2, 1.7); }
       }
     });
+  }, [sim]);
+
+  // 途中の作業は、ページが隠れるときにも保存しておく
+  useEffect(() => {
+    const keep = () => { if (document.hidden) sim.suspend(); }, quit = () => sim.suspend();
+    document.addEventListener('visibilitychange', keep); window.addEventListener('pagehide', quit);
+    return () => { document.removeEventListener('visibilitychange', keep); window.removeEventListener('pagehide', quit); };
   }, [sim]);
 
   // 残り時間は絶対時刻で決まる。ここでは、過ぎたかどうかを見るだけ
@@ -55,9 +63,9 @@ export function Town({ sim, onEnd }: { sim: ToyTownSim; onEnd: () => void }) {
 
   const onReady = useCallback(() => {
     setReady(true);
-    document.getElementById('boot')?.classList.add('done');
     performance.mark('town-ready');
-  }, []);
+    ready1();
+  }, [ready1]);
   /** 買ったら画面を閉じて、その場所に寄ってお披露目する */
   const onBuy = useCallback((id: string) => {
     if (!buyFacility(useGame, sim, id)) return false;
@@ -68,14 +76,14 @@ export function Town({ sim, onEnd }: { sim: ToyTownSim; onEnd: () => void }) {
   }, [sim]);
 
   return (
-    <main className="app" data-ready={ready}>
+    <main className="app" data-ready={ready && !covered} data-map={MAP.id}>
       <GameCanvas sim={sim} onTouch={closePanels} onReady={onReady} />
-      <Hud sim={sim} />
+      <Hud sim={sim} onMap={onMap} />
       {panel === 'facility' && <Suspense fallback={null}><FacilityPanel onBuy={onBuy} /></Suspense>}
       {panel === 'settings' && <Settings />}
       {notice && <div className="notice" role="status" data-testid="notice"><span><Boss /></span><b>もうすこししたら<br />おやすみの じかん</b></div>}
       {wipe > 0 && <div key={wipe} className="wipe" aria-hidden><i /></div>}
-      {DebugPanel && <Suspense fallback={null}><DebugPanel sim={sim} /></Suspense>}
+      {DebugPanel && <Suspense fallback={null}><DebugPanel sim={sim} onMap={onMap} /></Suspense>}
     </main>
   );
 }

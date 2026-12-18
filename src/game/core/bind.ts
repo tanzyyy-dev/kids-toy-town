@@ -1,17 +1,22 @@
 import type { createGameStore } from '../state/store';
 import { beginFirstInvasion } from '../state/store';
 import { mapOf } from '../../persistence/save';
+import { activateMap } from '../maps';
 import { ToyTownSim, type GameBridge } from '../sim';
 
 type Store = ReturnType<typeof createGameStore>;
 
-/** セーブの中身から街を作り、街の出来事をセーブに書き戻す。画面もテストも、これを使う。 */
+/** いま選ばれているマップの街を、セーブの中身から作り、街の出来事をセーブに書き戻す。画面もテストも、これを使う。 */
 export function createTown(store: Store, seed?: number): ToyTownSim {
+  const id = store.getState().save.mapId;
+  activateMap(id);
+  // 別のマップへ移ったあとに、前の街からの書きこみが混ざらないようにする
+  const mine = () => store.getState().save.mapId === id;
   const bridge: GameBridge = {
     coins: () => store.getState().save.coins,
-    beginInvasion: () => mapOf(store.getState().mutate((s) => (s.session?.ended ? s : beginFirstInvasion(s)))).open,
-    reward: (id, amount) => store.getState().reward(id, amount),
-    save: (p) => store.getState().patchMap(p),
+    beginInvasion: () => mapOf(store.getState().mutate((s) => (s.session?.ended || s.mapId !== id ? s : beginFirstInvasion(s)))).open,
+    reward: (i, amount) => (mine() ? store.getState().reward(i, amount) : 0),
+    save: (p) => { if (mine()) store.getState().patchMap(p); },
   };
   return new ToyTownSim(bridge, mapOf(store.getState().save), seed);
 }

@@ -1,5 +1,6 @@
 import { BALANCE } from '../../config/balance';
 import { EDGES, NODE_TRIM, nodeDef, POIS, type NodeId, type PoiDef } from '../../config/layout';
+import { perMap } from '../../maps';
 import { curve, dirOf, Path, type Pose } from './path';
 
 export type LaneId = `${NodeId}>${NodeId}`;
@@ -7,10 +8,14 @@ export interface Lane { id: LaneId; from: NodeId; to: NodeId; path: Path; /** �
 
 export const laneId = (a: NodeId, b: NodeId): LaneId => `${a}>${b}`;
 
+// マップが変わると、中身だけを入れ替える
 const neighborMap = new Map<NodeId, NodeId[]>();
 export const LANES = new Map<LaneId, Lane>();
+const turnCache = new Map<string, Path>();
 
-for (const [a, b] of EDGES) {
+perMap(() => {
+ neighborMap.clear(); LANES.clear(); turnCache.clear();
+ for (const [a, b] of EDGES) {
   for (const [from, to] of [[a, b], [b, a]] as const) {
     neighborMap.set(from, [...(neighborMap.get(from) ?? []), to]);
     const A = nodeDef(from), B = nodeDef(to);
@@ -28,7 +33,8 @@ for (const [a, b] of EDGES) {
       ]),
     });
   }
-}
+ }
+});
 
 export const getLane = (a: NodeId, b: NodeId): Lane => {
   const l = LANES.get(laneId(a, b));
@@ -38,7 +44,6 @@ export const getLane = (a: NodeId, b: NodeId): Lane => {
 export const neighbors = (n: NodeId, includeOutside = false): NodeId[] =>
   (neighborMap.get(n) ?? []).filter((m) => includeOutside || !nodeDef(m).outside);
 
-const turnCache = new Map<string, Path>();
 export function turnPath(a: NodeId, b: NodeId, c: NodeId): Path {
   const key = `${a}>${b}>${c}`;
   let p = turnCache.get(key);
@@ -84,7 +89,8 @@ export function findNodePath(from: NodeId, to: NodeId): NodeId[] {
 }
 
 export interface Poi extends PoiDef { laneId: LaneId; enter: Path; leave: Path }
-export const POI_MAP = new Map<string, Poi>(POIS.map((def) => {
+export const POI_MAP = new Map<string, Poi>();
+const makePoi = (def: PoiDef): Poi => {
   const lane = getLane(def.lane[0], def.lane[1]);
   const stop: Pose = { x: def.stop[0], z: def.stop[1], heading: def.stopHeading };
   const enter = curve(lane.path.sample(def.leaveAt), stop, 18);
@@ -94,8 +100,9 @@ export const POI_MAP = new Map<string, Poi>(POIS.map((def) => {
     const out = def.exit === 'turntable' ? { ...stop, heading: stop.heading + Math.PI } : stop;
     leave = curve(out, lane.path.sample(def.rejoinAt), 18);
   }
-  return [def.id, { ...def, laneId: lane.id, enter, leave }];
-}));
+  return { ...def, laneId: lane.id, enter, leave };
+};
+perMap(() => { POI_MAP.clear(); for (const d of POIS) POI_MAP.set(d.id, makePoi(d)); });
 export const getPoi = (id: string): Poi => POI_MAP.get(id)!;
 export { dirOf };
 

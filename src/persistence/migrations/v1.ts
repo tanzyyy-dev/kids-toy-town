@@ -1,4 +1,4 @@
-import { facilityDef } from '../../game/maps';
+import { DEFAULT_MAP, facilityDef, MAPS } from '../../game/maps';
 
 /** v1 の車両パワーアップと、当時の価格 */
 const OLD_PRICE = {
@@ -30,7 +30,7 @@ export function migrateUpgrades(list: unknown): V1Result {
   }
   let refund = 0;
   for (const [id, level] of Object.entries(facilities)) {
-    const worth = facilityDef(id).levels.slice(0, level).reduce((a, l) => a + l.price, 0);
+    const worth = facilityDef(id, MAPS[DEFAULT_MAP]).levels.slice(0, level).reduce((a, l) => a + l.price, 0);
     refund += Math.max(0, paid[id]! - worth);
   }
   return { facilities, gifts, refund };

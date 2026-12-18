@@ -1,10 +1,12 @@
 import { BALANCE } from '../../config/balance';
-import { MAP } from '../../maps';
+import { MAP, perMap } from '../../maps';
 import type { Helicopter } from '../facilities/helicopter';
 import { ringPath } from '../traffic/roadGraph';
+import type { SeaSystem } from '../sea/sea';
 import type { TrafficSystem, Vehicle } from '../traffic/traffic';
 
-const ring = ringPath(MAP.paradeRing);
+let ring: ReturnType<typeof ringPath>;
+perMap(() => { ring = ringPath(MAP.paradeRing); });
 
 /** 勝利パレード。交通の仕組みを使わず、輪になった道の上に隊列を直接置く。 */
 export class Parade {
@@ -15,7 +17,7 @@ export class Parade {
   private readonly floats: Vehicle[];
   finished = false;
 
-  constructor(private readonly traffic: TrafficSystem, service: readonly Vehicle[], private readonly helis: readonly Helicopter[]) {
+  constructor(private readonly traffic: TrafficSystem, service: readonly Vehicle[], private readonly helis: readonly Helicopter[], private readonly sea: SeaSystem | null = null) {
     this.floats = MAP.paradeFloats.map((k) => traffic.create(k, 'parade'));
     // 山車のあいだに、働く車をはさむ
     const line: Vehicle[] = [], per = Math.ceil(service.length / this.floats.length) || 1;
@@ -24,6 +26,7 @@ export class Parade {
     for (const v of line) { v.scripted = true; v.parked = false; v.hidden = false; v.priority = true; v.appear = 1; }
     this.start = this.s = ring.length * 0.18;
     for (const h of helis) h.scripted = true;
+    sea?.startParade();
     this.place(0);
   }
   get lead() { return this.line[0]!; }
@@ -33,8 +36,8 @@ export class Parade {
   private place(ds: number) {
     this.line.forEach((v, i) => this.traffic.placeOn(v, ring, this.s - i * BALANCE.parade.spacing, ds));
     this.helis.forEach((h, i) => {
-      const a = this.t * 0.42 + i * 0.55, r = 12;
-      h.x = Math.cos(a) * r; h.z = Math.sin(a) * r * 0.75; h.y = 8 + i * 0.7 + Math.sin(this.t * 1.5 + i) * 0.3;
+      const a = this.t * 0.42 + i * 0.55, r = 12, [cx, cz] = MAP.tour;
+      h.x = cx + Math.cos(a) * r; h.z = cz + Math.sin(a) * r * 0.75; h.y = 8 + i * 0.7 + Math.sin(this.t * 1.5 + i) * 0.3;
       h.heading = Math.atan2(-Math.sin(a) * r, Math.cos(a) * r * 0.75); h.tilt = 0.14;
     });
   }
@@ -43,9 +46,10 @@ export class Parade {
     const ds = BALANCE.parade.speed * Math.min(1, this.t / 2) * dt;
     this.s += ds;
     this.place(ds);
+    this.sea?.moveParade(this.progress);
     if (this.progress >= 1 || this.t > BALANCE.parade.maxTime) this.finished = true;
   }
-  end() { for (const f of this.floats) this.traffic.remove(f); for (const v of this.line) v.scripted = false; for (const h of this.helis) h.scripted = false; }
+  end() { for (const f of this.floats) this.traffic.remove(f); for (const v of this.line) v.scripted = false; for (const h of this.helis) h.scripted = false; this.sea?.endParade(); }
 }
 /** 沿道の人の立ち位置。輪の外がわに、等間隔で */
 export function roadside(n: number): { x: number; z: number; heading: number }[] {

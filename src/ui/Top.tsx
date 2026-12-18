@@ -1,0 +1,87 @@
+import { useEffect, useState } from 'react';
+import { audio } from '../audio/engine';
+import { BALANCE } from '../game/config/balance';
+import { MAPS } from '../game/maps';
+import { useGame } from '../game/state/store';
+import type { MapSave } from '../persistence/save';
+import { Gift, SessionClock, SettingsButton, SoundButton, useCounting } from './Hud';
+import { Boss, Coin, Help, House, Star, Wrench } from './icons';
+import { mapArt } from './mapArt';
+import { Rest, useSession } from './Rest';
+import { Settings } from './Settings';
+
+const TITLE = [...'ことことタウン'], TILES = ['#f2685a', '#ffb52e', '#4fbf7a', '#4aa8dc', '#b18ae8', '#ff8fb0', '#ff9441'];
+
+type Stage = 'new' | 'repair' | 'grow' | 'won' | 'peace';
+/** カードに出す、いまの進み具合 */
+export function stageOf(m: MapSave): Stage {
+  if (!m.played) return 'new';
+  if (m.phase === 'PEACEFUL' || m.phase === 'VICTORY_PARADE') return 'peace';
+  if (m.bossWins) return 'won';
+  return Object.keys(m.facilities).length ? 'grow' : 'repair';
+}
+function Badge({ map, m }: { map: string; m: MapSave }) {
+  const s = stageOf(m);
+  const [icon, text] = { new: [<Star key="i" on />, 'はじめて'], repair: [<Wrench key="i" />, 'なおしている とちゅう'], grow: [<House key="i" />, 'しせつが そだっている'], won: [<Boss key="i" map={map} sleepy />, 'おいかえした'], peace: [<Help key="i" />, 'へいわ'] }[s] as [React.ReactElement, string];
+  return <span className="badge" data-stage={s}><i>{icon}</i><span>{text}</span></span>;
+}
+
+/** 街の模型の絵。手が空いたときに、街とまったく同じ模型から1枚だけ描く */
+function useDioramas(busy: boolean) {
+  const [pics, set] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (busy) return;
+    let alive = true;
+    const go = () => void import('./diorama').then((m) => m.dioramas(Object.keys(MAPS), (id, url) => { if (alive) set((p) => ({ ...p, [id]: url })); }, () => alive)).catch(() => { /* 絵ができなくても、下絵のままで遊べる */ });
+    const id = window.setTimeout(go, 500);
+    return () => { alive = false; clearTimeout(id); };
+  }, [busy]);
+  return pics;
+}
+
+/** はじめの画面。おもちゃ屋さんの棚から、今日の箱を選ぶ。30分の時計は、最初の箱を選ぶまで始まらない */
+export function Top({ onPick, busy }: { onPick: (id: string) => void; busy: boolean }) {
+  const status = useSession(), coins = useGame((s) => s.save.coins), maps = useGame((s) => s.save.maps), panel = useGame((s) => s.panel), shown = useCounting(coins), pics = useDioramas(busy);
+  useEffect(() => {
+    // TOPにいるあいだに30分が過ぎたときも、最後に遊んだマップだけに終わりを反映する
+    const check = () => { if (document.hidden) return; const g = useGame.getState(), s = g.session(); g.endSession(); if (s.kind === 'play' && s.warning && !g.save.session?.warned) g.markWarned(); if (s.kind !== 'rest') g.checkDaily(); };
+    check();
+    const id = setInterval(check, 1000);
+    document.getElementById('boot')?.classList.add('done');
+    performance.mark('top-ready');
+    return () => clearInterval(id);
+  }, []);
+  const rest = status.kind === 'rest';
+  useEffect(() => { audio.setTrack(rest ? null : 'top'); }, [rest]);
+  if (rest) return <Rest status={status} />;
+  return (
+    <main className="top" data-testid="top">
+      <div className="hud top-left"><div className="coins" data-testid="coins" data-value={coins} aria-label={`コイン ${coins}まい`}><Coin /><span>{shown}</span></div><Gift short /></div>
+      <div className="hud top-right">{status.kind === 'play' && <SessionClock left={status.left / BALANCE.session.play} warning={status.warning} />}<SoundButton /><SettingsButton /></div>
+      <h1 className="logo" aria-label="ことことタウン">{TITLE.map((c, i) => <span key={i} aria-hidden style={{ background: TILES[i], rotate: `${[-4, 3, -2, 4, -3, 2, -4][i]}deg` }}>{c}</span>)}</h1>
+      <p className="ask">{status.kind === 'over' ? 'おはよう！ ' : ''}きょうは どこで あそぶ？</p>
+      <div className="shelf">
+        {Object.values(MAPS).map((d) => {
+          const a = mapArt(d.id);
+          return (
+            <button key={d.id} className="toybox" data-testid={`map-${d.id}`} style={{ '--c': a.color, '--d': a.dark, '--sky': a.sky } as React.CSSProperties} aria-label={d.name} onClick={() => onPick(d.id)}>
+              <span className="window">{pics[d.id] ? <img src={pics[d.id]} alt="" draggable={false} /> : <a.Scene />}<Badge map={d.id} m={maps[d.id]!} /></span>
+              <span className="label"><a.Ride /><b>{d.name}</b></span>
+            </button>
+          );
+        })}
+      </div>
+      {panel === 'settings' && <Settings />}
+    </main>
+  );
+}
+
+/** マップへ向かうあいだの幕。乗り物が、とことこ通る */
+export function Cover({ to, out }: { to: string | null; out: boolean }) {
+  const a = to ? mapArt(to) : null;
+  return (
+    <div className={`cover ${out ? 'out' : ''}`} style={{ '--c': a?.color ?? '#ffd95e' } as React.CSSProperties} role="status" data-testid="cover" data-to={to ?? 'top'}>
+      {a && <><span className="trip"><a.Ride /></span><b>{MAPS[to!]!.name}へ しゅっぱつ！</b></>}
+    </div>
+  );
+}

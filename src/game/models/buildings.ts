@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { C } from '../config/palette';
-import { Kit, once, type Opt } from './kit';
+import { Kit, once } from './kit';
 
 const PI = Math.PI;
 /** 建物の正面は +z。地面は y=0。 */
@@ -128,31 +128,6 @@ export const clockModel = () => once('clock', () => {
 });
 export const clockHand = (long: boolean) => once(`hand${long}`, () => new Kit().box(0.07, long ? 0.42 : 0.3, 0.04, long ? C.dark : C.red, [0, long ? 0.18 : 0.12, 0], 0.02).ball(0.06, C.dark, [0, 0, 0.02], { lo: true }).build());
 
-/** ガソリンスタンド。中心は給油レーンのすぐ北側 */
-export const gasModel = () => once('gas', () => {
-  const k = new Kit();
-  k.box(8.6, 0.06, 3.8, '#dfe3ea', [0.2, 0.03, 0.55], 0.02, { rough: 0.8 });
-  k.box(4.6, 0.18, 0.9, C.white, [0, 0.11, -0.55], 0.08);
-  for (const x of [-1.7, 1.7]) k.cyl(0.12, 0.12, 3, C.white, [x, 1.6, -0.75]);
-  k.box(5.4, 0.36, 2, C.blue, [0, 3.15, -0.35], 0.16).box(5.5, 0.14, 2.1, C.white, [0, 3.02, -0.35], 0.06).box(5.46, 0.08, 2.06, C.yellow, [0, 3.2, -0.35], 0.03);
-  // 給油機
-  for (const x of [-0.75, 0.75]) {
-    k.box(0.66, 1.25, 0.5, x < 0 ? C.red : C.green, [x, 0.82, -0.55], 0.13).box(0.48, 0.34, 0.06, C.white, [x, 1.14, -0.29], 0.04).box(0.38, 0.2, 0.06, '#bff0d0', [x, 1.15, -0.27], 0.02, { glow: 'always' });
-    k.torus(0.24, 0.04, C.dark, [x + 0.4, 0.72, -0.5], { arc: PI, rot: [0, 0, -PI / 2] }).box(0.1, 0.24, 0.14, C.dark, [x + 0.38, 1.02, -0.5], 0.03);
-    k.ball(0.07, C.light, [x, 2.94, 0.1], { glow: 'always', lo: true, scale: [3, 0.6, 1.6] });
-  }
-  // 売店
-  k.box(2.3, 1.9, 2.1, '#fff6e6', [5.2, 1, 0.3], 0.12).box(2.46, 0.24, 2.26, C.blue, [5.2, 2, 0.3], 0.1).box(2.5, 0.08, 2.3, C.yellow, [5.2, 1.86, 0.3], 0.03);
-  door(k, 4.7, 1.36, C.blue, 0.6); windowUnit(k, 5.65, 1.1, 1.36, 0.7, 0.64); windowUnit(k, 6.35, 1.1, 0.2, 1, 0.64, C.white, PI / 2);
-  // 屋根の大きなしずく
-  k.ball(0.42, C.yellow, [0, 3.7, -0.35], { scale: [1, 1, 0.7] }).cyl(0, 0.36, 0.66, C.yellow, [0, 4.14, -0.35], { seg: 18, scale: [1, 1, 0.7] });
-  for (const s of [1, -1]) k.ball(0.055, C.dark, [s * 0.14, 3.76, -0.05], { lo: true });
-  k.torus(0.09, 0.025, C.dark, [0, 3.66, -0.05], { arc: PI, rot: [0, 0, PI] });
-  // 積んだタイヤ
-  for (let i = 0; i < 3; i++) k.torus(0.22, 0.1, C.tire, [3.75, 0.16 + i * 0.2, -0.5], { rot: [PI / 2, 0, 0], rough: 0.8 });
-  return k.build();
-});
-
 export const signModel = () => once('sign', () => {
   const k = new Kit();
   k.box(0.9, 0.16, 0.6, C.white, [0, 0.08, 0], 0.06).cyl(0.08, 0.08, 2.4, C.white, [0, 1.3, 0]);
@@ -176,96 +151,3 @@ export const signalModel = () => once('signal', () => {
   for (const z of [0.21, -0.21]) for (const y of SIGNAL_LAMPS) k.torus(0.235, 0.05, '#31477a', [0, y, z], { arc: PI });
   return k.build();
 });
-
-/** 大型タワークレーン */
-export const towerCraneModel = () => once('tower', () => {
-  const mast = new Kit();
-  mast.box(1.7, 0.36, 1.7, '#cfd6e2', [0, 0.18, 0], 0.1);
-  const H = 7.2;
-  for (const x of [-0.36, 0.36]) for (const z of [-0.36, 0.36]) mast.box(0.13, H, 0.13, C.yellow, [x, H / 2 + 0.2, z], 0.04);
-  for (let y = 0.7; y < H; y += 0.72) {
-    for (const z of [-0.36, 0.36]) mast.box(0.95, 0.07, 0.07, C.yellow, [0, y + 0.36, z], 0.02, { rot: [0, 0, 0.75] });
-    for (const x of [-0.36, 0.36]) mast.box(0.07, 0.07, 0.95, C.yellow, [x, y + 0.36, 0], 0.02, { rot: [0.75, 0, 0] });
-    mast.box(0.8, 0.07, 0.8, C.yellow, [0, y, 0], 0.02);
-  }
-  const jib = new Kit();
-  jib.cyl(0.6, 0.6, 0.22, C.dark, [0, 0, 0]).box(0.8, 0.86, 0.9, C.white, [0.42, 0.44, 0.34], 0.14).box(0.62, 0.46, 0.06, C.glassDark, [0.42, 0.56, 0.8], 0.04, { glow: 'night', rough: 0.12 });
-  for (const s of [1, -1]) jib.box(0.11, 0.11, 8.2, C.yellow, [s * 0.24, 0.5, 2], 0.04);
-  jib.box(0.11, 0.11, 6, C.yellow, [0, 1.05, 3], 0.04).cyl(0.05, 0.36, 1.9, C.yellow, [0, 1.5, 0], { seg: 4 }).ball(0.13, C.red, [0, 2.5, 0], { glow: 'always', lo: true });
-  for (let z = 0.3; z < 6; z += 0.5) for (const s of [1, -1]) jib.box(0.06, 0.72, 0.06, C.yellow, [s * 0.12, 0.76, z], 0.02, { rot: [0.5 * (Math.round(z * 2) % 2 ? 1 : -1), 0, s * 0.38] });
-  jib.box(1, 0.9, 0.8, '#9aa6ba', [0, 0.1, -1.8], 0.12).box(1.02, 0.14, 0.82, C.red, [0, 0.2, -1.8], 0.05);
-  jib.cyl(0.025, 0.025, 4.4, C.dark, [0, 1.78, 2.1], { rot: [PI / 2 + 0.31, 0, 0], seg: 5 }).cyl(0.025, 0.025, 2.4, C.dark, [0, 1.6, -0.95], { rot: [PI / 2 - 0.85, 0, 0], seg: 5 });
-  const hook = new Kit().box(0.4, 0.16, 0.4, C.dark, [0, 0, 0], 0.05).cyl(0.02, 0.02, 1, C.dark, [0, -0.5, 0], { seg: 5 });
-  const load = new Kit().box(0.26, 0.2, 0.26, C.red, [0, 0.1, 0], 0.06);
-  for (const [y, w] of [[-0.3, 1.5], [-0.14, 1.5]] as const) for (const z of [-0.14, 0.14]) load.box(w, 0.13, 0.24, C.wood, [0, y, z], 0.04);
-  return { mast: mast.build(), jib: jib.build(), hook: hook.build(), load: load.build() };
-});
-
-// ───────── 公園 ─────────
-export const playBase = () => once('playBase', () => {
-  // すべり台とブランコの柱
-  const k = new Kit();
-  k.box(0.9, 0.12, 0.9, C.yellow, [0, 1.3, 0], 0.05);
-  for (const x of [-0.38, 0.38]) for (const z of [-0.38, 0.38]) k.cyl(0.06, 0.06, 2, C.red, [x, 1, z], { seg: 10 });
-  k.cyl(0.02, 0.86, 0.6, C.red, [0, 2.25, 0], { seg: 4, rot: [0, PI / 4, 0] });
-  k.box(0.62, 0.08, 1.9, C.blue, [0, 0.74, 1.16], 0.04, { rot: [0.72, 0, 0] });
-  for (const s of [1, -1]) k.box(0.08, 0.24, 1.96, '#2f86cf', [s * 0.32, 0.82, 1.16], 0.04, { rot: [0.72, 0, 0] });
-  for (let i = 0; i < 4; i++) k.box(0.6, 0.06, 0.08, C.white, [0, 0.25 + i * 0.28, -0.5 - (3 - i) * 0.05], 0.02);
-  return k.build();
-});
-export const swingModel = () => once('swing', () => {
-  const frame = new Kit();
-  for (const s of [1, -1]) for (const z of [1, -1]) frame.cyl(0.06, 0.06, 1.9, C.green, [s * 1.0, 0.9, z * 0.36], { rot: [-z * 0.38, 0, 0], seg: 10 });
-  frame.cyl(0.07, 0.07, 2.2, C.green, [0, 1.78, 0], { rot: [0, 0, PI / 2], seg: 10 });
-  const seat = new Kit();
-  for (const s of [1, -1]) seat.cyl(0.02, 0.02, 1.3, C.dark, [s * 0.2, -0.65, 0], { seg: 5 });
-  seat.box(0.5, 0.08, 0.26, C.orange, [0, -1.3, 0], 0.03);
-  return { frame: frame.build(), seat: seat.build() };
-});
-export const fountainModel = () => once('fountain', () => new Kit()
-  .cyl(1.25, 1.35, 0.4, C.white, [0, 0.2, 0], { seg: 30 }).cyl(1.06, 1.06, 0.06, C.water, [0, 0.4, 0], { seg: 30, rough: 0.08 })
-  .cyl(0.16, 0.26, 0.8, C.white, [0, 0.7, 0]).cyl(0.62, 0.3, 0.2, C.white, [0, 1.06, 0], { seg: 24 }).cyl(0.52, 0.52, 0.04, C.water, [0, 1.17, 0], { seg: 24, rough: 0.08 }).ball(0.15, C.yellow, [0, 1.3, 0]).build());
-/** おしろの遊具（パワーアップ） */
-export const castleModel = () => once('castle', () => {
-  const k = new Kit();
-  k.box(2, 0.14, 1.4, C.sand, [0, 0.07, 0], 0.05);
-  const tower = (x: number, z: number, h: number, c: string, roof: string) => {
-    k.cyl(0.42, 0.46, h, c, [x, h / 2, z], { seg: 20 }).cyl(0.02, 0.62, 0.8, roof, [x, h + 0.4, z], { seg: 20 }).cyl(0.02, 0.02, 0.4, C.white, [x, h + 0.95, z], { seg: 5 }).box(0.3, 0.18, 0.03, C.yellow, [x + 0.15, h + 1.05, z], 0.01);
-    k.cyl(0.14, 0.14, 0.06, C.navy, [x, h * 0.62, z + 0.43], { rot: [PI / 2, 0, 0] });
-  };
-  tower(-0.95, 0, 1.9, '#ffe1ec', C.purple); tower(0.95, 0, 1.9, '#ffe1ec', C.purple); tower(0, -0.3, 2.6, '#fff4d8', C.pink);
-  k.box(1.6, 1, 0.5, '#fff4d8', [0, 0.6, 0.02], 0.08);
-  for (let i = 0; i < 5; i++) k.box(0.2, 0.2, 0.5, '#fff4d8', [-0.64 + i * 0.32, 1.18, 0.02], 0.05);
-  k.cyl(0.3, 0.3, 0.1, C.navy, [0, 0.5, 0.26], { rot: [PI / 2, 0, 0] }).box(0.6, 0.5, 0.1, C.navy, [0, 0.3, 0.26], 0.02);
-  // ぐるぐるすべり台
-  for (let i = 0; i < 12; i++) { const a = i * 0.36 - 0.5; k.box(0.46, 0.08, 0.36, C.orange, [1.45 + Math.cos(a) * 0.5, 1.45 - i * 0.12, 0.35 + Math.sin(a) * 0.5], 0.03, { rot: [0.22, -a, 0] }); }
-  return k.build();
-});
-export const ferrisModel = () => once('ferris', () => {
-  const R = 2.75;
-  const stand = new Kit().box(3, 0.26, 2, C.white, [0, 0.13, 0], 0.1).box(2.6, 0.12, 1.6, C.pink, [0, 0.3, 0], 0.05);
-  for (const z of [0.66, -0.66]) for (const s of [1, -1]) stand.box(0.2, 4, 0.16, C.white, [s * 0.72, 2.2, z], 0.07, { rot: [0, 0, s * 0.37] });
-  const wheel = new Kit().cyl(0.36, 0.36, 1.6, C.yellow, [0, 0, 0], { rot: [PI / 2, 0, 0] });
-  for (const z of [0.42, -0.42]) {
-    wheel.torus(R, 0.075, C.white, [0, 0, z]).torus(R * 0.62, 0.05, C.pink, [0, 0, z]);
-    for (let i = 0; i < 8; i++) { const a = (i / 8) * PI * 2; wheel.box(0.08, R, 0.08, '#ffc2d6', [Math.cos(a) * R / 2, Math.sin(a) * R / 2, z], 0.03, { rot: [0, 0, a - PI / 2] }).ball(0.1, C.light, [Math.cos(a + 0.39) * R, Math.sin(a + 0.39) * R, z], { glow: 'always', lo: true }); }
-  }
-  wheel.cyl(0.5, 0.5, 0.1, C.yellow, [0, 0, 0.82], { rot: [PI / 2, 0, 0] });
-  for (const s of [1, -1]) wheel.ball(0.07, C.dark, [s * 0.16, 0.08, 0.88], { lo: true });
-  wheel.torus(0.14, 0.035, C.dark, [0, 0, 0.88], { arc: PI, rot: [0, 0, PI] });
-  const gondola = (c: string) => new Kit().cyl(0.03, 0.03, 0.4, C.white, [0, -0.2, 0], { seg: 6 }).box(0.76, 0.3, 0.72, c, [0, -0.86, 0], 0.13).cyl(0.1, 0.5, 0.26, c, [0, -0.42, 0], { seg: 16 })
-    .box(0.66, 0.3, 0.62, C.glass, [0, -0.62, 0], 0.08, { glow: 'night', rough: 0.12 }).build();
-  return { R, stand: stand.build(), wheel: wheel.build(), gondolas: [C.red, C.orange, C.yellow, C.green, C.blue, C.purple, C.pink, C.white].map(gondola) };
-});
-
-export const stationPlatform = () => once('platform', () => {
-  const k = new Kit();
-  // 線路ぞい（南北）に長いホーム。正面は +x（線路側）
-  k.box(1.9, 0.5, 6.4, '#e9e2d4', [0, 0.25, 0], 0.08).box(0.18, 0.04, 6.2, C.yellow, [0.72, 0.51, 0], 0.01);
-  for (const z of [-2, 2]) k.cyl(0.09, 0.09, 2, C.white, [-0.3, 1.4, z]);
-  k.box(1.7, 0.18, 5, '#3fae8c', [-0.15, 2.45, 0], 0.08).box(1.74, 0.08, 5.04, C.white, [-0.15, 2.36, 0], 0.03);
-  k.box(0.14, 0.5, 1.4, C.white, [-0.3, 1.95, 0], 0.05).box(0.16, 0.16, 1.2, '#3fae8c', [-0.3, 1.95, 0], 0.03);
-  for (const z of [-0.9, 0.9]) k.box(0.4, 0.1, 1.1, C.wood, [-0.45, 0.86, z], 0.04).box(0.1, 0.4, 1.1, C.wood, [-0.66, 1.06, z], 0.04).box(0.3, 0.3, 0.1, C.dark, [-0.45, 0.65, z], 0.03);
-  return k.build();
-});
-export type { Opt };

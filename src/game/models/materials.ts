@@ -42,3 +42,5 @@ let blob: THREE.MeshBasicMaterial | null = null;
 export const blobMaterial = () => (blob ??= new THREE.MeshBasicMaterial({
   color: '#24424a', alphaMap: blobTexture(), transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
 }));
+/** 共有の材質から、消えた画面とのつながりを切る。材質そのものは、次の画面でもそのまま使える */
+export function releaseMaterials() { plastic.dispose(); particleMaterial.dispose(); blob?.alphaMap?.dispose(); blob?.dispose(); blob = null; }

@@ -1,3 +1,4 @@
+import { NODE_TRIM, signalProps } from '../roads';
 import type { NodeDef, PersonDef, PoiDef, PropDef } from '../types';
 
 /**
@@ -5,9 +6,6 @@ import type { NodeDef, PersonDef, PoiDef, PropDef } from '../types';
  * 道路は中心線のノードとエッジで持ち、車線はそこから自動で作る。
  */
 export const TRAY = { halfX: 23, halfZ: 20, tableY: -1.15 };
-export const ROAD_HALF = 1.95;
-/** 交差点の中心から停止線まで */
-export const NODE_TRIM = 2.7;
 
 export const NODES = {
   nw: { x: -14, z: -11 }, n: { x: 0, z: -11, signal: true }, ne: { x: 14, z: -11 },
@@ -68,22 +66,7 @@ const STATIC_PROPS: readonly PropDef[] = [
   { id: 'treeF', kind: 'tree', x: -16.9, z: -3.4, heading: S, fall: W, variant: 1 },
 ];
 
-/** 信号機は道路データから自動で置く（進入車線の左手前） */
-const SIGNAL_PROPS: PropDef[] = (Object.keys(NODES) as NodeId[]).filter((n) => nodeDef(n).signal).flatMap((node) =>
-  EDGES.filter((e) => e.includes(node)).map(([a, b]) => {
-    const from = a === node ? b : a;
-    const n = nodeDef(node), f = nodeDef(from);
-    const len = Math.hypot(n.x - f.x, n.z - f.z);
-    const d = { x: (n.x - f.x) / len, z: (n.z - f.z) / len };
-    const r = ROAD_HALF + 0.5;
-    return {
-      id: `signal-${node}-${from}`, kind: 'signal', node, from,
-      x: n.x - d.x * r + d.z * r, z: n.z - d.z * r - d.x * r,
-      heading: Math.atan2(-d.x, -d.z), fall: Math.atan2(d.z - d.x, -d.x - d.z),
-    } satisfies PropDef;
-  }));
-
-export const PROPS: readonly PropDef[] = [...STATIC_PROPS, ...SIGNAL_PROPS];
+export const PROPS: readonly PropDef[] = [...STATIC_PROPS, ...signalProps(NODES, EDGES)];
 
 /** 飾りの木 [x, z, 大きさ, 種類] */
 export const TREES: readonly (readonly [number, number, number, 0 | 1])[] = [

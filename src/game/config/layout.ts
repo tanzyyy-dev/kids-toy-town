@@ -1,19 +1,17 @@
 /**
  * いま遊んでいるマップの配置。道路や交通などの共通の処理は、マップを直接見ずにここから読む。
- * 線路・飾り・池などの景色は、マップ専用の描画（world/Landmarks.tsx）だけが使う。
+ * マップを切り替えると、中身が入れ替わる（maps/index.ts の activateMap）。
  */
-import { MAP } from '../maps';
-import type { NodeDef } from '../maps/types';
+import { MAP, perMap } from '../maps';
+import type { MapDef, NodeDef } from '../maps/types';
 
 export type { NodeDef, PoiDef, PropDef } from '../maps/types';
-export { DUCKS, NODE_TRIM, RAIL, ROAD_HALF, TRAY, TREES } from '../maps/kotokoto/layout';
+export { NODE_TRIM, ROAD_HALF } from '../maps/roads';
 export type NodeId = string;
-export const NODES: Record<NodeId, NodeDef> = MAP.nodes;
+export let NODES: Record<NodeId, NodeDef>, EDGES: MapDef['edges'], POIS: MapDef['pois'], PROPS: MapDef['props'], TRAY: MapDef['tray'], TREES: MapDef['trees'];
+perMap(() => { NODES = MAP.nodes; EDGES = MAP.edges; POIS = MAP.pois; PROPS = MAP.props; TRAY = MAP.tray; TREES = MAP.trees; });
 export const nodeDef = (id: NodeId): NodeDef => {
   const n = NODES[id];
   if (!n) throw new Error(`no node ${id}`);
   return n;
 };
-export const EDGES = MAP.edges;
-export const POIS = MAP.pois;
-export const PROPS = MAP.props;

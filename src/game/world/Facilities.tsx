@@ -3,21 +3,20 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { BALANCE } from '../config/balance';
 import { toyModel } from '../models/animals';
-import { towerCraneModel } from '../models/buildings';
-import { facilityModel, haltModel, lotModel, scaffoldModel } from '../models/facilities';
+import { haltModel, lotModel, scaffoldModel } from '../models/facilities';
 import { plastic } from '../models/materials';
 import { heliModel } from '../models/vehicles';
 import type { Facility } from '../systems/facilities/facilities';
 import type { Helicopter } from '../systems/facilities/helicopter';
 import { clamp01, easeOutBack, smooth } from '../../utils/math';
 import { useSim } from './context';
+import { VIEW } from './mapView';
 
 const S = { material: plastic, castShadow: true, receiveShadow: true } as const;
 
 function FacilityView({ f }: { f: Facility }) {
-  const sim = useSim();
-  const now = useRef<THREE.Mesh>(null), scaffold = useRef<THREE.Mesh>(null), halt = useRef<THREE.Mesh>(null), jib = useRef<THREE.Group>(null), load = useRef<THREE.Group>(null);
-  const model = (n: number) => (n ? facilityModel(f.def.id, n) : lotModel(f.def.id, f.def.color));
+  const now = useRef<THREE.Mesh>(null), scaffold = useRef<THREE.Mesh>(null), halt = useRef<THREE.Mesh>(null);
+  const model = (n: number) => (n ? VIEW.facility(f.def.id, n) : lotModel(f.def.id, f.def.color, VIEW.signs[f.def.id]!));
   useFrame(() => {
     const m = now.current!, T = BALANCE.facilities.buildTime, u = f.build / T, h = f.hop;
     // 足場が立つ → 中で前の建物が新しい建物に変わる → ぽよんと完成
@@ -28,23 +27,13 @@ function FacilityView({ f }: { f: Facility }) {
     const s = scaffold.current!;
     s.visible = u < 1; if (s.visible) s.scale.set(1, Math.max(0.01, smooth(u / 0.22) * (1 - smooth((u - 0.8) / 0.2))), 1);
     halt.current!.visible = f.halted;
-    if (jib.current) {
-      const t = sim.time; jib.current.rotation.y = 0.5 + Math.sin(t * 0.2) * 1.15;
-      load.current!.position.set(0, -1.4 - Math.sin(t * 0.4) * 0.6, 3.4 + Math.sin(t * 0.27 + 1) * 1.2);
-    }
   });
-  const crane = f.def.id === 'works' && f.level >= 3 && f.build >= BALANCE.facilities.buildTime, cr = crane ? towerCraneModel() : null;
   return (
     <group position={[f.def.x, 0.06, f.def.z]}>
       <mesh ref={now} geometry={model(f.level)} {...S} />
       <mesh ref={scaffold} geometry={scaffoldModel()} visible={false} {...S} />
       <mesh ref={halt} geometry={haltModel()} position={[0, 0, 1.9]} visible={false} {...S} />
-      {cr && (
-        <group position={[3.4, 0, -2.2]} scale={0.8}>
-          <mesh geometry={cr.mast} {...S} />
-          <group ref={jib} position={[0, 7.5, 0]}><mesh geometry={cr.jib} {...S} /><group ref={load}><mesh geometry={cr.load} {...S} /></group></group>
-        </group>
-      )}
+      {VIEW.Extra && <VIEW.Extra f={f} />}
     </group>
   );
 }
@@ -57,7 +46,7 @@ function HeliView({ h }: { h: Helicopter }) {
     g.current!.rotation.set(h.tilt, h.heading, Math.sin(sim.time * 1.7) * 0.03 * h.spin, 'YXZ');
     rotor.current!.rotation.y = h.rotor; tail.current!.rotation.x = h.rotor * 1.3;
     const u = sim.facilities.units.find((x) => x.heli === h), i = u?.incident ? sim.incidents.all.get(u.incident) : null;
-    const pet = i?.kind === 'animal', lift = !!i && (i.kind === 'rooftop' || i.kind === 'rescue');
+    const pet = i?.def.on === 'animal', lift = !!i && !!i.def.person;
     load.current!.visible = pet || (lift && h.mode === 'work');
     toy.current!.visible = pet; basket.current!.visible = !pet;
     if (pet && sim.animal) toy.current!.geometry = toyModel(sim.animal.kind);

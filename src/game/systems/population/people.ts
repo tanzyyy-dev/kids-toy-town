@@ -88,6 +88,8 @@ export class PeopleSystem {
   static spot(x: number, z: number, reach: number, slot: number): Pt {
     const w = nearestWalk(x, z), d = Math.hypot(w.x - x, w.z - z) || 1;
     const ux = (w.x - x) / d, uz = (w.z - z) / d, side = slot === 0 ? 0 : slot % 2 ? 1 : -1;
+    // 海の上など、近づけない場所。いちばん近い道の上に並んで立つ
+    if (reach > 50) return { x: w.x - uz * side * 0.95, z: w.z + ux * side * 0.95 };
     return { x: x + ux * reach - uz * side * 0.95, z: z + uz * reach + ux * side * 0.95 };
   }
 

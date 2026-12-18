@@ -1,9 +1,10 @@
-import { RAIL } from '../../config/layout';
+import { MAP, perMap } from '../../maps';
+import type { RailDef } from '../../maps/types';
 import { damp } from '../../../utils/math';
 import { Path, type P2 } from './path';
 
-function railLoop(): Path {
-  const { halfX: X, halfZ: Z, radius: R } = RAIL;
+function railLoop(rail: RailDef): Path {
+  const { halfX: X, halfZ: Z, radius: R } = rail;
   const pts: P2[] = [];
   // 上から見て時計回り
   const corner = (cx: number, cz: number, a0: number) => {
@@ -19,10 +20,11 @@ function railLoop(): Path {
   pts.push({ ...pts[0]! });
   return new Path(pts);
 }
-export const RAIL_PATH = railLoop();
+/** 線路のないマップでは null。電車（TrainSystem）も作られない */
+export let RAIL_PATH: Path;
 export const TRAIN_OFFSETS = [0, 3.05, 5.75, 8.45];
 
-const L = RAIL_PATH.length;
+let L = 1, STATION = 0, CROSSINGS: number[] = [];
 const mod = (s: number) => ((s % L) + L) % L;
 const findS = (x: number, z: number) => {
   let best = 0, bd = Infinity;
@@ -41,9 +43,15 @@ export function railPosition(x: number, z: number): number {
   if (v === undefined) railCache.set(key, (v = findS(x, z)));
   return v;
 }
-const CROSSINGS = [findS(RAIL.halfX, 0), findS(-RAIL.halfX, 0)];
-// 電車のまんなかがホームに合う位置
-const STATION = mod(findS(RAIL.halfX, RAIL.stationZ) + 3.4);
+perMap(() => {
+  const r = MAP.rail;
+  railCache.clear();
+  if (!r) return;
+  RAIL_PATH = railLoop(r); L = RAIL_PATH.length;
+  CROSSINGS = [findS(r.halfX, 0), findS(-r.halfX, 0)];
+  // 電車のまんなかがホームに合う位置
+  STATION = mod(findS(r.halfX, r.stationZ) + 3.4);
+});
 
 export class TrainSystem {
   s = mod(STATION - 12);

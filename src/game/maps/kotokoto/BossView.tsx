@@ -1,11 +1,11 @@
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { bossModel } from '../models/boss';
-import { blobMaterial, plastic } from '../models/materials';
-import { ROAD_Y } from '../models/scenery';
-import { clamp01, damp } from '../../utils/math';
-import { useSim } from './context';
+import { bossModel } from './boss';
+import { blobMaterial, plastic } from '../../models/materials';
+import { ROAD_Y } from '../../models/scenery';
+import { clamp01, damp } from '../../../utils/math';
+import { useSim } from '../../world/context';
 
 type V3 = [number, number, number];
 const P = { material: plastic, castShadow: true } as const;

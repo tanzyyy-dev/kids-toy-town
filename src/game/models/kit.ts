@@ -129,3 +129,14 @@ export function once<T>(key: string, make: () => T): T {
   if (!models.has(key)) models.set(key, make());
   return models.get(key) as T;
 }
+
+/** マップを離れるとき、作った形をすべて手放す。次に要るときは、また作る */
+export function releaseModels() {
+  const free = (v: unknown): void => {
+    if (v instanceof THREE.BufferGeometry) v.dispose();
+    else if (Array.isArray(v)) v.forEach(free);
+    else if (v && typeof v === 'object') Object.values(v).forEach(free);
+  };
+  models.forEach(free); models.clear();
+  unit.forEach(free); unit.clear();
+}

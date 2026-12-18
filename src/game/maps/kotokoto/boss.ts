@@ -1,5 +1,5 @@
-import { C } from '../config/palette';
-import { Kit, once } from './kit';
+import { C } from '../../config/palette';
+import { Kit, once } from '../../models/kit';
 
 const PI = Math.PI;
 type V = readonly [number, number, number];

@@ -1,5 +1,6 @@
 import { BALANCE } from '../../config/balance';
 import { EDGES, nodeDef, type NodeId } from '../../config/layout';
+import { MAP } from '../../maps';
 import type { Rng } from '../../../utils/math';
 import type { Unit } from '../facilities/facilities';
 import type { PeopleSystem, Person } from '../population/people';
@@ -20,7 +21,7 @@ export function dashWay(x: number, z: number, reach: number): Pt[] {
     if (d < near.d) near = { a, b, x: px, z: pz, d };
   }
   let best: Pt[] = [];
-  for (const id of ['wo', 'eo']) for (const end of [near.a, near.b]) {
+  for (const id of MAP.entries) for (const end of [near.a, near.b]) {
     const way: Pt[] = findNodePath(id, end).map((n) => ({ x: nodeDef(n).x, z: nodeDef(n).z }));
     way[0] = { x: way[0]!.x * 1.08, z: way[0]!.z };
     way.push({ x: near.x, z: near.z });
@@ -56,10 +57,12 @@ export class Rascal {
 
   constructor(readonly job: RascalJob, private readonly people: PeopleSystem, private readonly rng: Rng, private readonly hooks: RascalHooks) {
     this.side = job.x < 0 ? -1 : 1;
-    this.body = people.addGuest({ x: this.side * 27, z: 0, shirt: '#f4f1ea', pants: '#4a4668', hair: '#4a4668' }, '#4a4668');
+    this.body = people.addGuest({ ...this.gate(), shirt: '#f4f1ea', pants: '#4a4668', hair: '#4a4668' }, '#4a4668');
     const w = nearestWalk(job.x, job.z);
     this.run({ x: w.x, z: w.z }, BALANCE.pranks.come, () => this.sneak());
   }
+  /** 出入りする、街の外の点 */
+  private gate(): Pt { const n = nodeDef(MAP.entries[this.side < 0 ? 0 : 1]); return { x: n.x, z: n.z }; }
   private to(s: Rascal['stage']) { this.stage = s; this.t = 0; }
   private run(to: Pt, speed: number, then: () => void) { this.people.walkTo(this.body, to, true, then); this.body.speed = speed; }
   private sneak() {
@@ -77,7 +80,7 @@ export class Rascal {
     if (this.stage === 'flee' || this.stage === 'gone') return;
     this.to('flee');
     this.side = this.body.x < 0 ? -1 : 1;
-    this.run({ x: this.side * 27, z: 0 }, BALANCE.pranks.flee, () => this.to('gone'));
+    this.run(this.gate(), BALANCE.pranks.flee, () => this.to('gone'));
     if (!hit) return;
     const p = this.hooks.police(this);
     if (p.unit) this.hooks.pursue(p.unit, this.side);

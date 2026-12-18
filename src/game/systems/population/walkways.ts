@@ -1,4 +1,5 @@
 import { EDGES, NODES, nodeDef, ROAD_HALF } from '../../config/layout';
+import { MAP, perMap } from '../../maps';
 
 /** 歩道の網。交差点の4つの角をつなぎ、渡るのは角のところだけにする。 */
 export interface Pt { x: number; z: number }
@@ -7,8 +8,12 @@ const SIGN = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const;
 const points: Pt[] = [];
 const links: [number, number][] = [];
 const corner = new Map<string, number>();
+let around: number[][] = [];
+const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.z - b.z);
 
-for (const [id, n] of Object.entries(NODES)) {
+function build() {
+ points.length = links.length = 0; corner.clear();
+ for (const [id, n] of Object.entries(NODES)) {
   if (n.outside) continue;
   SIGN.forEach(([sx, sz], i) => { corner.set(`${id}${i}`, points.length); points.push({ x: n.x + sx * C, z: n.z + sz * C }); });
   for (let i = 0; i < 4; i++) links.push([corner.get(`${id}${i}`)!, corner.get(`${id}${(i + 1) % 4}`)!]);
@@ -20,8 +25,19 @@ for (const [a, b] of EDGES) {
   const pairs = ew ? [[1, 0], [2, 3]] : [[3, 0], [2, 1]];
   for (const [i, j] of pairs) links.push([corner.get(`${p}${i}`)!, corner.get(`${q}${j}`)!]);
 }
-const around = points.map((_, i) => links.filter((l) => l.includes(i)).map(([a, b]) => (a === i ? b : a)));
-const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.z - b.z);
+ // 岸壁や桟橋のように、交差点のまわり以外にある道
+ for (const [x0, z0, x1, z1] of MAP.walks ?? []) {
+  const ends = [{ x: x0, z: z0 }, { x: x1, z: z1 }].map((p) => {
+    const same = points.findIndex((q) => dist(p, q) < 0.1);
+    if (same >= 0) return same;
+    points.push(p);
+    return points.length - 1;
+  });
+  links.push([ends[0]!, ends[1]!]);
+ }
+ around = points.map((_, i) => links.filter((l) => l.includes(i)).map(([a, b]) => (a === i ? b : a)));
+}
+perMap(build);
 
 export function onRoad(x: number, z: number): boolean {
   return EDGES.some(([a, b]) => {

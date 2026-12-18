@@ -1,3 +1,4 @@
+import { MAP } from '../game/maps';
 /** すべてコードで描いたアイコン */
 export const Coin = () => (
   <svg viewBox="0 0 40 40" className="ico" aria-hidden><circle cx="20" cy="21.5" r="17" fill="#d98e12" /><circle cx="20" cy="19" r="17" fill="#ffcf3a" /><circle cx="20" cy="19" r="12.5" fill="#ffe27a" /><path d="M20 10.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z" fill="#f2a81d" /></svg>
@@ -20,14 +21,28 @@ export const Paw = () => <svg viewBox="0 0 64 64" className="ico" aria-hidden><c
 export const Signal = () => <svg viewBox="0 0 64 64" className="ico" aria-hidden><circle cx="32" cy="32" r="30" fill="#fff" /><circle cx="32" cy="32" r="25" fill="#5b7fd0" /><rect x="23" y="13" width="18" height="38" rx="8" fill="#fff" /><circle cx="32" cy="21" r="4.5" fill="#f2544f" /><circle cx="32" cy="32" r="4.5" fill="#ffcf3a" /><circle cx="32" cy="43" r="4.5" fill="#43c46f" /></svg>;
 export const House = () => <svg viewBox="0 0 64 64" className="ico" aria-hidden><circle cx="32" cy="32" r="30" fill="#fff" /><circle cx="32" cy="32" r="25" fill="#43c46f" /><path d="M14 32L32 16l18 16h-5v14q0 2-2 2H21q-2 0-2-2V32z" fill="#fff" /><path d="M32 27l8 9h-5v8h-6v-8h-5z" fill="#43c46f" /></svg>;
 export const Cheer = () => <svg viewBox="0 0 64 64" className="ico" aria-hidden><circle cx="32" cy="32" r="30" fill="#fff" /><circle cx="32" cy="32" r="25" fill="#ff7a66" /><path d="M15 28h8l17-10q3-1 3 2v24q0 3-3 2L23 37v8q0 3-3 3t-3-3v-8h-2q-2 0-2-2v-5q0-2 2-2z" fill="#fff" /><path d="M48 24l5-3m-5 11h6m-6 8l5 3" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" /></svg>;
+type Face = (p: { sleepy?: boolean }) => React.ReactElement;
 /** モコドンの顔。いつも、ちょっとにこにこしている */
-export const Boss = ({ sleepy = false }: { sleepy?: boolean }) => (
+const Mokodon: Face = ({ sleepy = false }) => (
   <svg viewBox="0 0 64 64" className="ico" aria-hidden><path d="M32 15q-2-8-9-9 1 7 9 9zm0 0q1-9 9-10-1 8-9 10z" fill="#6fca60" /><circle cx="13" cy="22" r="5" fill="#ff9d6b" /><circle cx="51" cy="22" r="5" fill="#ff9d6b" /><ellipse cx="32" cy="36" rx="25" ry="22" fill="#38c3ab" /><ellipse cx="32" cy="46" rx="17" ry="11" fill="#ffe9a8" /><ellipse cx="13" cy="41" rx="4" ry="3" fill="#ffab9a" /><ellipse cx="51" cy="41" rx="4" ry="3" fill="#ffab9a" />
     {sleepy ? <path d="M17 32q5 5 10 0m10 0q5 5 10 0" stroke="#2e3142" strokeWidth="2.8" strokeLinecap="round" fill="none" /> : <><ellipse cx="22" cy="31" rx="6.5" ry="7.5" fill="#fff" /><ellipse cx="42" cy="31" rx="6.5" ry="7.5" fill="#fff" /><circle cx="23" cy="32" r="4" fill="#2e3142" /><circle cx="41" cy="32" r="4" fill="#2e3142" /></>}
     <path d="M25 45q7 7 14 0" stroke="#8a4b3a" strokeWidth="2.8" strokeLinecap="round" fill="none" /></svg>
 );
+/** タコポンの顔。船長さんの帽子と、とがったおくち */
+const Takopon: Face = ({ sleepy = false }) => (
+  <svg viewBox="0 0 64 64" className="ico" aria-hidden><g fill="#ff7f8e"><circle cx="10" cy="54" r="7" /><circle cx="54" cy="54" r="7" /><circle cx="24" cy="57" r="7" /><circle cx="40" cy="57" r="7" /><ellipse cx="32" cy="35" rx="24" ry="22" /></g><ellipse cx="32" cy="48" rx="14" ry="8" fill="#ffd9cf" /><ellipse cx="12" cy="42" rx="4" ry="3" fill="#ffb0a8" /><ellipse cx="52" cy="42" rx="4" ry="3" fill="#ffb0a8" />
+    <path d="M20 16q-2-12 14-12t16 10l-3 5H22z" fill="#fff" /><path d="M21 15q14-5 28 0l-1 6q-13-4-26 0z" fill="#3f6fc0" /><circle cx="35" cy="12" r="3" fill="#ffcf3a" />
+    {sleepy ? <path d="M17 34q5 5 10 0m10 0q5 5 10 0" stroke="#2e3142" strokeWidth="2.8" strokeLinecap="round" fill="none" /> : <><ellipse cx="22" cy="33" rx="6.5" ry="7.5" fill="#fff" /><ellipse cx="42" cy="33" rx="6.5" ry="7.5" fill="#fff" /><circle cx="23" cy="34" r="4" fill="#2e3142" /><circle cx="41" cy="34" r="4" fill="#2e3142" /></>}
+    <circle cx="32" cy="47" r="5" fill="#ffb0a8" /><circle cx="32" cy="47" r="2.4" fill="#b8485a" /></svg>
+);
+const FACES: Record<string, Face> = { kotokoto: Mokodon, minato: Takopon };
+/** ボスの顔。何も書かなければ、いま遊んでいるマップのボス */
+export const Boss = ({ sleepy, map = MAP.id }: { sleepy?: boolean; map?: string }) => { const F = FACES[map]!; return <F sleepy={sleepy} />; };
 export const Arrow = () => <svg viewBox="0 0 40 40" className="ico" aria-hidden><path d="M5 15h14V6l17 14-17 14v-9H5z" fill="#43c46f" /></svg>;
 export const Close = () => <svg viewBox="0 0 40 40" className="ico" aria-hidden><path d="M11 11l18 18m0-18L11 29" stroke="currentColor" strokeWidth="6" strokeLinecap="round" /></svg>;
 export const Check = () => <svg viewBox="0 0 40 40" className="ico" aria-hidden><circle cx="20" cy="20" r="18" fill="#4fbf7a" /><path d="M11 20.5l6 6 12-13" stroke="#fff" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" fill="none" /></svg>;
 export const Music = () => <svg viewBox="0 0 40 40" className="ico" aria-hidden><g fill="currentColor"><ellipse cx="12" cy="30" rx="6.5" ry="5" /><ellipse cx="29" cy="26" rx="6.5" ry="5" /><path d="M14.5 30V10q0-2 2-2.5l16-3.5q3-.6 3 2v20h-4V13l-13 3v14z" /></g></svg>;
 export const Horn = () => <svg viewBox="0 0 40 40" className="ico" aria-hidden><circle cx="9" cy="20" r="6.5" fill="#f2544f" /><path d="M14 17.5h6L33 9q2-1 2 1v20q0 2-2 1l-13-8.5h-6z" fill="currentColor" /></svg>;
+export const Anchor = () => <svg viewBox="0 0 64 64" className="ico" aria-hidden><circle cx="32" cy="32" r="30" fill="#fff" /><circle cx="32" cy="32" r="25" fill="#3fa9c9" /><g stroke="#fff" strokeWidth="5" strokeLinecap="round" fill="none"><circle cx="32" cy="18" r="4.5" /><path d="M32 23v26M23 29h18M16 37q2 12 16 12t16-12" /></g></svg>;
+/** マップえらびへ。ひらいた地図 */
+export const MapIcon = () => <svg viewBox="0 0 40 40" className="ico" aria-hidden><path d="M4 10l10-4 12 4 10-4v24l-10 4-12-4-10 4z" fill="#8fd67f" stroke="#3a4a63" strokeWidth="2.6" strokeLinejoin="round" /><path d="M26 10l10-4v24l-10 4z" fill="#7cc8ee" stroke="#3a4a63" strokeWidth="2.6" strokeLinejoin="round" /><path d="M14 6v24" stroke="#3a4a63" strokeWidth="2.6" /><path d="M20 12c-6 0-6 7 0 13 6-6 6-13 0-13z" fill="#f2544f" stroke="#fff" strokeWidth="1.8" /><circle cx="20" cy="17" r="2" fill="#fff" /></svg>;

@@ -1,4 +1,5 @@
 import { BALANCE } from '../../config/balance';
+import { MAP } from '../../maps';
 import { damp, dampAngle } from '../../../utils/math';
 
 type Mode = 'home' | 'rise' | 'go' | 'work' | 'back' | 'land' | 'tour';
@@ -46,7 +47,7 @@ export class Helicopter {
       if (this.mode === 'work') ty = this.cruiseY - 2;
     } else if (this.mode === 'tour') {
       const a = this.t * 0.5 + 3.6 + this.cruiseY;
-      tx = Math.cos(a) * 13; tz = Math.sin(a) * 10;
+      const [cx, cz, rx, rz] = MAP.tour; tx = cx + Math.cos(a) * rx; tz = cz + Math.sin(a) * rz;
       if (this.t > 12.5) this.set('back');
     } else if (this.mode === 'back') { tx = px; tz = pz; if (Math.hypot(tx - this.x, tz - this.z) < 0.3) this.set('land'); }
     else {

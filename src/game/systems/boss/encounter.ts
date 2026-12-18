@@ -1,4 +1,3 @@
-import { nodeDef } from '../../config/layout';
 import type { BossDef } from '../../maps/types';
 import { Boss } from './boss';
 
@@ -29,8 +28,8 @@ export class Encounter {
   constructor(readonly kind: EncounterKind, private readonly def: BossDef, private readonly hooks: EncounterHooks) {
     this.boss = new Boss(def);
     this.boss.onStep = () => hooks.step(this.boss);
-    const [cx] = def.center;
-    this.boss.walkTo(cx + (def.enter[0] - cx) * 0.24, def.center[1]);
+    const [cx, cz] = def.center;
+    this.boss.walkTo(cx + (def.enter[0] - cx) * 0.24, cz + (def.enter[1] - cz) * 0.24);
   }
 
   /** 応援。連打しても一定の速さまでしか増えないので、連打はいらない */
@@ -41,6 +40,9 @@ export class Encounter {
     this.power = Math.min(1, this.power + this.def.battle.perCheer);
     return true;
   }
+  /** ボスの腕が届いた場所。描画だけが使う */
+  readonly hits: { x: number; z: number; t: number }[] = [];
+  hit(x: number, z: number) { this.hits.push({ x, z, t: this.t }); if (this.hits.length > 8) this.hits.shift(); }
   solved() { if (this.kind === 'battle' && this.stage <= 2) this.power = Math.min(1, this.power + this.def.battle.perSolved); }
   get surrendered() { return this.kind === 'battle' && this.stage > 2; }
 
@@ -65,8 +67,8 @@ export class Encounter {
       case 0: if (b.arrived) { b.set('roar'); this.hooks.roar(); this.stage = 1; } break;
       case 1: if (b.t > 1.5) { b.walkTo(cx, cz); this.stage = 2; } break;
       case 2: {
-        const B = this.def.battle, at = nodeDef(this.def.stand);
-        if (b.arrived && Math.hypot(b.x - at.x, b.z - at.z) > 2) { b.walkTo(at.x, at.z); break; }
+        const B = this.def.battle, [ax, az] = this.def.stand;
+        if (b.arrived && Math.hypot(b.x - ax, b.z - az) > 2) { b.walkTo(ax, az); break; }
         this.power = Math.min(1, this.power + dt / B.passive);
         if (b.arrived) b.set('idle');
         const next = B.waves[this.waves];

@@ -26,7 +26,12 @@ export interface Incident {
   temp: boolean;
 }
 
-export const incidentDef = (k: IncidentKind) => MAP.incidents[k];
+/** このマップで起きる事件の決まり。ないものを聞くのは、プログラムの間違い */
+export const incidentDef = (k: IncidentKind) => {
+  const d = MAP.incidents[k];
+  if (!d) throw new Error(`no incident ${k} in ${MAP.id}`);
+  return d;
+};
 export const parseIncidentId = (id: string) => {
   const [epoch, seq, kind, target] = id.split('|');
   return { epoch: Number(epoch), seq: Number(seq), kind: kind as IncidentKind, target: target! };
@@ -50,7 +55,7 @@ export class IncidentSystem {
   }
   find(kind: IncidentKind, target: string) { return this.list.find((i) => i.kind === kind && i.target === target); }
   /** 同じ場所に起きている事件（種類を問わない） */
-  at(target: string) { return this.list.find((i) => i.target === target && i.kind !== 'rescue'); }
+  at(target: string) { return this.list.find((i) => i.target === target && i.def.on !== 'person' && i.def.on !== 'float' && i.def.on !== 'road'); }
   set(i: Incident, s: IncidentState) { i.state = s; i.t = 0; }
   request(id: string, by: 'user' | 'auto'): boolean {
     const i = this.all.get(id);

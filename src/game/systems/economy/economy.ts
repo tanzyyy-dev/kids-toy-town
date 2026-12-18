@@ -1,6 +1,7 @@
 import { mapOf, type MapSave, type SaveData } from '../../../persistence/save';
 import { BALANCE } from '../../config/balance';
-import { facilityDef } from '../../maps';
+import { facilityDef, MAPS } from '../../maps';
+import type { IncidentKind } from '../../maps/types';
 
 /** コインの出入りは、すべてこのファイルの関数を通す。 */
 export function localDate(d: Date): string {
@@ -27,8 +28,7 @@ export const withMap = (save: SaveData, patch: Partial<MapSave>): SaveData =>
 export function rewardIncident(save: SaveData, id: string, amount: number): { save: SaveData; paid: number } {
   const m = mapOf(save);
   if (m.rewarded.includes(id)) return { save, paid: 0 };
-  const kind = id.split('|')[2];
-  const person = kind === 'rescue' || kind === 'rooftop';
+  const person = !!MAPS[save.mapId]!.incidents[id.split('|')[2] as IncidentKind]?.person;
   return {
     paid: amount,
     save: withMap({ ...save, coins: save.coins + amount }, {
@@ -42,11 +42,11 @@ export function rewardIncident(save: SaveData, id: string, amount: number): { sa
 
 export const levelOf = (save: SaveData, id: string) => mapOf(save).facilities[id] ?? 0;
 /** 次のレベルの値段。最大なら null */
-export const nextPrice = (id: string, level: number) => facilityDef(id).levels[level]?.price ?? null;
+export const nextPrice = (id: string, level: number, mapId?: string) => facilityDef(id, mapId ? MAPS[mapId] : undefined).levels[level]?.price ?? null;
 
 export type PurchaseResult = { ok: true; save: SaveData; level: number } | { ok: false; reason: 'max' | 'coins' };
 export function buyLevel(save: SaveData, id: string): PurchaseResult {
-  const level = levelOf(save, id), price = nextPrice(id, level), m = mapOf(save);
+  const level = levelOf(save, id), price = nextPrice(id, level, save.mapId), m = mapOf(save);
   if (price === null) return { ok: false, reason: 'max' };
   if (save.coins < price) return { ok: false, reason: 'coins' };
   return {

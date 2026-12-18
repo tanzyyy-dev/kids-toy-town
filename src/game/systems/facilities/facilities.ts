@@ -4,15 +4,18 @@ import type { FacilityDef } from '../../maps/types';
 import { damp } from '../../../utils/math';
 import type { TrafficSystem, Vehicle } from '../traffic/traffic';
 import type { PeopleSystem } from '../population/people';
+import type { SeaSystem } from '../sea/sea';
+import type { Ship } from '../sea/ship';
 import { Helicopter } from './helicopter';
 
 export type UnitState = 'home' | 'go' | 'work' | 'back' | 'patrol';
-/** 働く車・ヘリ1台ぶんの、しごとの状態 */
+/** 働く車・船・ヘリ1台ぶんの、しごとの状態 */
 export interface Unit {
   id: string;
   facility: string;
   v: Vehicle | null;
   heli: Helicopter | null;
+  ship: Ship | null;
   poi: string;
   state: UnitState;
   incident: string | null;
@@ -39,7 +42,7 @@ export interface Facility {
 export class FacilitySystem {
   readonly all = new Map<string, Facility>();
   onBuilt: (f: Facility) => void = () => {};
-  constructor(private readonly traffic: TrafficSystem, private readonly people: PeopleSystem) {
+  constructor(private readonly traffic: TrafficSystem, private readonly people: PeopleSystem, private readonly sea: SeaSystem | null = null) {
     for (const def of MAP.facilities) this.all.set(def.id, { def, level: 0, halted: false, units: [], build: 99, from: 0, hop: 0, door: 0 });
   }
   get(id: string) { return this.all.get(id)!; }
@@ -70,11 +73,18 @@ export class FacilitySystem {
         this.traffic.parkAt(v, u.poi);
         v.priority = false;
         if (f.build < 99) v.appear = 0.3;
-        f.units.push({ id, facility: f.def.id, v, heli: null, poi: u.poi, state: 'home', incident: null, lane: '', at: 0, t: 0, arrived: true });
+        f.units.push({ id, facility: f.def.id, v, heli: null, ship: null, poi: u.poi, state: 'home', incident: null, lane: '', at: 0, t: 0, arrived: true });
+      });
+      l.ships?.forEach((u, i) => {
+        const id = `${f.def.id}-${n + 1}-ship${i}`;
+        if (!this.sea || f.units.some((x) => x.id === id)) return;
+        const ship = this.sea.create(u.kind, 'service', '#ffffff', u.berth);
+        if (f.build < 99) ship.appear = 0;
+        f.units.push({ id, facility: f.def.id, v: null, heli: null, ship, poi: '', state: 'home', incident: null, lane: '', at: 0, t: 0, arrived: true });
       });
       if (l.heli) {
         const id = `${f.def.id}-heli`;
-        if (!f.units.some((x) => x.id === id)) f.units.push({ id, facility: f.def.id, v: null, heli: new Helicopter(l.heli.pad, l.heli.color, index % 3), poi: '', state: 'home', incident: null, lane: '', at: 0, t: 0, arrived: true });
+        if (!f.units.some((x) => x.id === id)) f.units.push({ id, facility: f.def.id, v: null, heli: new Helicopter(l.heli.pad, l.heli.color, index % 3), ship: null, poi: '', state: 'home', incident: null, lane: '', at: 0, t: 0, arrived: true });
       }
     });
     const staff = f.def.levels[f.level - 1]?.staff ?? 0, have = this.people.list.filter((p) => p.staff === f.def.id).length;
@@ -84,6 +94,7 @@ export class FacilitySystem {
     }
     const speed = BALANCE.facilities.vehicleSpeed[f.level]!;
     for (const u of f.units) if (u.v) u.v.cruise = speed * (u.v.kind === 'bike' ? 1.15 : 1);
+    for (const u of f.units) if (u.ship) u.ship.cruise = speed;
   }
 
   update(dt: number) {
@@ -99,12 +110,16 @@ export class FacilitySystem {
     }
   }
 
+  /** 車庫・桟橋・屋上で、すぐに出られるか */
+  ready(u: Unit) { return u.state === 'home' && (!u.v || (u.v.appear >= 1 && u.v.parked)) && (!u.ship || u.ship.appear >= 1); }
+
   /** 全部の車とヘリを、演出なしで車庫に戻す */
   allHome() {
     for (const u of this.units) {
       u.state = 'home'; u.incident = null; u.arrived = true;
       if (u.v) { this.traffic.parkAt(u.v, u.poi); u.v.priority = false; u.v.hidden = false; u.v.scripted = false; u.v.workAt = null; }
       u.heli?.reset();
+      if (u.ship) this.sea!.park(u.ship);
     }
   }
 }

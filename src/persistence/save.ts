@@ -3,15 +3,18 @@ import { isPhase, type Phase } from '../game/core/phase';
 import { parseSession, type SessionData } from '../game/core/session';
 import { DEFAULT_MAP, MAPS } from '../game/maps';
 import { migrateUpgrades } from './migrations/v1';
+import { migrateMaps } from './migrations/v2';
 
 export const SAVE_KEY = 'kotokoto-town:save';
-/** 旧版のセーブデータの写し。移行のときに一度だけ残す */
-export const BACKUP_KEY = 'kotokoto-town:save-v1';
-export const SAVE_VERSION = 2;
+/** 旧版のセーブデータの写し。版ごとに、移行のときに一度だけ残す */
+export const backupKey = (version: number) => `kotokoto-town:save-v${Math.max(1, version)}`;
+export const SAVE_VERSION = 3;
 
 export interface SoundSettings { muted: boolean; bgm: number; se: number }
 /** マップごとの進み具合 */
 export interface MapSave {
+  /** 選んで遊んだことがある */
+  played: boolean;
   phase: Phase;
   facilities: Record<string, number>;
   /** 壊れた回数。事件の通し番号が、襲来をまたいで重ならないようにする */
@@ -19,6 +22,8 @@ export interface MapSave {
   seq: number;
   /** 終わっていない事件。「epoch|番号|種類|対象」 */
   open: string[];
+  /** 途中の作業 [事件, 進み具合 0〜1]。はなれているあいだは進まず、戻ると続きから */
+  work: (readonly [string, number])[];
   /** コインを渡し終えた事件。同じ事件に二度渡さない */
   rewarded: string[];
   /** 今回の復興で、最初に壊れていた数。街の活気の戻り方に使う */
@@ -34,6 +39,7 @@ export interface SaveData {
   /** 端末のローカル日付 YYYY-MM-DD。null は未付与 */
   lastGrant: string | null;
   sound: SoundSettings;
+  /** 最後に遊んだマップ。終わりの襲来は、ここだけに来る */
   mapId: string;
   maps: Record<string, MapSave>;
   /** マップを変えても共通 */
@@ -42,12 +48,12 @@ export interface SaveData {
 export type SaveStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 export const defaultMapSave = (): MapSave => ({
-  phase: 'INTRO', facilities: {}, epoch: 0, seq: 0, open: [], rewarded: [], damage: 0, bossWins: 0, paradeDone: false, gifts: [],
+  played: false, phase: 'INTRO', facilities: {}, epoch: 0, seq: 0, open: [], work: [], rewarded: [], damage: 0, bossWins: 0, paradeDone: false, gifts: [],
   stats: { rescued: 0, repaired: 0, built: 0 },
 });
 export const defaultSave = (): SaveData => ({
   version: SAVE_VERSION, coins: 0, lastGrant: null, sound: { muted: false, bgm: 0.6, se: 0.8 },
-  mapId: DEFAULT_MAP, maps: { [DEFAULT_MAP]: defaultMapSave() }, session: null,
+  mapId: DEFAULT_MAP, maps: Object.fromEntries(Object.keys(MAPS).map((id) => [id, defaultMapSave()])), session: null,
 });
 export const mapOf = (s: SaveData): MapSave => s.maps[s.mapId]!;
 
@@ -62,7 +68,9 @@ function parseMap(id: string, v: unknown): MapSave {
   const facilities: Record<string, number> = {};
   for (const f of def.facilities) { const n = Math.min(count(lv[f.id]), f.levels.length); if (n) facilities[f.id] = n; }
   const open = strings(d.open).filter((s) => { const p = s.split('|'); return p.length === 4 && Object.hasOwn(def.incidents, p[2]!); });
+  const work = (Array.isArray(d.work) ? d.work : []).flatMap((w): [string, number][] => (Array.isArray(w) && open.includes(w[0] as string) ? [[w[0] as string, volume(w[1], 0)]] : []));
   return {
+    played: d.played === true, work,
     phase: isPhase(d.phase) ? d.phase : base.phase, facilities, epoch: count(d.epoch), seq: count(d.seq), open, rewarded: strings(d.rewarded),
     damage: count(d.damage), bossWins: count(d.bossWins), paradeDone: d.paradeDone === true, gifts: strings(d.gifts).filter((g) => def.gifts.includes(g)),
     stats: { rescued: count(st.rescued), repaired: count(st.repaired), built: count(st.built) },
@@ -87,10 +95,10 @@ export function parseSave(raw: string | null): SaveData {
   if (count(d.version) < 2) {
     const m = migrateUpgrades(d.upgrades);
     out.coins += m.refund;
-    out.maps[DEFAULT_MAP] = { ...defaultMapSave(), facilities: m.facilities, gifts: m.gifts };
+    out.maps[DEFAULT_MAP] = { ...defaultMapSave(), played: true, facilities: m.facilities, gifts: m.gifts };
     return out;
   }
-  const maps = dict(d.maps);
+  const maps = count(d.version) < 3 ? migrateMaps(d.maps) : dict(d.maps);
   for (const id of Object.keys(MAPS)) if (maps[id] !== undefined) out.maps[id] = parseMap(id, maps[id]);
   if (typeof d.mapId === 'string' && out.maps[d.mapId]) out.mapId = d.mapId;
   out.session = parseSession(d.session);
@@ -105,10 +113,13 @@ export function loadSave(storage: SaveStorage | null): SaveData {
   try {
     const raw = storage?.getItem(SAVE_KEY) ?? null;
     const save = parseSave(raw);
-    if (raw && storage && !storage.getItem(BACKUP_KEY)) {
+    if (raw && storage) {
       let version = 0;
       try { version = count(dict(JSON.parse(raw)).version); } catch { /* 壊れたデータも写しは残す */ }
-      if (version < SAVE_VERSION) { storage.setItem(BACKUP_KEY, raw); storage.setItem(SAVE_KEY, JSON.stringify(save)); }
+      if (version < SAVE_VERSION) {
+        if (!storage.getItem(backupKey(version))) storage.setItem(backupKey(version), raw);
+        storage.setItem(SAVE_KEY, JSON.stringify(save));
+      }
     }
     return save;
   } catch { return defaultSave(); }

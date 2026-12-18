@@ -59,6 +59,7 @@ function animate(v: Vehicle, r: Rig, sim: ToyTownSim, dt: number) {
     p.turret!.rotation.y = r.b; p.boom!.rotation.x = -(0.06 + r.a * (0.62 + Math.sin(sim.time * 2.2) * 0.12));
     p.hook!.rotation.x = -p.boom!.rotation.x + Math.sin(sim.time * 2.6) * 0.12 * r.a; p.hook!.scale.y = 0.35 + r.a * 0.75;
   }
+  if (p.fork) { r.a = damp(r.a, t ? 0.5 + 0.5 * Math.sin(sim.time * 2.4) : v.speed > 0.2 ? 0.12 : 0, 4, dt); p.fork.position.y = 0.24 + r.a * 1.05; }
   if (v.kind === 'excavator') {
     r.a = damp(r.a, t ? 1 : 0, 3, dt); r.b = dampAngle(r.b, aim, 2.5, dt);
     const c = sim.time * 2.6, dig = Math.sin(c) * r.a;

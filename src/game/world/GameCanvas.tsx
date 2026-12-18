@@ -3,10 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { ToyTownSim } from '../sim';
 import { AnimalView } from './AnimalView';
-import { BossView } from './BossView';
 import { SimContext, useSim } from './context';
 import { Facilities } from './Facilities';
-import { Landmarks } from './Landmarks';
+import { VIEW } from './mapView';
 import { Particles } from './Particles';
 import { PeopleLayer } from './PeopleLayer';
 import { PropLayer } from './PropLayer';
@@ -136,7 +135,7 @@ export function GameCanvas({ sim, onTouch, onReady }: { sim: ToyTownSim; onTouch
         <Driver onQuality={setQuality} />
         <Touch onTouch={onTouch} />
         <Lights shadows={quality < 2} />
-        <Landmarks /><Facilities /><PropLayer /><VehicleLayer /><PeopleLayer /><AnimalView /><BossView /><Troubles /><Particles />
+        <VIEW.Scene /><Facilities /><PropLayer /><VehicleLayer /><PeopleLayer /><AnimalView /><VIEW.Boss /><Troubles /><Particles />
         <Ready onReady={onReady} />
       </SimContext.Provider>
     </Canvas>

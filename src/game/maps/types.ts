@@ -1,4 +1,6 @@
-import type { VehicleKind } from '../config/vehicles';
+import type { Track } from '../../audio/engine';
+import type { SfxName } from '../../audio/names';
+import type { ShipKind, VehicleKind } from '../config/vehicles';
 
 /** マップを1つ足すのに必要なデータの型。処理は共通、数字と配置だけをマップが持つ。 */
 export interface NodeDef { x: number; z: number; signal?: boolean; outside?: boolean }
@@ -18,7 +20,8 @@ export interface PoiDef {
   wait: readonly [number, number];
 }
 
-export type PropKind = 'house' | 'shop' | 'tree' | 'signal' | 'lamp' | 'sign' | 'clock';
+export type PropKind = 'house' | 'shop' | 'tree' | 'signal' | 'lamp' | 'sign' | 'clock'
+  | 'warehouse' | 'container' | 'crane' | 'lighthouse' | 'pier' | 'boat';
 /** 倒れることがある建物や設備。heading は正面の向き、fall は倒れる向き。 */
 export interface PropDef {
   id: string; kind: PropKind; x: number; z: number; heading: number; fall: number; variant?: number;
@@ -29,9 +32,24 @@ export interface PropDef {
 export interface PersonDef { x: number; z: number; shirt: string; pants: string; hair: string }
 
 // ───────── 事件 ─────────
-export type IncidentKind = 'rescue' | 'fire' | 'building' | 'road' | 'tree' | 'jam' | 'animal' | 'facility' | 'rooftop';
-export type WorkAct = 'help' | 'bucket' | 'hammer' | 'sweep' | 'guide' | 'torch' | 'boo';
+export type IncidentKind = 'rescue' | 'fire' | 'building' | 'road' | 'tree' | 'jam' | 'animal' | 'facility' | 'rooftop'
+  | 'container' | 'pier' | 'boat' | 'debris' | 'swim' | 'seal';
+export type WorkAct = 'help' | 'bucket' | 'hammer' | 'sweep' | 'guide' | 'torch' | 'boo' | 'rope' | 'float';
+/** 事件が起きる相手。壊れ方・直り方の処理は、種類の名前ではなく、これで分かれる */
+export type IncidentOn = 'person' | 'prop' | 'road' | 'facility' | 'node' | 'animal' | 'roof' | 'float';
+export type MarkerIcon = 'help' | 'water' | 'wrench' | 'paw' | 'hand' | 'up' | 'traffic' | 'anchor';
+/** 事件の前の寸劇。dash: 猫と犬 / rascal: いたずら者 / squirt: 海から顔を出す小さなタコ */
+export type Prankster = 'dash' | 'rascal' | 'squirt';
 export interface IncidentDef {
+  on: IncidentOn;
+  /** 対象になる物の種類（on が prop と roof のとき） */
+  props?: readonly PropKind[];
+  /** 倒れるのではなく、火がつく */
+  burns?: boolean;
+  /** 人を助ける事件。「たすける」と数える */
+  person?: boolean;
+  prank?: readonly Prankster[];
+  icon: MarkerIcon;
   /** 専門の施設。null は、だれでも手で直す */
   facility: string | null;
   /** 人が1人で作業したときの秒数（移動は含まない） */
@@ -46,12 +64,14 @@ export interface IncidentDef {
 
 // ───────── 施設 ─────────
 export interface UnitDef { kind: VehicleKind; poi: string }
+export interface ShipUnitDef { kind: ShipKind; berth: string }
 export interface HeliDef { pad: readonly [number, number, number]; color: 'red' | 'white' | 'blue' }
 export interface FacilityLevelDef {
   price: number;
   name: string;
   /** このレベルで新しく加わるもの。前のレベルのものは残る */
   units: readonly UnitDef[];
+  ships?: readonly ShipUnitDef[];
   heli?: HeliDef;
   staff: number;
   /** 新しく来る車の、画面での呼び名 */
@@ -68,34 +88,101 @@ export interface FacilityDef {
   hat: string;
   staffAt: readonly (readonly [number, number])[];
   levels: readonly FacilityLevelDef[];
+  /** 出動の合図の音 */
+  call: { name: SfxName; rate: number };
+  /** 再戦の応援で、ボスのほうへ飛ばすもの */
+  aid: 'water' | 'heart' | 'star';
 }
 
 // ───────── ボス ─────────
 export interface BossDef {
   id: string; name: string;
+  /** 声と、足もとの音 */
+  voice: SfxName; step: SfxName;
+  /** 海のボスは、登場と退場のとき水の中にいる */
+  medium: 'land' | 'sea';
   /** 歩く速さと、車がよける半径 */
   speed: number; radius: number;
   enter: readonly [number, number]; center: readonly [number, number]; exit: readonly [number, number];
-  /** 再戦で立ち止まる交差点。施設の車の出口をふさがない場所にする */
-  stand: string;
-  /** 再戦で、いたずらを諦めるまでの調整値（秒） */
-  battle: { passive: number; minTime: number; perSolved: number; perCheer: number; waves: readonly number[] };
+  /** 再戦で立ち止まる場所。施設の車の出口をふさがない場所にする */
+  stand: readonly [number, number];
+  /** 再戦で、働く車が集まる交差点 */
+  rally: string;
+  /** 再戦で、いたずらを諦めるまでの調整値（秒）。raids は、いたずらのたびに起きる事件 */
+  battle: { passive: number; minTime: number; perSolved: number; perCheer: number; waves: readonly number[]; raids: readonly (readonly IncidentKind[])[] };
 }
+
+// ───────── 海 ─────────
+export interface BerthDef {
+  at: readonly [number, number]; heading: number;
+  /** 入るときと出るときに通る航路の点。in の最初と out の最後は、輪の上の点 */
+  in: readonly string[]; out: readonly string[];
+}
+/** 自動で航海する船。berth がなければ、止まらずに回り続ける。laps は1回の航海で回る数、wait は泊まる秒数 */
+export interface CivilShipDef { kind: ShipKind; color: string; berth: string | null; wait: readonly [number, number]; laps: number; /** 始まりの位置。輪の点の番号 */ start: number }
+/** 海のあるマップだけが持つ。航路は、向きを決めた輪と、そこへつながる点でできている */
+export interface SeaDef {
+  /** 水面の高さ */
+  y: number;
+  /** 船が入れる水の範囲 [x0, z0, x1, z1] */
+  water: readonly (readonly [number, number, number, number])[];
+  nodes: Record<string, readonly [number, number]>;
+  edges: readonly (readonly [string, string])[];
+  /** 一般の船が一方向に回る輪。海上パレードも同じ輪を使う */
+  ring: readonly string[];
+  berths: Record<string, BerthDef>;
+  ships: readonly CivilShipDef[];
+  paradeShips: readonly ShipKind[];
+  /** 海の上の事件が起きる場所 */
+  spots: readonly (readonly [number, number])[];
+  /** 再戦で、船が集まる場所 */
+  rally: readonly (readonly [number, number])[];
+  /** 船から手が届く、岸からの奥行き */
+  reach: number;
+}
+
+// ───────── 触って遊べるもの ─────────
+export interface ToyDef {
+  id: string; x: number; y: number; z: number; r: number;
+  /** このお祝いの品があるときだけ */
+  gift?: string;
+  /** 揺れがおさまる速さ */
+  fade: number;
+  sfx: readonly [SfxName, number, number];
+  fx?: { kind: 'star' | 'note' | 'heart'; x: number; y: number; z: number; n: number };
+}
+export interface RailDef { halfX: number; halfZ: number; radius: number; stationZ: number }
 
 export interface MapDef {
   id: string;
   name: string;
+  /** 台の大きさ */
+  tray: { halfX: number; halfZ: number; tableY: number };
+  /** 縦画面で、必ず見せる範囲（まんなかからの距離） */
+  frame: { x: number; z: number };
   nodes: Record<string, NodeDef>;
   edges: readonly (readonly [string, string])[];
+  /** 台の外へ続く点 [西, 東] */
+  entries: readonly [string, string];
   pois: readonly PoiDef[];
   props: readonly PropDef[];
+  /** 飾りの木 [x, z, 大きさ, 種類] */
+  trees: readonly (readonly [number, number, number, 0 | 1])[];
   roadSpots: readonly (readonly [number, number])[];
+  /** 交差点のまわり以外に、人が歩ける道 [x0, z0, x1, z1]。端は、いちばん近い歩道につながる */
+  walks?: readonly (readonly [number, number, number, number])[];
+  rail?: RailDef;
+  sea?: SeaDef;
   people: readonly PersonDef[];
   /** 襲来のあと、ひとりだけ立っている人の番号 */
   hero: number;
   cars: readonly { kind: VehicleKind; color: string; lane: string }[];
   facilities: readonly FacilityDef[];
-  incidents: Record<IncidentKind, IncidentDef>;
+  /** いたずら者を追いかける施設 */
+  police: string;
+  /** はじめに体験してもらう事件 [たすける, なおす] */
+  first: readonly [IncidentKind, IncidentKind];
+  incidents: Partial<Record<IncidentKind, IncidentDef>>;
   boss: BossDef;
   /** 初回の襲来で起きること。「種類|対象」 */
   wreck: readonly string[];
@@ -108,4 +195,13 @@ export interface MapDef {
   paradeFloats: readonly VehicleKind[];
   /** 初めてボスを追い返したときに、街へ加わるもの */
   gifts: readonly string[];
+  /** お祝いの品のうち、道を走る車 */
+  giftCars: Record<string, { kind: VehicleKind; color: string; lane: string }>;
+  toys: readonly ToyDef[];
+  /** ヘリの見回りの輪 [中心x, 中心z, 半径x, 半径z] */
+  tour: readonly [number, number, number, number];
+  /** 場面ごとの曲と、このマップだけで使う効果音 */
+  bgm: Record<Mood, Track>;
+  sfx: readonly SfxName[];
 }
+export type Mood = 'town' | 'invasion' | 'recovery' | 'battle' | 'parade';

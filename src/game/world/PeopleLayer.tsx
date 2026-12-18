@@ -8,7 +8,6 @@ import type { Person } from '../systems/population/people';
 import { clamp01, easeOutBounce, smooth } from '../../utils/math';
 import { useSim } from './context';
 
-const MAX = MAP.people.length + MAP.facilities.reduce((a, f) => a + f.staffAt.length, 0) + 1;
 type Part = keyof ReturnType<typeof peopleParts>;
 const COUNT: Record<Part, number> = { torso: 1, head: 1, hair: 1, hat: 1, arm: 2, leg: 2, shoe: 2, hammer: 1, bucket: 1, broom: 1, torch: 1, mask: 1, stripes: 1 };
 const PARTS = Object.keys(COUNT) as Part[];
@@ -48,6 +47,8 @@ function pose(p: Person, time: number, o: Pose) {
       else if (p.act === 'torch') { o.tool = 'torch'; o.armR = -1.5 + s(t * 6) * 0.12; o.armL = -0.5; o.lean = 0.2; o.crouch = 0.08; }
       else if (p.act === 'boo') { o.armL = o.armR = -2.5; o.outL = o.outR = 0.5; o.y = Math.abs(s(p.t * 9)) * 0.4; }
       else if (p.act === 'guide') { const c = s(t * 5); o.armR = -2.2; o.outR = 0.4 + c * 0.5; o.armL = -1.2 + c * 0.2; o.y = Math.abs(s(t * 5)) * 0.05; }
+      else if (p.act === 'rope') { const c = s(t * 3.4); o.armR = -1.35 + c * 0.35; o.armL = -1.15 - c * 0.35; o.outL = o.outR = -0.2; o.lean = -0.16 + c * 0.1; o.crouch = 0.08; o.legL = 0.3; o.legR = -0.35; }
+      else if (p.act === 'float') { o.armL = o.armR = -1.4; o.outL = o.outR = 0.5 + s(t * 2.2) * 0.1; o.legL = s(t * 4) * 0.5; o.legR = -o.legL; if (s(t * 0.8) > 0.2) { o.armR = -2.7; o.outR = 0.3 + s(t * 5) * 0.35; } }
       else { o.crouch = 0.26; o.lean = 0.5; o.armL = o.armR = -1.25 + s(t * 4) * 0.25; o.nod = 0.15; o.legL = 0.4; o.legR = -0.5; }
       break;
     }
@@ -61,7 +62,7 @@ const R = new THREE.Matrix4(), M = new THREE.Matrix4(), Q = new THREE.Quaternion
 /** 街の人。部品ごとのインスタンスにまとめ、何人いても描画は10回ほどで済ませる。 */
 export function PeopleLayer() {
   const sim = useSim();
-  const parts = peopleParts();
+  const parts = peopleParts(), MAX = useMemo(() => MAP.people.length + MAP.facilities.reduce((a, f) => a + f.staffAt.length, 0) + 1, []);
   const refs = useRef<Partial<Record<Part, THREE.InstancedMesh | null>>>({});
   const blobs = useRef<THREE.InstancedMesh>(null);
   const blobGeo = useMemo(() => new THREE.PlaneGeometry(1.15, 1.15).rotateX(-Math.PI / 2), []);
@@ -93,7 +94,7 @@ export function PeopleLayer() {
       for (const [d, a] of [[0.14, o.legL], [-0.14, o.legR]] as const) { const bend = a - o.crouch * 2; put('leg', p.pants, d, hip, 0, bend); put('shoe', '#5a5568', d, hip, 0, bend); }
       if (o.tool) put(o.tool, '#ffffff', o.tool === 'hammer' || o.tool === 'torch' ? -0.27 : 0, ay, az, o.armR, 0, o.tool === 'hammer' || o.tool === 'torch' ? -o.outR : 0);
       const k = guest ? 1.5 : p.state === 'down' ? 1.5 : 1 - Math.min(0.4, o.y * 0.6);
-      blobs.current?.setMatrixAt(i, M.compose(P.set(p.x, p.y > 0.5 ? -9 : 0.135 + Math.min(0, p.y), p.z), Q.identity(), S.set(k, 1, k)));
+      blobs.current?.setMatrixAt(i, M.compose(P.set(p.x, p.y > 0.5 || p.act === 'float' ? -9 : 0.135 + Math.min(0, p.y), p.z), Q.identity(), S.set(k, 1, k)));
     });
     for (const k of PARTS) { const im = refs.current[k]; if (!im) continue; im.count = n[k]; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
     if (blobs.current) { blobs.current.count = all.length; blobs.current.instanceMatrix.needsUpdate = true; }

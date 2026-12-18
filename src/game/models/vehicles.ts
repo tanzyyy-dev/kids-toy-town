@@ -258,6 +258,31 @@ function build(kind: VehicleKind, color: string): VehicleModel {
       parts.beaconL = { geo: beacon('#4f9dff'), pivot: [0, 0.94, -0.72] };
       break;
     }
+    case 'forklift': {
+      o = { w: 1.2, len: 2, front: 0.5, rear: -0.5, r: 0.27 };
+      k.box(1.2, 0.5, 1.5, color === C.white || color === '#ffffff' ? C.orange : color, [0, 0.56, -0.2], 0.16).box(1.1, 0.42, 0.4, C.dark, [0, 0.92, -0.78], 0.14);
+      // 屋根つきの運転席と、運転手
+      for (const x of [0.48, -0.48]) for (const z of [0.36, -0.6]) k.box(0.08, 1.06, 0.08, C.dark, [x, 1.3, z], 0.02);
+      k.box(1.12, 0.1, 1.14, C.yellow, [0, 1.86, -0.12], 0.05);
+      k.box(0.4, 0.44, 0.3, C.blue, [0, 1.06, -0.26], 0.12).ball(0.2, C.skin, [0, 1.42, -0.22]).ball(0.22, C.yellow, [0, 1.5, -0.24], { scale: [1, 0.8, 1] }).ball(0.03, C.dark, [0.07, 1.42, -0.03], { lo: true }).ball(0.03, C.dark, [-0.07, 1.42, -0.03], { lo: true });
+      for (const x of [0.36, -0.36]) k.ball(0.1, C.light, [x, 0.66, 0.56], { glow: 'always', scale: [1, 1, 0.5] }).cube(0.08, 1.7, 0.1, C.metal, [x, 1, 0.68]);
+      k.cube(0.8, 0.08, 0.1, C.metal, [0, 1.84, 0.68]);
+      const fork = new Kit().box(0.94, 0.3, 0.1, C.dark, [0, 0.12, 0.06], 0.03);
+      for (const x of [0.26, -0.26]) fork.box(0.14, 0.06, 0.8, C.metal, [x, 0, 0.46], 0.02);
+      fork.box(0.82, 0.5, 0.66, C.brown, [0, 0.31, 0.48], 0.06).cube(0.84, 0.07, 0.68, C.wood, [0, 0.31, 0.48]);
+      parts.fork = { geo: fork.build(), pivot: [0, 0.24, 0.68] };
+      parts.beaconL = { geo: beacon(C.orange), pivot: [0, 1.93, -0.12] };
+      break;
+    }
+    case 'trailer': {
+      // コンテナをのせて走るトラック
+      o = { w: 1.42, len: 3.6, front: 1.2, rear: -1.1, r: 0.32 };
+      chassis(k, o);
+      k.box(1.4, 0.5, 1.02, C.white, [0, 0.62, 1.28], 0.16); cabin(k, 1.24, 0.6, 0.82, 1.26, 0.84, C.white); face(k, o, 0.6, C.dark);
+      k.box(1.3, 0.12, 2.5, C.dark, [0, 0.62, -0.52], 0.03).box(1.4, 1.12, 2.42, color, [0, 1.24, -0.54], 0.07);
+      for (let i = 0; i < 7; i++) for (const x of [0.71, -0.71]) k.cube(0.04, 0.92, 0.12, C.white, [x, 1.24, -1.56 + i * 0.34], { rough: 0.5 });
+      break;
+    }
     case 'excavator': {
       // 車輪で走るショベルカー
       o = { w: 1.4, len: 2.8, front: 0.82, rear: -0.82, r: 0.36 };
@@ -344,28 +369,4 @@ export const heliModel = (color: 'red' | 'white' | 'blue' = 'red') => once(`heli
   for (let i = 0; i < 3; i++) { const a = (i / 3) * PI * 2; rotor.box(0.2, 0.035, 1.6, C.white, [Math.sin(a) * 0.84, 0, Math.cos(a) * 0.84], 0.015, { rot: [0, a, 0] }).box(0.2, 0.037, 0.24, C.yellow, [Math.sin(a) * 1.5, 0, Math.cos(a) * 1.5], 0.015, { rot: [0, a, 0] }); }
   const tail = new Kit().box(0.05, 0.62, 0.08, C.dark, [0, 0, 0], 0.02).box(0.05, 0.08, 0.62, C.dark, [0, 0, 0], 0.02);
   return { body: k.build(), rotor: rotor.build(), tail: tail.build() };
-});
-
-/** 電車（先頭車と客車） */
-export const trainModel = () => once('train', () => {
-  const loco = new Kit();
-  const base = (k: Kit, len: number, c: string) => {
-    k.box(1.24, 0.24, len, C.dark, [0, 0.42, 0], 0.08, { rough: 0.7 }).box(1.3, 0.3, len, c, [0, 0.66, 0], 0.12);
-    k.box(0.2, 0.12, 0.5, C.dark, [0, 0.44, len / 2 + 0.1], 0.04);
-  };
-  base(loco, 2.7, '#2f9e6b');
-  loco.cyl(0.5, 0.5, 1.5, '#37b57c', [0, 1.16, 0.42], { rot: [PI / 2, 0, 0], seg: 24 }).torus(0.5, 0.05, C.yellow, [0, 1.16, 1.12]).torus(0.5, 0.05, C.yellow, [0, 1.16, 0.3]);
-  loco.ball(0.46, C.dark, [0, 1.16, 1.15], { scale: [1, 1, 0.3] }).cyl(0.17, 0.17, 0.12, C.light, [0, 1.22, 1.3], { rot: [PI / 2, 0, 0], glow: 'always' });
-  loco.cyl(0.2, 0.13, 0.5, C.dark, [0, 1.82, 0.85]).torus(0.2, 0.05, C.yellow, [0, 2.06, 0.85], { rot: [PI / 2, 0, 0] }).ball(0.2, C.yellow, [0, 1.66, 0.3]);
-  loco.box(1.22, 1, 0.9, '#2f9e6b', [0, 1.28, -0.84], 0.14).box(1.36, 0.14, 1.1, C.red, [0, 1.86, -0.84], 0.07);
-  for (const s of [1, -1]) loco.box(0.04, 0.44, 0.5, C.glassDark, [s * 0.61, 1.42, -0.84], 0.02, { glow: 'night', rough: 0.12 });
-  loco.box(1.1, 0.2, 0.14, C.red, [0, 0.42, 1.4], 0.06);
-  const car = (c: string) => {
-    const k = new Kit();
-    base(k, 2.3, c);
-    k.box(1.26, 1, 2.26, c, [0, 1.16, 0], 0.18).box(1.3, 0.18, 2.3, C.white, [0, 1.7, 0], 0.09).box(1.28, 0.1, 2.2, C.white, [0, 0.9, 0], 0.04);
-    for (const s of [1, -1]) for (const z of [-0.72, 0, 0.72]) k.box(0.05, 0.44, 0.48, C.glassDark, [s * 0.625, 1.28, z], 0.02, { glow: 'night', rough: 0.12 });
-    return k.build();
-  };
-  return { cars: [loco.build(), car(C.yellow), car(C.pink), car(C.blue)] };
 });

@@ -1,9 +1,12 @@
 import { BALANCE } from '../../config/balance';
+import { MAP } from '../../maps';
 import type { Rng } from '../../../utils/math';
 import type { FacilitySystem, Unit } from '../facilities/facilities';
 import type { Incident, IncidentSystem } from '../incidents/incidents';
 import { PeopleSystem, type Person } from '../population/people';
-import { findRoute, getPoi, laneId, LANES, type LaneId } from '../traffic/roadGraph';
+import { isBig, isSmall, type Prop } from '../repair/props';
+import type { SeaSystem } from '../sea/sea';
+import { findRoute, getPoi, laneId, LANES, neighbors, type LaneId } from '../traffic/roadGraph';
 import type { TrafficSystem } from '../traffic/traffic';
 
 export interface DispatchHooks {
@@ -13,10 +16,12 @@ export interface DispatchHooks {
   onStart(i: Incident): void;
   /** 動物やボスがいて、通りたくない車線 */
   avoid(): ReadonlySet<LaneId>;
+  /** 事件の相手が物なら、その物 */
+  prop(i: Incident): Prop | undefined;
 }
 
-const reach = (i: Incident) => (i.kind === 'animal' ? 3.4 : i.kind === 'facility' ? 4 : i.kind === 'rescue' || i.kind === 'road' ? 1 : i.kind === 'jam' ? 0.4
-  : i.target.startsWith('house') || i.target === 'bakery' || i.target === 'clock' ? 2.5 : 1.3);
+/** 道路から、これより遠い現場には車で行かない */
+const ROAD_REACH = 10.2;
 
 /**
  * 現場に横づけする車線を選ぶ。反対車線でも水やクレーンは届くので、
@@ -54,9 +59,29 @@ export function nearestLane(x: number, z: number, from?: { lane: LaneId; at: num
 export class DispatchSystem {
   constructor(
     private readonly incidents: IncidentSystem, private readonly facilities: FacilitySystem, private readonly people: PeopleSystem,
-    private readonly traffic: TrafficSystem, private readonly rng: Rng, private readonly hooks: DispatchHooks,
+    private readonly traffic: TrafficSystem, private readonly rng: Rng, private readonly hooks: DispatchHooks, private readonly sea: SeaSystem | null = null,
   ) {}
   private turn = 0;
+  /** 海の上の現場か。人は岸から、車は行けない */
+  private wet(i: Incident) { return !!this.sea && (this.sea.inWater(i.x, i.z) || this.hooks.prop(i)?.kind === 'pier'); }
+  /** 人が作業するときの、現場からの距離 */
+  private reach(i: Incident) {
+    if (this.wet(i)) return 99;
+    switch (i.def.on) {
+      case 'animal': return 3.4;
+      case 'facility': return 4;
+      case 'person': case 'road': return 1;
+      case 'node': return 0.4;
+      default: { const p = this.hooks.prop(i); return p && isBig(p) ? 2.5 : 1.3; }
+    }
+  }
+  /** その現場で働けるか。車は道路の近く、船は岸の近く、ヘリはどこでも */
+  canServe(u: Unit, i: Incident) {
+    if (u.heli) return true;
+    if (u.ship) return !!this.sea?.canReach(i.x, i.z);
+    // 海のあるマップには、道路が届かない桟橋や防波堤がある
+    return !this.sea || (!this.wet(i) && nearestLane(i.x, i.z).d < ROAD_REACH);
+  }
   /** 待ち時間の長い順の、作業待ちの列 */
   get queue() { return this.incidents.list.filter((i) => i.state === 'queued').sort((a, b) => b.t - a.t); }
 
@@ -74,11 +99,11 @@ export class DispatchSystem {
   private assign(i: Incident) {
     const fid = i.def.facility, level = this.facilities.active(fid);
     if (level > 0) {
-      const idle = this.facilities.get(fid!).units.filter((u) => u.state === 'home' && (!u.v || (u.v.appear >= 1 && u.v.parked)));
+      const able = this.facilities.get(fid!).units.filter((u) => this.canServe(u, i)), idle = able.filter((u) => this.facilities.ready(u));
       if (idle.length) { this.send(idle[this.turn++ % idle.length]!, i); return; }
-      if (i.t < BALANCE.dispatch.waitForUnit) return;
+      if (able.length && i.t < BALANCE.dispatch.waitForUnit) return;
     }
-    const free = this.people.available(i.x, i.z, i.kind === 'facility' ? i.target : fid).filter((p) => !(i.kind === 'rescue' && String(p.id) === i.target));
+    const free = this.people.available(i.x, i.z, i.kind === 'facility' ? i.target : fid).filter((p) => !(i.def.on === 'person' && String(p.id) === i.target));
     if (!free.length) return;
     // ほかにも待っている事件があれば、1人ずつに分かれる
     const share = Math.max(1, Math.floor(free.length / Math.max(1, this.queue.length + this.incidents.open.length * 0.15)));
@@ -86,14 +111,15 @@ export class DispatchSystem {
     i.people = team.map((p) => p.id);
     i.unit = null;
     i.duration = i.def.humanWork * BALANCE.facilities.workRate[0]! / (1 + (team.length - 1) * BALANCE.dispatch.helperBonus) * (this.small(i) ? 0.6 : 1);
+    const reach = this.reach(i);
     team.forEach((p, n) => {
       p.task = i.id;
-      this.people.walkTo(p, PeopleSystem.spot(i.x, i.z, reach(i), n), true, () => { if (p.task === i.id) this.people.work(p, i.def.act, i); });
+      this.people.walkTo(p, PeopleSystem.spot(i.x, i.z, reach, n), true, () => { if (p.task === i.id) this.people.work(p, i.def.act, i); });
     });
     this.incidents.set(i, 'going');
   }
   /** 信号や街灯は、家より早く直る */
-  private small(i: Incident) { return i.kind === 'building' && /^(signal|lamp|sign)/.test(i.target); }
+  private small(i: Incident) { const p = this.hooks.prop(i); return !!p && isSmall(p); }
 
   private send(u: Unit, i: Incident, fromHere = false) {
     const level = this.facilities.get(u.facility).level;
@@ -103,6 +129,7 @@ export class DispatchSystem {
     u.incident = i.id; u.state = 'go'; u.t = 0; u.arrived = false;
     this.hooks.onDepart(u);
     if (u.heli) { u.heli.fly(i, () => { u.arrived = true; }); return; }
+    if (u.ship) { u.ship.workAt = null; this.sea!.dispatch(u.ship, i, () => { u.arrived = true; }); return; }
     const v = u.v!, poi = getPoi(u.poi), avoid = this.hooks.avoid();
     const t = nearestLane(i.x, i.z, fromHere ? { lane: u.lane as LaneId, at: u.at } : { lane: poi.laneId, at: poi.rejoinAt }, avoid), arrive = () => { u.arrived = true; v.speed = 0; };
     v.priority = true; v.workAt = null;
@@ -117,7 +144,7 @@ export class DispatchSystem {
   private canStart(i: Incident): boolean {
     if (i.t > BALANCE.dispatch.travelTimeout) return true;
     const u = this.unitOf(i);
-    if (u) return u.arrived || (!!u.v && i.t > 2 && u.v.speed < 0.4 && Math.hypot(u.v.x - i.x, u.v.z - i.z) < 6.5);
+    if (u) return u.arrived || (!!u.ship && i.t > 2 && u.ship.speed < 0.3 && Math.hypot(u.ship.x - i.x, u.ship.z - i.z) < 6) || (!!u.v && i.t > 2 && u.v.speed < 0.4 && Math.hypot(u.v.x - i.x, u.v.z - i.z) < 6.5);
     const team = this.team(i);
     // 途中で転んだりして、だれもいなくなったら、列に戻す
     if (!team.some((p) => p.task === i.id)) { i.people = []; this.incidents.set(i, 'queued'); return false; }
@@ -126,13 +153,13 @@ export class DispatchSystem {
   private start(i: Incident) {
     this.incidents.set(i, 'working');
     const u = this.unitOf(i);
-    if (u) { u.state = 'work'; u.t = 0; if (u.v) u.v.workAt = { x: i.x, z: i.z, kind: i.kind }; }
+    if (u) { u.state = 'work'; u.t = 0; if (u.v) u.v.workAt = { x: i.x, z: i.z, kind: i.kind }; if (u.ship) u.ship.workAt = { x: i.x, z: i.z }; }
     this.hooks.onStart(i);
   }
   private finish(i: Incident) {
     const u = this.unitOf(i);
     for (const p of this.team(i)) if (p.task === i.id) this.people.free(p);
-    if (u) { u.incident = null; u.state = 'work'; if (u.v) u.v.workAt = null; }
+    if (u) { u.incident = null; u.state = 'work'; if (u.v) u.v.workAt = null; if (u.ship) u.ship.workAt = null; }
     this.incidents.remove(i);
     this.hooks.onSolved(i, u);
   }
@@ -140,19 +167,20 @@ export class DispatchSystem {
   cancel(i: Incident) {
     const u = this.unitOf(i);
     for (const p of this.team(i)) if (p.task === i.id) { p.task = null; this.people.set(p, 'idle'); p.path = []; p.then = null; }
-    if (u) { u.incident = null; u.state = 'work'; if (u.v) u.v.workAt = null; }
+    if (u) { u.incident = null; u.state = 'work'; if (u.v) u.v.workAt = null; if (u.ship) u.ship.workAt = null; }
     this.incidents.remove(i);
   }
 
   /** 現場が終わった車は、次の現場へ直接向かうか、車庫へ帰る */
   private next(u: Unit) {
-    const want = this.queue.find((i) => i.def.facility === u.facility);
+    const want = this.queue.find((i) => i.def.facility === u.facility && this.canServe(u, i));
     if (want) { this.send(u, want, true); return; }
     this.sendHome(u);
   }
   private sendHome(u: Unit) {
     u.state = 'back'; u.t = 0;
     if (u.heli) { u.heli.goHome(); return; }
+    if (u.ship) { this.sea!.goHome(u.ship, () => { u.state = 'home'; }); return; }
     u.v!.priority = false;
     this.traffic.returnTo(u.v!, u.lane as LaneId, u.at, u.poi, () => { u.state = 'home'; u.v!.priority = false; });
   }
@@ -161,19 +189,25 @@ export class DispatchSystem {
 
   /** 平和なときの見回り */
   patrol(): Unit | null {
-    const idle = this.facilities.units.filter((u) => u.state === 'home' && this.facilities.active(u.facility) && (u.heli || u.v!.parked));
+    const idle = this.facilities.units.filter((u) => u.state === 'home' && this.facilities.active(u.facility) && this.facilities.ready(u));
     if (!idle.length) return null;
     const u = this.rng.pick(idle);
     u.state = 'patrol'; u.t = 0;
     if (u.heli) { u.heli.tour(); return u; }
+    if (u.ship) { const [x, z] = this.rng.pick(this.sea!.def.rally); this.cruise(u, { x, z }); u.ship.priority = false; return u; }
     const lanes = [...LANES.values()].filter((l) => !l.outside), l = this.rng.pick(lanes), at = l.path.length * 0.6;
     u.lane = l.id; u.at = at;
     this.traffic.dispatch(u.v!, l.id, at, () => { if (u.state === 'patrol') this.sendHome(u); }, this.hooks.avoid());
     return u;
   }
+  /** 船を出して、着いたら帰る */
+  cruise(u: Unit, to: { x: number; z: number }) {
+    u.state = 'patrol'; u.t = 0;
+    this.sea!.dispatch(u.ship!, to, () => { if (u.state === 'patrol') this.sendHome(u); });
+  }
   /** いたずら者を追って、街の出口のほうへ走る。追いつけないので、着いたら帰る */
   pursue(u: Unit, side: 1 | -1) {
-    const l = [...LANES.values()].filter((x) => !x.outside && x.to === (side < 0 ? 'w' : 'e'))[0];
+    const l = [...LANES.values()].filter((x) => !x.outside && x.to === neighbors(MAP.entries[side < 0 ? 0 : 1], true)[0])[0];
     if (!l || !u.v) return;
     u.state = 'patrol'; u.t = 0; u.lane = l.id; u.at = l.path.length * 0.8; u.v.priority = true;
     this.hooks.onDepart(u);

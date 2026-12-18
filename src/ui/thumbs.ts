@@ -1,42 +1,28 @@
 import * as THREE from 'three';
-import type { VehicleKind } from '../game/config/vehicles';
 import { facilityDef } from '../game/maps';
-import { towerCraneModel } from '../game/models/buildings';
-import { facilityModel, lotModel } from '../game/models/facilities';
-import { plastic } from '../game/models/materials';
-import { heliModel, vehicleModel, wheelGeometry } from '../game/models/vehicles';
+import { MAP } from '../game/maps';
+import { lotModel } from '../game/models/facilities';
+import { car, mesh } from '../game/models/still';
+import { heliModel } from '../game/models/vehicles';
+import { VIEW } from '../game/world/mapView';
 
-const mesh = (g: THREE.BufferGeometry, p: readonly number[] = [0, 0, 0]) => { const m = new THREE.Mesh(g, plastic); m.position.set(p[0]!, p[1]!, p[2]!); return m; };
-const PARENT: Record<string, string> = { boom: 'turret', tip: 'boom', hook: 'boom', arm: 'boom', bucket: 'arm' };
-
-function car(kind: VehicleKind) {
-  const v = vehicleModel(kind, '#ffffff'), g = new THREE.Group(), made: Record<string, THREE.Mesh> = {};
-  g.add(mesh(v.body));
-  for (const [x, y, z, r] of v.wheels) { const w = mesh(wheelGeometry(), [x, y, z]); w.scale.setScalar(r); g.add(w); }
-  for (const [n, p] of Object.entries(v.parts)) made[n] = mesh(p.geo, p.pivot);
-  for (const [n, m] of Object.entries(made)) (made[PARENT[n] ?? ''] ?? g).add(m);
-  if (kind === 'excavator') { made.boom!.rotation.x = -0.85; made.arm!.rotation.x = 1.9; made.bucket!.rotation.x = 0.5; }
-  else if (made.boom) made.boom.rotation.x = -0.45;
-  if (made.hook) { made.hook.rotation.x = 0.45; made.hook.scale.y = 0.7; }
-  if (made.tip) made.tip.position.z = 0.9;
-  return g;
-}
 /** 施設の絵。街の中とまったく同じ模型 */
 function facility(id: string, level: number) {
-  const g = new THREE.Group(), def = facilityDef(id);
-  g.add(mesh(level ? facilityModel(id, level) : lotModel(id, def.color)));
-  if (id === 'works' && level >= 3) { const c = towerCraneModel(), t = new THREE.Group(); t.add(mesh(c.mast), mesh(c.jib, [0, 7.5, 0])); t.position.set(3.4, 0, -2.2); t.scale.setScalar(0.8); g.add(t); }
+  const g = new THREE.Group(), def = facilityDef(id), extra = VIEW.rest?.(id, level);
+  g.add(mesh(level ? VIEW.facility(id, level) : lotModel(id, def.color, VIEW.signs[id]!)));
+  if (extra) g.add(extra);
   return g;
 }
 function arrival(id: string, level: number) {
   const l = facilityDef(id).levels[level - 1]!;
   if (l.heli) { const h = heliModel(l.heli.color), g = new THREE.Group(); g.add(mesh(h.body), mesh(h.rotor, [0, 1.88, 0]), mesh(h.tail, [0.1, 1.4, -1.95])); return g; }
-  return car(l.units[l.units.length - 1]!.kind);
+  const ship = l.ships?.[l.ships.length - 1];
+  return ship ? VIEW.ship!(ship.kind) : car(l.units[l.units.length - 1]!.kind);
 }
 const cache = new Map<string, string>();
 /** 今の施設・次の施設・新しく来る車の絵を、使い捨ての小さなレンダラーで描いて画像にする */
 export function facilityThumbs(id: string, level: number): { now: string; next: string; unit: string } {
-  const want = [[`f${id}${level}`, () => facility(id, level), 8.2], [`f${id}${level + 1}`, () => facility(id, level + 1), 8.2], [`u${id}${level + 1}`, () => arrival(id, level + 1), 0]] as const;
+  const want = [[`f${MAP.id}${id}${level}`, () => facility(id, level), 8.2], [`f${MAP.id}${id}${level + 1}`, () => facility(id, level + 1), 8.2], [`u${MAP.id}${id}${level + 1}`, () => arrival(id, level + 1), 0]] as const;
   try {
     if (want.some(([k]) => !cache.has(k))) {
       const gl = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
