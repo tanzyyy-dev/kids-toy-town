@@ -2,6 +2,8 @@
 
 **何もしなくても楽しい。何かするともっと楽しい。**
 
+**[ブラウザで遊ぶ](https://tanzyyy-dev.github.io/kids-toy-town/)**
+
 ブラウザで眺める、小さなおもちゃの街です。車が走り、信号が変わり、電車がまわり、ときどき巨大な猫が道路で昼寝をします。小さな子どもから大人まで、文字が読めなくても遊べます。
 
 ![街の全景](docs/screenshots/town.jpg)
@@ -37,7 +39,9 @@ npm run perf         # 表示時間・fps・メモリの実測（先に build �
 
 ## 公開する
 
-`npm run build` でできる `dist/` を、そのまま静的ホスティング（GitHub Pages、Cloudflare Pages、Netlify など）に置けば動きます。パスは相対指定なので、サブディレクトリでも動きます。サーバー側の処理や環境変数は不要です。
+`main` に push すると、[GitHub Actions](.github/workflows/pages.yml) がユニットテストとビルドを行い、成功したときだけ GitHub Pages に公開します。
+
+ほかの場所に置くこともできます。`npm run build` でできる `dist/` を、そのまま静的ホスティング（GitHub Pages、Cloudflare Pages、Netlify など）に置けば動きます。パスは相対指定なので、サブディレクトリでも動きます。サーバー側の処理や環境変数は不要です。
 
 ## 技術
 

@@ -49,5 +49,6 @@ npm run build && npm run build:e2e && npm run perf
 - Playwright は、開発環境に入っていたブラウザに合わせて 1.65.1 に固定している。上げるときは `npx playwright install` が必要。
 - 同じプロジェクトで `vite preview` を2つ同時に起動できないため、E2Eは `scripts/serve.mjs` を使う。
 - 購入ボタンはコイン不足のとき `aria-disabled` になる。Playwright で押すには `force: true` が必要。
+- `main` への push は、そのまま GitHub Pages への公開になる。
 - push・公開・リモート設定の変更は、所有者の許可を得てから行う。
 - モデルの重み、`.audio-work/`、ローカルの絶対パス、個人情報をコミットしない。
