@@ -1,0 +1,38 @@
+{
+  "name": "kids-toy-town",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "眺めて楽しむ3D箱庭Webゲーム",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "build:e2e": "vite build --mode e2e --outDir dist-e2e",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:e2e": "npm run build && npm run build:e2e && playwright test",
+    "perf": "node scripts/perf.mjs",
+    "audio:generate": "node scripts/audio/generate.mjs",
+    "audio:process": "python3 scripts/audio/find_loop.py && python3 scripts/audio/process.py"
+  },
+  "dependencies": {
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.187.0",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}
