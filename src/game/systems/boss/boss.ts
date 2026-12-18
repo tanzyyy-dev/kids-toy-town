@@ -1,0 +1,51 @@
+import type { BossDef } from '../../maps/types';
+import { damp, dampAngle, wrapAngle, clamp } from '../../../utils/math';
+import { elevation } from '../traffic/traffic';
+
+export type BossAct = 'idle' | 'walk' | 'roar' | 'stomp' | 'laugh' | 'dizzy' | 'surrender' | 'bow';
+/** こちらを向くときの向き。横画面と縦画面のカメラの中間 */
+const CAMERA_HEADING = 0.85;
+
+/** 怪獣の体。どこへ行って何をするかは、encounter が決める。 */
+export class Boss {
+  x: number; y: number; z: number;
+  heading: number; speed = 0; gait = 0;
+  act: BossAct = 'walk';
+  t = 0; age = 0;
+  /** つつかれた・応援されたときの、くすぐったい反応 */
+  tickle = 0;
+  goal: { x: number; z: number } | null = null;
+  pace = 1;
+  onStep: () => void = () => {};
+  private step = 0;
+
+  constructor(readonly def: BossDef) {
+    [this.x, this.z] = def.enter;
+    this.heading = Math.atan2(def.center[0] - this.x, def.center[1] - this.z);
+    this.y = elevation(this.x);
+  }
+  walkTo(x: number, z: number, pace = 1) { this.goal = { x, z }; this.pace = pace; this.set('walk'); }
+  set(a: BossAct) { this.act = a; this.t = 0; if (a !== 'walk') this.goal = null; }
+  get arrived() { return this.act === 'walk' && !this.goal; }
+  get onTray() { return Math.abs(this.x) < 22; }
+
+  update(dt: number) {
+    this.t += dt; this.age += dt;
+    this.tickle = Math.max(0, this.tickle - dt * 0.9);
+    let want = 0;
+    if (this.act === 'walk' && this.goal) {
+      const dx = this.goal.x - this.x, dz = this.goal.z - this.z, d = Math.hypot(dx, dz);
+      const diff = wrapAngle(Math.atan2(dx, dz) - this.heading);
+      this.heading += clamp(diff, -3 * dt, 3 * dt);
+      want = this.def.speed * this.pace * clamp(1.2 - Math.abs(diff), 0.1, 1);
+      if (d < Math.max(0.5, this.speed * dt * 1.5)) { this.goal = null; want = 0; }
+    } else if (this.act !== 'walk') this.heading = dampAngle(this.heading, CAMERA_HEADING, 4, dt);
+    this.speed = damp(this.speed, want, 7, dt);
+    this.x += Math.sin(this.heading) * this.speed * dt;
+    this.z += Math.cos(this.heading) * this.speed * dt;
+    this.y = elevation(this.x);
+    this.gait += this.speed * dt * 0.9;
+    const n = this.act === 'stomp' ? Math.floor(this.t * 2.2) : Math.floor(this.gait / Math.PI);
+    if (n !== this.step) { this.step = n; if (n > 0) this.onStep(); }
+  }
+}

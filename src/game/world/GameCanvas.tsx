@@ -3,11 +3,15 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { ToyTownSim } from '../sim';
 import { AnimalView } from './AnimalView';
+import { BossView } from './BossView';
 import { SimContext, useSim } from './context';
+import { Facilities } from './Facilities';
 import { Landmarks } from './Landmarks';
 import { Particles } from './Particles';
+import { PeopleLayer } from './PeopleLayer';
 import { PropLayer } from './PropLayer';
 import { CameraRig, Lights, pan, setZoom, view } from './Stage';
+import { Troubles } from './Troubles';
 import { VehicleLayer } from './VehicleLayer';
 
 /** シミュレーションを進め、重い端末では画質を自動で下げる */
@@ -132,7 +136,7 @@ export function GameCanvas({ sim, onTouch, onReady }: { sim: ToyTownSim; onTouch
         <Driver onQuality={setQuality} />
         <Touch onTouch={onTouch} />
         <Lights shadows={quality < 2} />
-        <Landmarks /><PropLayer /><VehicleLayer /><AnimalView /><Particles />
+        <Landmarks /><Facilities /><PropLayer /><VehicleLayer /><PeopleLayer /><AnimalView /><BossView /><Troubles /><Particles />
         <Ready onReady={onReady} />
       </SimContext.Provider>
     </Canvas>

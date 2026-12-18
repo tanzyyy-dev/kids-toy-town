@@ -51,6 +51,8 @@ export class TrainSystem {
   wheel = 0;
   hop = 0;
   gates = [0, 0];
+  /** 襲来のあとは、街が落ち着くまで止まる */
+  halt = false;
   private stopT = 0;
   private leaving = 0;
   onDepart: () => void = () => {};
@@ -89,6 +91,7 @@ export class TrainSystem {
       const ahead = mod(at - this.s);
       if (ahead < 9) target = Math.min(target, Math.max(0, (ahead - 4.6) * 0.9));
     }
+    if (this.halt) target = 0;
     this.speed = damp(this.speed, target, target < this.speed ? 6 : 1.2, dt);
     this.s = mod(this.s + this.speed * dt);
     this.wheel += (this.speed * dt) / 0.32;

@@ -6,7 +6,7 @@ import { clamp01 } from '../../utils/math';
 import { particleMaterial } from '../models/materials';
 import { reducedMotion, useSim } from './context';
 
-const MAX = 90;
+const MAX = 140;
 interface Bit { on: boolean; t: number; life: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; g: number; size: number; rx: number; ry: number; spin: number }
 
 const extrude = (s: THREE.Shape, d = 0.16) => new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.06, bevelSegments: 2, curveSegments: 8 }).center();
@@ -36,6 +36,7 @@ const KINDS: Record<FxKind, { geo: () => THREE.BufferGeometry; colors: string[];
   note: { geo: note, colors: ['#4dabf7', '#ff8787', '#51cf8a', '#b197fc'], faceCamera: true },
   zzz: { geo: zed, colors: ['#7c9cff', '#9fb6ff'], faceCamera: true },
   puff: { geo: () => new THREE.IcosahedronGeometry(0.4, 2), colors: ['#ffffff', '#f6efe2', '#eef3f8'], faceCamera: false },
+  smoke: { geo: () => new THREE.IcosahedronGeometry(0.42, 2), colors: ['#a9afbd', '#bcc1cc', '#989fb0'], faceCamera: false },
   water: { geo: () => new THREE.IcosahedronGeometry(0.12, 1), colors: ['#8fdcff', '#c5efff', '#6ccbf7'], faceCamera: false },
   confetti: { geo: () => new THREE.BoxGeometry(0.24, 0.03, 0.16), colors: ['#ff6b6b', '#ffd43b', '#4dabf7', '#69db7c', '#ff9ec4', '#b197fc'], faceCamera: false },
   leaf: { geo: () => new THREE.SphereGeometry(0.15, 8, 5).scale(1, 0.25, 0.6), colors: ['#69c96a', '#8fdf7c', '#4fb35a'], faceCamera: false },
@@ -66,6 +67,8 @@ export function Particles() {
         b.vy = (0.3 - e.y + 0.5 * b.g * b.life * b.life) / b.life;
       } else if (e.kind === 'puff') {
         b.life = 0.7 + r() * 0.4; b.g = -0.4; const v = 1 + r() * 1.6; b.vx = Math.cos(a) * v; b.vz = Math.sin(a) * v; b.vy = 0.6 + r();
+      } else if (e.kind === 'smoke') {
+        b.life = 2 + r() * 0.6; b.g = 0; b.vx = 0.35; b.vz = -0.1; b.vy = 0.9 + r() * 0.3;
       } else if (e.kind === 'zzz') {
         b.life = 2.2; b.g = 0; b.t = -i * 0.45; b.vx = 0.35; b.vz = 0.1; b.vy = 1; b.size = 0.8 + i * 0.22;
       } else {
@@ -95,7 +98,7 @@ export function Particles() {
           if (b.t > 0) { b.vy -= b.g * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; }
         }
         const u = clamp01(b.t / b.life);
-        const grow = n === 'puff' ? 0.5 + u * 1.2 : 1;
+        const grow = n === 'puff' || n === 'smoke' ? 0.5 + u * 1.2 : 1;
         const s = b.on && b.t > 0 ? b.size * grow * Math.min(1, u * 8) * (1 - Math.max(0, u - 0.6) / 0.4) : 0;
         if (KINDS[n].faceCamera) { T.q.copy(camera.quaternion); T.q.multiply(_roll(T.e, Math.sin(b.t * 3 + b.rx) * 0.3)); }
         else T.q.setFromEuler(T.e.set(b.rx + b.t * b.spin, b.ry + b.t * b.spin, 0));

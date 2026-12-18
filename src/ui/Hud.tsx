@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { audio } from '../audio/engine';
+import type { IncidentKind } from '../game/maps/types';
+import type { Goal, ToyTownSim } from '../game/sim';
 import { useGame } from '../game/state/store';
-import { Coin, Gear, Speaker, Wand } from './icons';
+import { toScreen } from '../game/world/Stage';
+import { Boss, Cheer, Coin, Drop, Gear, Help, House, Paw, Signal, Speaker, Wrench } from './icons';
 
 /** コインの数字を、ぱらぱらとめくるように増減させる */
 function useCounting(value: number) {
@@ -39,28 +42,96 @@ function Gift() {
   );
 }
 
-export function Hud() {
+/** 直した場所から、残高へコインが飛んでいく */
+function FlyingCoins({ sim, to }: { sim: ToyTownSim; to: React.RefObject<HTMLDivElement | null> }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => sim.on((e) => {
+    if (e.type !== 'reward' || !box.current || !to.current) return;
+    const a = toScreen(e.x, e.y, e.z), b = to.current.getBoundingClientRect(), proto = box.current.firstElementChild!;
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (a && !calm) for (let i = 0; i < 4; i++) {
+      const c = proto.cloneNode(true) as HTMLElement, x1 = b.left + 28, y1 = b.top + 28;
+      c.hidden = false; box.current.append(c);
+      const mx = a.x + (i - 1.5) * 34, my = a.y - 60 - i * 8;
+      c.animate([
+        { transform: `translate(${a.x}px, ${a.y}px) scale(.2)` }, { transform: `translate(${mx}px, ${my}px) scale(1.15)`, offset: 0.35, easing: 'cubic-bezier(.5,0,.8,.6)' },
+        { transform: `translate(${x1}px, ${y1}px) scale(.7)` },
+      ], { duration: 850, delay: i * 70, fill: 'both' }).onfinish = () => c.remove();
+    }
+    setTimeout(() => { audio.play('coin'); to.current?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.16)' }, { transform: 'scale(1)' }], { duration: 260 }); }, a && !calm ? 800 : 0);
+  }), [sim, to]);
+  return <div ref={box} className="flying" aria-hidden><span hidden><Coin /></span></div>;
+}
+
+const GOAL: Record<Goal['type'], string> = { rescue: 'たすける', repair: 'なおす', build: 'たてる', boss: 'おいかえす', cheer: 'おうえん' };
+const KIND: Partial<Record<IncidentKind, () => React.ReactElement>> = { fire: Drop, animal: Paw, jam: Signal };
+function GoalIcon({ g }: { g: Goal }) {
+  if (g.type === 'rescue') return <Help />;
+  if (g.type === 'build') return <House />;
+  if (g.type === 'boss') return <Boss />;
+  if (g.type === 'cheer') return <Cheer />;
+  const K = KIND[g.kind!] ?? Wrench;
+  return <K />;
+}
+
+interface View { goal: Goal | null; power: number | null; left: number; warning: boolean; upgrade: boolean; hint: boolean }
+const look = (sim: ToyTownSim): View => {
+  const st = useGame.getState().session(), goal = sim.goal();
+  return {
+    goal, hint: sim.hint, upgrade: goal?.type === 'build' && sim.facilities.get(goal.id).level > 0,
+    power: sim.phase === 'BOSS_BATTLE' ? Math.round((sim.encounter?.power ?? 1) * 40) / 40 : null,
+    left: st.kind === 'play' ? Math.round((st.left / st.total) * 120) / 120 : 0, warning: st.kind === 'play' && st.warning,
+  };
+};
+
+/** 残り時間。時計がだんだん減り、後半はモコドンの顔になる。数字は出さず、せかさない */
+function SessionClock({ left, warning }: { left: number; warning: boolean }) {
+  const r = 24, len = 2 * Math.PI * r;
+  return (
+    <div className={`clock ${warning ? 'warn' : ''}`} role="img" aria-label={`あそべる じかん あと ${Math.ceil(left * 30)}ふん`} data-testid="clock" data-warning={warning}>
+      <svg viewBox="0 0 58 58" aria-hidden><circle cx="29" cy="29" r={r} fill="none" stroke="#e3eaf2" strokeWidth="6" /><circle cx="29" cy="29" r={r} fill="none" stroke={warning ? '#38c3ab' : '#ffc531'} strokeWidth="6" strokeLinecap="round" strokeDasharray={`${len * left} ${len}`} transform="rotate(-90 29 29)" />
+        {!warning && <g stroke="#3a4a63" strokeWidth="4" strokeLinecap="round"><path d="M29 29V17" transform={`rotate(${(1 - left) * 360} 29 29)`} /><path d="M29 29h8" /></g>}
+      </svg>
+      {warning && <span><Boss /></span>}
+    </div>
+  );
+}
+
+export function Hud({ sim }: { sim: ToyTownSim }) {
   const coins = useGame((s) => s.save.coins);
   const muted = useGame((s) => s.save.sound.muted);
   const panel = useGame((s) => s.panel);
   const { setPanel, setSound } = useGame.getState();
   const shown = useCounting(coins);
-  const toggle = (p: 'shop' | 'settings') => { audio.play('tap'); setPanel(panel === p ? 'none' : p); };
+  const wallet = useRef<HTMLDivElement>(null);
+  const [v, setV] = useState(() => look(sim));
+  useEffect(() => {
+    // 毎フレームではなく、0.2秒ごとに見て、変わったときだけ描き直す
+    const id = setInterval(() => setV((o) => { const n = look(sim); return JSON.stringify(n) === JSON.stringify(o) ? o : n; }), 200);
+    return () => clearInterval(id);
+  }, [sim]);
+  const press = () => { const g = sim.doGoal(); if (g) setV(look(sim)); };
+  const g = v.goal;
   return (
     <>
       <div className="hud top-left">
-        <div className="coins" data-testid="coins" data-value={coins} aria-label={`コイン ${coins}まい`}><Coin /><span>{shown}</span></div>
+        <div ref={wallet} className="coins" data-testid="coins" data-value={coins} aria-label={`コイン ${coins}まい`}><Coin /><span>{shown}</span></div>
         <Gift />
       </div>
       <div className="hud top-right">
+        <SessionClock left={v.left} warning={v.warning} />
         <button className="btn round" aria-label={muted ? 'おとを だす' : 'おとを けす'} aria-pressed={muted} data-testid="sound" onClick={() => { setSound({ muted: !muted }); if (muted) setTimeout(() => audio.play('tap'), 60); }}><Speaker off={muted} /></button>
-        <button className="btn round" aria-label="せってい" data-testid="settings" aria-expanded={panel === 'settings'} onClick={() => toggle('settings')}><Gear /></button>
+        <button className="btn round" aria-label="せってい" data-testid="settings" aria-expanded={panel === 'settings'} onClick={() => { audio.play('tap'); setPanel(panel === 'settings' ? 'none' : 'settings'); }}><Gear /></button>
       </div>
-      {panel !== 'shop' && (
+      {v.power !== null && (
+        <div className="power" role="img" aria-label="みんなの ちから" data-testid="power"><i><b style={{ width: `${v.power * 100}%` }} /></i><span><Boss sleepy={v.power >= 1} /></span></div>
+      )}
+      {g && panel === 'none' && (
         <div className="hud bottom">
-          <button className="btn big" aria-label="パワーアップ" data-testid="open-shop" onClick={() => toggle('shop')}><Wand /><span>パワーアップ</span></button>
+          <button key={g.type} className={`btn big ${g.type} ${v.hint || g.type === 'boss' || g.type === 'cheer' ? 'pulse' : ''}`} data-testid="goal" data-goal={g.type} onClick={press}><GoalIcon g={g} /><span>{v.upgrade ? 'つよくする' : GOAL[g.type]}</span></button>
         </div>
       )}
+      <FlyingCoins sim={sim} to={wallet} />
     </>
   );
 }

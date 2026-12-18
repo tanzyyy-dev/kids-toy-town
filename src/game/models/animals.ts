@@ -103,7 +103,3 @@ export const duckModel = () => once('duck', () => new Kit()
   .ball(0.36, C.yellow, [0, 0.16, 0], { scale: [0.9, 0.72, 1.2] }).ball(0.25, C.yellow, [0, 0.5, 0.2]).cyl(0, 0.16, 0.3, C.yellow, [0, 0.26, -0.42], { rot: [-1, 0, 0], seg: 10 })
   .ball(0.11, C.orange, [0, 0.46, 0.45], { scale: [1.2, 0.5, 1], lo: true }).ball(0.035, C.dark, [0.11, 0.56, 0.4], { lo: true }).ball(0.035, C.dark, [-0.11, 0.56, 0.4], { lo: true })
   .ball(0.2, '#ffe07a', [0.28, 0.2, -0.04], { scale: [0.4, 0.7, 1.1], lo: true }).ball(0.2, '#ffe07a', [-0.28, 0.2, -0.04], { scale: [0.4, 0.7, 1.1], lo: true }).build());
-export const personModel = (color: string) => once(`person:${color}`, () => new Kit()
-  .cyl(0.17, 0.27, 0.62, color, [0, 0.31, 0], { seg: 16 }).ball(0.18, color, [0, 0.62, 0], { lo: true }).ball(0.25, C.skin, [0, 0.86, 0])
-  .ball(0.265, ['#7a4b32', '#4a3a3a', '#d99a4e'][color.charCodeAt(2) % 3]!, [0, 0.93, -0.05], { scale: [1, 0.86, 0.95] })
-  .ball(0.032, C.dark, [0.09, 0.87, 0.235], { lo: true }).ball(0.032, C.dark, [-0.09, 0.87, 0.235], { lo: true }).ball(0.04, '#ff9f9f', [0.15, 0.79, 0.2], { lo: true }).ball(0.04, '#ff9f9f', [-0.15, 0.79, 0.2], { lo: true }).build());

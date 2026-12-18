@@ -1,6 +1,7 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { C } from '../config/palette';
 import type { VehicleKind } from '../config/vehicles';
+import { excavatorModel } from './excavator';
 import { Kit, once } from './kit';
 
 /** 車の正面は +z。地面は y=0。 */
@@ -12,6 +13,12 @@ export interface VehicleModel {
   parts: Record<string, { geo: THREE.BufferGeometry; pivot: readonly [number, number, number] }>;
 }
 const PI = Math.PI;
+/** 厚みのある星 */
+const STAR5 = () => once('star5', () => {
+  const s = new THREE.Shape();
+  for (let i = 0; i < 10; i++) { const a = (i / 10) * PI * 2 + PI / 2, r = i % 2 ? 0.45 : 1; if (i) s.lineTo(Math.cos(a) * r, Math.sin(a) * r); else s.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+  return new THREE.ExtrudeGeometry(s, { depth: 0.2, bevelEnabled: false });
+});
 
 interface BodyOpt { w?: number; len: number; front: number; rear: number; r?: number }
 const wheelsAt = ({ w = 1.34, front, rear, r = 0.3 }: BodyOpt) =>
@@ -193,29 +200,73 @@ function build(kind: VehicleKind, color: string): VehicleModel {
       parts.beaconR = { geo: beacon(C.red), pivot: [-0.36, 1.63, zf - 0.55] };
       break;
     }
-    case 'repair': case 'crane': {
-      const big = kind === 'crane';
-      o = { w: 1.44, len: big ? 3.1 : 2.6, front: big ? 1 : 0.82, rear: big ? -0.92 : -0.76, r: 0.33 };
-      const zf = o.len / 2;
+    case 'crane': {
+      o = { w: 1.44, len: 3.1, front: 1, rear: -0.92, r: 0.33 };
+      const zf = o.len / 2, c = C.orange, len = 2.9;
       chassis(k, o);
-      k.box(1.42, 0.5, o.len, big ? C.yellow : '#42c0a4', [0, 0.62, 0], 0.16);
-      cabin(k, 1.24, 0.54, 0.86, zf - 0.55, 0.84, big ? C.yellow : '#42c0a4');
-      face(k, o, 0.6, big ? C.dark : C.white);
+      k.box(1.42, 0.5, o.len, C.yellow, [0, 0.62, 0], 0.16);
+      cabin(k, 1.24, 0.54, 0.86, zf - 0.55, 0.84, C.yellow);
+      face(k, o, 0.6, C.dark);
       k.box(1.36, 0.14, o.len - 1.2, C.metal, [0, 0.94, -0.56], 0.05);
-      if (!big) {
-        // 工具箱とコーン
-        k.box(0.5, 0.32, 0.7, C.red, [0.4, 1.14, -0.7], 0.08).box(0.5, 0.07, 0.7, '#c93f3b', [0.4, 1.32, -0.7], 0.03).torus(0.1, 0.03, C.white, [0.4, 1.36, -0.7], { arc: PI });
-        k.cyl(0.03, 0.17, 0.4, C.orange, [-0.45, 1.2, -1], { seg: 12 }).cyl(0.09, 0.12, 0.1, C.white, [-0.45, 1.22, -1], { seg: 12 });
-      } else for (const s of [1, -1]) for (const z of [0.15, -1.3]) k.box(0.34, 0.12, 0.2, C.dark, [s * 0.74, 0.42, z], 0.04);
-      const c = big ? C.orange : C.yellow;
-      parts.turret = { geo: new Kit().cyl(0.4, 0.46, 0.2, C.dark, [0, 0.1, 0]).box(0.62, 0.5, 0.74, c, [0, 0.42, -0.06], 0.13).box(0.4, 0.28, 0.06, C.glassDark, [0, 0.5, 0.33], 0.04, { glow: 'night', rough: 0.15 }).build(), pivot: [big ? 0 : -0.3, 1, big ? -0.75 : -0.5] };
-      const len = big ? 2.9 : 1.7;
+      for (const s of [1, -1]) for (const z of [0.15, -1.3]) k.box(0.34, 0.12, 0.2, C.dark, [s * 0.74, 0.42, z], 0.04);
+      parts.turret = { geo: new Kit().cyl(0.4, 0.46, 0.2, C.dark, [0, 0.1, 0]).box(0.62, 0.5, 0.74, c, [0, 0.42, -0.06], 0.13).box(0.4, 0.28, 0.06, C.glassDark, [0, 0.5, 0.33], 0.04, { glow: 'night', rough: 0.15 }).build(), pivot: [0, 1, -0.75] };
       const boom = new Kit().box(0.24, 0.24, len, c, [0, 0, len / 2], 0.07);
       for (let z = 0.35; z < len - 0.1; z += 0.42) boom.box(0.25, 0.13, 0.12, C.dark, [0, 0, z], 0.03);
       boom.cyl(0.11, 0.11, 0.3, C.dark, [0, 0, len], { rot: [0, 0, PI / 2] });
       parts.boom = { geo: boom.build(), pivot: [0, 0.6, 0.05] };
-      parts.hook = { geo: new Kit().cyl(0.018, 0.018, big ? 0.9 : 0.5, C.dark, [0, big ? -0.45 : -0.25, 0], { seg: 6 }).box(0.17, 0.2, 0.17, C.red, [0, big ? -0.95 : -0.55, 0], 0.06).torus(0.09, 0.035, C.metal, [0, big ? -1.12 : -0.72, 0], { arc: 4.4, rot: [0, 0, 2.4] }).build(), pivot: [0, 0, len] };
+      parts.hook = { geo: new Kit().cyl(0.018, 0.018, 0.9, C.dark, [0, -0.45, 0], { seg: 6 }).box(0.17, 0.2, 0.17, C.red, [0, -0.95, 0], 0.06).torus(0.09, 0.035, C.metal, [0, -1.12, 0], { arc: 4.4, rot: [0, 0, 2.4] }).build(), pivot: [0, 0, len] };
       parts.beaconL = { geo: beacon(C.orange), pivot: [0, 1.5, zf - 0.55] };
+      break;
+    }
+    case 'ambulance': {
+      o = { w: 1.42, len: 2.8, front: 0.9, rear: -0.82, r: 0.32 };
+      chassis(k, o);
+      k.box(1.4, 0.52, 2.8, C.white, [0, 0.6, 0], 0.18);
+      cabin(k, 1.24, 0.5, 0.86, 0.72, 0.8, C.white);
+      k.box(1.4, 1.08, 1.74, C.white, [0, 1.18, -0.48], 0.17).box(1.44, 0.16, 2.74, C.pink, [0, 0.72, 0], 0.06);
+      // ハートのしるし。どの国でも「たすける車」と分かる形にする
+      for (const s of [1, -1]) {
+        for (const d of [1, -1]) k.ball(0.17, C.red, [s * 0.69, 1.32, -0.5 + d * 0.125], { scale: [0.3, 1, 1] });
+        k.box(0.1, 0.26, 0.26, C.red, [s * 0.69, 1.24, -0.5], 0.05, { rot: [PI / 4, 0, 0] });
+        k.box(0.04, 0.3, 0.4, C.glassDark, [s * 0.7, 1.4, -1.08], 0.02, { glow: 'night', rough: 0.15 });
+      }
+      face(k, o, 0.6);
+      k.box(0.9, 0.12, 0.3, C.dark, [0, 1.76, 0.2], 0.05);
+      parts.beaconL = { geo: beacon(C.red), pivot: [0.3, 1.82, 0.2] };
+      parts.beaconR = { geo: beacon(C.red), pivot: [-0.3, 1.82, 0.2] };
+      break;
+    }
+    case 'patrol': {
+      o = { len: 2.5, front: 0.76, rear: -0.76 };
+      chassis(k, o);
+      k.box(1.34, 0.5, 2.5, C.white, [0, 0.56, 0], 0.22).box(1.37, 0.26, 2.3, '#3f7fe0', [0, 0.46, 0], 0.1);
+      cabin(k, 1.14, 0.46, 1.3, -0.1, 0.76, C.white);
+      for (const s of [1, -1]) k.add(STAR5(), C.yellow, { at: [s * 0.665, 0.66, -0.1], rot: [0, s * PI / 2, 0], scale: 0.19 });
+      face(k, o, 0.62);
+      k.box(0.86, 0.1, 0.24, C.dark, [0, 1.34, -0.1], 0.04);
+      parts.beaconL = { geo: beacon('#4f9dff'), pivot: [0.28, 1.38, -0.1] };
+      parts.beaconR = { geo: beacon(C.red), pivot: [-0.28, 1.38, -0.1] };
+      break;
+    }
+    case 'bike': {
+      o = { w: 0.14, len: 1.7, front: 0.56, rear: -0.56, r: 0.3 };
+      k.capsule(0.2, 0.7, C.white, [0, 0.66, 0.06], { rot: [PI / 2, 0, 0] }).box(0.36, 0.14, 0.6, C.dark, [0, 0.82, -0.28], 0.06).box(0.5, 0.5, 0.1, C.white, [0, 0.96, 0.6], 0.06, { rot: [-0.3, 0, 0] }).box(0.36, 0.26, 0.06, C.glass, [0, 1.22, 0.54], 0.03, { rot: [-0.4, 0, 0], rough: 0.1 });
+      k.box(0.7, 0.07, 0.07, C.dark, [0, 1.06, 0.44], 0.03).ball(0.12, C.light, [0, 0.9, 0.72], { glow: 'always' }).box(0.5, 0.3, 0.36, '#3f7fe0', [0, 0.76, -0.66], 0.08).ball(0.06, C.tail, [0, 0.74, -0.86], { glow: 'always', lo: true });
+      // 乗っている人
+      k.box(0.46, 0.52, 0.34, '#3f7fe0', [0, 1.2, -0.18], 0.14).ball(0.24, C.skin, [0, 1.64, -0.12]).ball(0.27, C.white, [0, 1.71, -0.15], { scale: [1, 0.86, 1] }).box(0.42, 0.07, 0.06, '#3f7fe0', [0, 1.7, 0.11], 0.02);
+      for (const s of [1, -1]) k.capsule(0.07, 0.4, '#3f7fe0', [s * 0.28, 1.18, 0.12], { rot: [1.1, 0, 0] }).capsule(0.09, 0.3, '#2f4a86', [s * 0.24, 0.78, 0], { rot: [1, 0, 0] }).ball(0.035, C.dark, [s * 0.09, 1.65, 0.115], { lo: true });
+      parts.beaconL = { geo: beacon('#4f9dff'), pivot: [0, 0.94, -0.72] };
+      break;
+    }
+    case 'excavator': {
+      // 車輪で走るショベルカー
+      o = { w: 1.4, len: 2.8, front: 0.82, rear: -0.82, r: 0.36 };
+      k.box(1.1, 0.34, 2.5, C.dark, [0, 0.48, 0], 0.1).box(1.36, 0.12, 0.5, C.orange, [0, 0.72, 0.9], 0.05).box(1.36, 0.12, 0.5, C.orange, [0, 0.72, -0.9], 0.05);
+      const e = excavatorModel();
+      parts.turret = { geo: e.top, pivot: [0, 0.74, -0.2] };
+      parts.boom = { geo: e.boom, pivot: [0.22, 0.5, 0.45] };
+      parts.arm = { geo: e.arm, pivot: [0, 0, 1.56] };
+      parts.bucket = { geo: e.bucket, pivot: [0, 0, 1.25] };
       break;
     }
     default: {
@@ -274,14 +325,15 @@ export const wheelGeometry = () => once('wheel', () => {
 });
 type Opt3 = [number, number, number];
 
-/** 消防ヘリ（正面 +z） */
-export const heliModel = () => once('heli', () => {
+/** 施設のヘリ（正面 +z） */
+export const heliModel = (color: 'red' | 'white' | 'blue' = 'red') => once(`heli:${color}`, () => {
   const k = new Kit();
-  k.ball(0.72, C.red, [0, 0.95, 0.1], { scale: [0.92, 0.9, 1.15] });
+  const main = { red: C.red, white: '#ffffff', blue: '#3f7fe0' }[color], band = { red: C.white, white: C.pink, blue: C.white }[color];
+  k.ball(0.72, main, [0, 0.95, 0.1], { scale: [0.92, 0.9, 1.15] });
   k.ball(0.58, C.glassDark, [0, 1.02, 0.5], { scale: [0.95, 0.86, 0.95], rough: 0.1, glow: 'night' });
-  k.box(1.36, 0.1, 1.2, C.white, [0, 0.82, -0.02], 0.05);
-  k.cyl(0.1, 0.24, 1.5, C.red, [0, 1.1, -1.2], { rot: [-PI / 2 - 0.08, 0, 0] });
-  k.box(0.08, 0.62, 0.36, C.white, [0, 1.38, -1.9], 0.04).box(0.7, 0.07, 0.26, C.white, [0, 1.16, -1.75], 0.03);
+  k.box(1.36, 0.1, 1.2, band, [0, 0.82, -0.02], 0.05);
+  k.cyl(0.1, 0.24, 1.5, main, [0, 1.1, -1.2], { rot: [-PI / 2 - 0.08, 0, 0] });
+  k.box(0.08, 0.62, 0.36, band, [0, 1.38, -1.9], 0.04).box(0.7, 0.07, 0.26, band, [0, 1.16, -1.75], 0.03);
   for (const s of [1, -1]) {
     k.capsule(0.06, 1.35, C.metal, [s * 0.46, 0.08, 0.05], { rot: [PI / 2, 0, 0] });
     for (const z of [0.4, -0.35]) k.cyl(0.035, 0.035, 0.42, C.metal, [s * 0.42, 0.27, z], { seg: 8, rot: [0, 0, s * 0.18] });

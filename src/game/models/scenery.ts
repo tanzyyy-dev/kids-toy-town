@@ -62,27 +62,13 @@ export const groundModel = () => once('ground', () => {
     for (const s of [1, -1]) k.cube(0.15, 0.1, 0.68, C.rail, [p.x + Math.cos(p.heading) * s * 0.46, road ? 0.1 : 0.18, p.z - Math.sin(p.heading) * s * 0.46], { rot: r });
   }
 
-  // 駐車場
-  k.slab(rect(3.6, -6, 11.9, -2.2, 0.3), 0.05, '#8b95a8', 0.04, asphalt);
-  for (const x of [4, 6.4, 8.8, 11.4]) k.flat(0.1, 2.9, C.mark, x, 0.095, -4.3);
-  for (const x of [5.2, 7.6, 10]) k.cube(0.9, 0.13, 0.2, C.yellow, [x, 0.14, -5.7]);
-  // 消防署の前庭
-  k.slab(rect(-10.6, -4, -3.4, -2.1, 0.1), 0.05, '#c9ced8', 0.04, asphalt);
-  // 工事現場
-  k.slab(rect(2.6, 2.6, 12, 8.8, 0.5), 0.06, C.dirt, 0.03, { rough: 0.95 });
-  for (const [x, z, r] of [[5.4, 6.8, 0.9], [8.6, 5.4, 0.7], [4, 7.8, 0.5]] as const) k.cyl(r, r, 0.012, C.dirtDark, [x, 0.094, z], { seg: 18, rough: 0.95 });
-  for (let i = 0; i < 9; i++) k.box(0.9, 0.34, 0.12, i % 2 ? C.white : C.orange, [3.1 + i * 1.02, 0.42, 8.75], 0.05).cube(0.1, 0.5, 0.14, C.dark, [3.1 + i * 1.02, 0.26, 8.75]);
-  for (let i = 0; i < 5; i++) k.box(0.12, 0.34, 0.9, i % 2 ? C.white : C.orange, [11.95, 0.42, 3.9 + i * 1.02], 0.05).cube(0.14, 0.5, 0.1, C.dark, [11.95, 0.26, 3.9 + i * 1.02]);
-  k.ball(0.95, C.dirt, [3.6, 0.1, 7.3], { scale: [1, 0.85, 0.9], rough: 0.95 }).ball(0.6, C.dirtDark, [4.4, 0.1, 7.8], { scale: [1, 0.75, 1], rough: 0.95 });
-  for (const [x, z] of [[3, 3.1], [6.6, 3.1], [11.4, 2.95]] as const) k.box(0.44, 0.06, 0.44, C.orange, [x, 0.12, z], 0.02).cyl(0.04, 0.17, 0.5, C.orange, [x, 0.36, z], { seg: 14 }).cyl(0.09, 0.125, 0.14, C.white, [x, 0.38, z], { seg: 14 });
-
-  // 公園
-  k.slab(rect(-11.9, 2.4, -2.4, 8.8, 0.9), 0.05, '#9bd877', 0.03, { rough: 0.9 });
-  k.cyl(1.9, 1.9, 0.04, C.sand, [-7, 0.09, 5.2], { seg: 32, rough: 0.9 });
-  k.slab(rect(-7.6, 2.3, -6.4, 8.9), 0.02, C.sand, 0.085, { rough: 0.9 }).slab(rect(-11.6, 4.7, -2.4, 5.7), 0.02, C.sand, 0.085, { rough: 0.9 });
-  k.cyl(1.25, 1.25, 0.03, '#ffd9a0', [-3.9, 0.1, 7.2], { seg: 26, rough: 0.9 });
+  // 公園（南の帯）
+  k.slab(rect(-13.4, 13.4, -2, 17.2, 0.9), 0.05, '#9bd877', 0.03, { rough: 0.9 });
+  k.cyl(1.75, 1.75, 0.04, C.sand, [-8.2, 0.09, 15.4], { seg: 32, rough: 0.9 });
+  k.slab(rect(-12.9, 14.9, -2.4, 15.9, 0.3), 0.02, C.sand, 0.085, { rough: 0.9 });
+  k.cyl(1.25, 1.25, 0.03, '#ffd9a0', [-11.3, 0.1, 15.5], { seg: 26, rough: 0.9 });
   const bench = (x: number, z: number, ry: number) => k.kit(new Kit().box(1.2, 0.1, 0.4, C.wood, [0, 0.4, 0], 0.04).box(1.2, 0.34, 0.1, C.wood, [0, 0.64, -0.18], 0.04).cube(0.1, 0.36, 0.34, C.navy, [0.45, 0.2, 0]).cube(0.1, 0.36, 0.34, C.navy, [-0.45, 0.2, 0]), { at: [x, 0.06, z], rot: [0, ry, 0] });
-  bench(-9.4, 3, 0); bench(-16.9, 1, PI / 2);
+  bench(-6.6, 16.7, 0); bench(-16.9, 1, PI / 2);
   const flowers = (x: number, z: number, w: number, d: number, cols: string[]) => {
     k.box(w, 0.2, d, '#c98d5b', [x, 0.13, z], 0.08).box(w - 0.16, 0.12, d - 0.16, C.leafB, [x, 0.2, z], 0.05, { rough: 0.9 });
     for (let a = 0; a * 0.36 < w - 0.3; a++) for (let b = 0; b * 0.36 < d - 0.2; b++) {
@@ -90,15 +76,15 @@ export const groundModel = () => once('ground', () => {
       k.ball(0.11, c, [fx, 0.34 + ((a * 7 + b * 3) % 3) * 0.03, fz], { lo: true }).ball(0.045, C.yellow, [fx, 0.43 + ((a * 7 + b * 3) % 3) * 0.03, fz + 0.03], { lo: true });
     }
   };
-  flowers(-9.6, 8.2, 2.2, 0.7, [C.red, C.white, C.pink]); flowers(17.3, -5.2, 1.3, 1.5, [C.pink, C.white, C.yellow]);
-  flowers(-8.2, 15.6, 2.4, 1.1, [C.red, C.yellow, C.white]); flowers(-17, 7.8, 0.9, 1.2, [C.purple, C.white, C.pink]); flowers(8, -13.9, 1.5, 0.8, [C.orange, C.white, C.red]);
+  flowers(17.3, -5.2, 1.3, 1.5, [C.pink, C.white, C.yellow]);
+  flowers(-9.4, 16.8, 2, 0.6, [C.red, C.yellow, C.white]); flowers(-17, 7.8, 0.9, 1.2, [C.purple, C.white, C.pink]); flowers(8, -13.9, 1.5, 0.8, [C.orange, C.white, C.red]);
 
   // 池
   k.cyl(2.15, 2.2, 0.12, C.sand, [17.3, 0.09, 9.1], { seg: 36, scale: [1, 1, 1.15], rough: 0.9 }).cyl(1.85, 1.85, 0.05, C.water, [17.3, 0.14, 9.1], { seg: 36, scale: [1, 1, 1.15], rough: 0.06 });
   for (const [x, z, r] of [[15.7, 10.9, 0.28], [18.8, 7.2, 0.33], [19.1, 10.4, 0.24], [15.6, 7.6, 0.22]] as const) k.ball(r, '#c4cbd6', [x, 0.14, z], { lo: true, scale: [1.2, 0.7, 1] });
   for (const [x, z] of [[18.4, 10.5], [16.2, 9.9]] as const) k.cyl(0.26, 0.26, 0.03, C.leafB, [x, 0.18, z], { seg: 14 }).ball(0.1, C.pink, [x + 0.05, 0.24, z], { lo: true });
   // 丸い植え込みと、芝生の草花
-  const bush: readonly (readonly [number, number, number])[] = [[-3.2, -13.9, 0.36], [3.3, -15.9, 0.34], [16.6, -12.4, 0.4], [-16.5, -10.4, 0.34], [-16.6, 12.8, 0.4], [-1.9, 16.2, 0.36], [-11.6, 13.5, 0.34], [-5, 16.8, 0.4], [16.5, 2.9, 0.3], [17.8, 2.8, 0.36], [-16.4, -5, 0.3]];
+  const bush: readonly (readonly [number, number, number])[] = [[-3.2, -13.9, 0.36], [3.3, -15.9, 0.34], [16.6, -12.4, 0.4], [-16.5, -10.4, 0.34], [-16.6, 12.8, 0.4], [-1.9, 16.2, 0.36], [16.5, 2.9, 0.3], [17.8, 2.8, 0.36], [-16.4, -5, 0.3]];
   for (const [x, z, r] of bush) k.ball(r, C.leafA, [x, r * 0.8, z], { rough: 0.8 }).ball(r * 0.75, '#74d171', [x + r * 0.8, r * 0.6, z + r * 0.3], { lo: true, rough: 0.8 });
   for (let i = 0; i < 90; i++) {
     // 決まった並びの「でたらめ」。毎回同じ絵になる
@@ -151,11 +137,3 @@ export const gateModel = () => once('gate', () => ({
   arm: (() => { const k = new Kit(); for (let i = 0; i < 6; i++) k.box(0.11, 0.11, 0.34, i % 2 ? C.white : C.red, [0, 0, 0.17 + i * 0.34], 0.03); return k.build(); })(),
 }));
 
-/** 倒れたものの上に浮かぶ「なおせるよ」の目印（レンチ） */
-export const fixMarker = () => once('fixMarker', () => {
-  const k = new Kit();
-  k.cyl(0.78, 0.78, 0.2, C.white, [0, 0, 0], { rot: [PI / 2, 0, 0], seg: 28 }).cyl(0.66, 0.66, 0.24, C.yellow, [0, 0, 0], { rot: [PI / 2, 0, 0], seg: 28 });
-  const w = new Kit().box(0.2, 0.62, 0.14, C.navy, [0, -0.08, 0], 0.06).torus(0.2, 0.085, C.navy, [0, 0.34, 0], { arc: 4.4, rot: [0, 0, PI / 2 + 0.94] }).ball(0.13, C.navy, [0, -0.4, 0], { scale: [1, 1, 0.6] });
-  k.kit(w, { at: [0.02, 0, 0.14], rot: [0, 0, -0.6] });
-  return k.build();
-});

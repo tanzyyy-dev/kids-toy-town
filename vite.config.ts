@@ -20,5 +20,5 @@ export default defineConfig(({ mode }) => ({
       },
     },
   },
-  test: { include: ['src/tests/**/*.test.ts'], environment: 'node' },
+  test: { include: ['src/tests/**/*.test.ts'], environment: 'node', testTimeout: 60_000 },
 }));

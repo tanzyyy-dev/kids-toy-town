@@ -33,6 +33,8 @@ export function Settings() {
       <label className="slider"><Horn /><span>おと</span><input type="range" min="0" max="1" step="0.1" value={sound.se} data-testid="se" onChange={(e) => setSound({ se: Number(e.target.value), muted: false })} onPointerUp={() => audio.play('horn')} /></label>
       <details>
         <summary>おうちの かたへ</summary>
+        <p>こわれた街を、街の人と働く車で直していく遊びです。困っている人や、こわれた物を押すと、だれかが助けに行きます。連打や早押しは必要ありません。</p>
+        <p>1回に遊べるのは30分です。後半は右上の時計がモコドンの顔に変わり、30分たつと、1時間のお休みに入ります。お休みの後も、コインと施設は残ります。</p>
         <p>広告・課金・通信によるデータ収集はありません。記録はこの端末の中だけに保存されます。コインは1日1回、自動でもらえます。</p>
         <p>音楽は ACE Music v1 Flash、効果音は Stable Audio 3 で生成しました。</p>
         <HoldToReset />

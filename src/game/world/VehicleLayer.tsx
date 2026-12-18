@@ -7,12 +7,12 @@ import { ROAD_Y } from '../models/scenery';
 import { vehicleModel, wheelGeometry, type VehicleModel } from '../models/vehicles';
 import type { ToyTownSim } from '../sim';
 import type { Vehicle } from '../systems/traffic/traffic';
-import { clamp01, damp, dampAngle, easeOutBounce, smooth } from '../../utils/math';
+import { clamp01, damp, dampAngle, easeOutBounce } from '../../utils/math';
 import { useSim } from './context';
 
-const MAX = 32;
+const MAX = 48;
 /** 親部品の上に付く部品 */
-const PARENT: Record<string, string> = { boom: 'turret', tip: 'boom', hook: 'boom' };
+const PARENT: Record<string, string> = { boom: 'turret', tip: 'boom', hook: 'boom', arm: 'boom', bucket: 'arm' };
 
 interface Rig { root: THREE.Group; parts: Record<string, THREE.Object3D>; model: VehicleModel; a: number; b: number }
 
@@ -43,34 +43,26 @@ function animate(v: Vehicle, r: Rig, sim: ToyTownSim, dt: number) {
     const k = on ? 1 + 0.35 * Math.sin(sim.time * 7 + (n === 'beaconL' ? 0 : Math.PI)) : 0.85;
     p[n]!.scale.setScalar(k);
   }
-  if (p.bed) {
-    const leg = v.legs[0];
-    const unload = leg?.kind === 'wait' && leg.poi?.kind === 'site' ? smooth(Math.min(v.waitT / 1.6, Math.max(0, (leg.duration! - v.waitT) / 1.6))) : 0;
-    p.bed.rotation.x = -unload * 0.75;
-  }
+  if (p.bed) { r.a = damp(r.a, v.workAt ? 0.5 + 0.5 * Math.sin(sim.time * 1.8) : 0, 4, dt); p.bed.rotation.x = -r.a * 0.75; }
   if (p.top) {
     p.top.position.y = 0.94 + Math.abs(Math.sin(sim.time * 4 + v.id)) * 0.12;
     p.top.rotation.y = Math.sin(sim.time * 1.6 + v.id) * 0.5;
   }
+  // 現場のほうを向いて働く。帰るときは、腕をたたむ
+  const t = v.workAt, aim = t ? Math.atan2(t.x - v.x, t.z - v.z) - v.heading : 0;
   if (v.kind === 'ladder') {
-    const up = sim.mission?.phase === 'out' && !v.parked && !v.legs.length;
-    r.a = damp(r.a, up ? 1 : 0, 1.8, dt);
-    const t = sim.mission?.spot.target;
-    const aim = up && t ? Math.atan2(t[0] - v.x, t[1] - v.z) - v.heading : 0;
-    r.b = dampAngle(r.b, aim, 2.5, dt);
-    p.turret!.rotation.y = r.b;
-    p.boom!.rotation.x = -0.06 - r.a * 0.82;
-    p.tip!.position.z = 0.1 + r.a * 1.75;
+    r.a = damp(r.a, t ? 1 : 0, 1.8, dt); r.b = dampAngle(r.b, aim, 2.5, dt);
+    p.turret!.rotation.y = r.b; p.boom!.rotation.x = -0.06 - r.a * 0.72; p.tip!.position.z = 0.1 + r.a * 1.75;
   }
-  if (p.hook) {
-    const t = sim.crewTarget && v === sim.crew ? sim.crewTarget : null;
-    r.a = damp(r.a, t ? 1 : 0, 2, dt);
-    r.b = dampAngle(r.b, t ? Math.atan2(t.x - v.x, t.z - v.z) - v.heading : 0, 2.5, dt);
-    const rest = v.kind === 'crane' ? 0.06 : -0.15;
-    p.turret!.rotation.y = r.b;
-    p.boom!.rotation.x = -(rest + r.a * (0.62 + Math.sin(sim.time * 2.2) * 0.12));
-    p.hook.rotation.x = -p.boom!.rotation.x + Math.sin(sim.time * 2.6) * 0.12 * r.a;
-    p.hook.scale.y = 0.35 + r.a * 0.75;
+  if (v.kind === 'crane') {
+    r.a = damp(r.a, t ? 1 : 0, 2, dt); r.b = dampAngle(r.b, aim, 2.5, dt);
+    p.turret!.rotation.y = r.b; p.boom!.rotation.x = -(0.06 + r.a * (0.62 + Math.sin(sim.time * 2.2) * 0.12));
+    p.hook!.rotation.x = -p.boom!.rotation.x + Math.sin(sim.time * 2.6) * 0.12 * r.a; p.hook!.scale.y = 0.35 + r.a * 0.75;
+  }
+  if (v.kind === 'excavator') {
+    r.a = damp(r.a, t ? 1 : 0, 3, dt); r.b = dampAngle(r.b, aim, 2.5, dt);
+    const c = sim.time * 2.6, dig = Math.sin(c) * r.a;
+    p.turret!.rotation.y = r.b; p.boom!.rotation.x = -0.85 + dig * 0.24; p.arm!.rotation.x = 1.95 + dig * 0.35; p.bucket!.rotation.x = 0.4 + Math.cos(c) * 0.6 * r.a;
   }
 }
 

@@ -5,7 +5,7 @@ import { findNodePath, neighbors } from '../traffic/roadGraph';
 import { elevation } from '../traffic/traffic';
 
 export type AnimalKind = 'cat' | 'dog';
-export type AnimalPhase = 'walk' | 'nap' | 'play' | 'leave' | 'gone';
+export type AnimalPhase = 'walk' | 'nap' | 'sit' | 'play' | 'leave' | 'gone';
 export type AnimalAct = 'none' | 'swipe' | 'love';
 
 export interface AnimalWorld {
@@ -55,8 +55,8 @@ export class Animal {
     this.heading = Math.atan2(-n.x, 0);
     this.last = entry;
     this.route = [entry === 'wo' ? 'w' : 'e'];
-    this.napLength = world.rng.in(BALANCE.events.napDuration);
-    this.maxAge = BALANCE.events.animalDuration[kind];
+    this.napLength = world.rng.in(BALANCE.animals.napDuration);
+    this.maxAge = BALANCE.animals.duration[kind];
     this.y = elevation(this.x);
   }
 
@@ -72,9 +72,12 @@ export class Animal {
     this.world.emit('love', this);
   }
 
-  /** ヘリからおもちゃが届いた。満足したら早めに帰る。 */
+  /** 迎えが来るので、その場で待つ */
+  sit() { if (this.phase === 'walk' || this.phase === 'nap') { this.phase = 'sit'; this.phaseT = 0; this.act = 'none'; } }
+
+  /** おもちゃをもらった。ひと遊びして、満足して帰る。 */
   giveToy() {
-    if (this.phase === 'walk' || this.phase === 'nap') { this.phase = 'play'; this.phaseT = 0; this.world.emit('love', this); }
+    if (this.phase === 'walk' || this.phase === 'nap' || this.phase === 'sit') { this.phase = 'play'; this.phaseT = 0; this.world.emit('love', this); }
   }
 
   startLeaving() {
@@ -121,9 +124,10 @@ export class Animal {
     }
     if (this.phase === 'play') {
       want = 0;
-      if (this.phaseT > 6) this.startLeaving();
+      if (this.phaseT > 4) this.startLeaving();
     }
-    if (this.act === 'love' || this.phase === 'play') this.heading = dampAngle(this.heading, CAMERA_HEADING, 5, dt);
+    if (this.phase === 'sit') want = 0;
+    if (this.act === 'love' || this.phase === 'play' || this.phase === 'sit') this.heading = dampAngle(this.heading, CAMERA_HEADING, 5, dt);
     if (this.act === 'love') { want = 0; if (this.actT > 2.2) this.act = 'none'; }
     if (this.act === 'swipe') { want = 0; this.updateSwipe(dt); }
     else if (this.phase === 'walk' && this.act === 'none') this.maybeMischief();
@@ -165,7 +169,7 @@ export class Animal {
   }
 
   private maybeMischief() {
-    const E = BALANCE.events;
+    const E = BALANCE.animals;
     if (this.mischief >= E.mischiefMax || this.cooldown > 0 || !this.onTray) return;
     const t = this.world.findToppleTarget(this.x, this.z, E.mischiefRange);
     if (!t) { this.cooldown = 0.4; return; }

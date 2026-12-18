@@ -1,5 +1,6 @@
 import { BALANCE } from '../../config/balance';
 import { TRAY, type NodeId } from '../../config/layout';
+import type { IncidentKind } from '../../maps/types';
 import { VEHICLE_SPECS, type VehicleKind, type VehicleRole } from '../../config/vehicles';
 import { clamp, clamp01, damp, dampAngle, wrapAngle, type Rng } from '../../../utils/math';
 import { dirOf, type Path } from './path';
@@ -61,6 +62,12 @@ export interface Vehicle {
   chased: boolean;
   onArrive: (() => void) | null;
   currentPoi: string | null;
+  /** 襲来のあと、道のわきで止まっている */
+  frozen: boolean;
+  /** パレード中。位置は外から決める */
+  scripted: boolean;
+  /** 働く車が、いま向いている現場 */
+  workAt: { x: number; z: number; kind: IncidentKind } | null;
 }
 
 export interface Obstacle { x: number; z: number; radius: number; ignoreId: number | null }
@@ -75,6 +82,10 @@ export class TrafficSystem {
   private readonly inside = new Map<NodeId, Map<number, { from: NodeId; to: NodeId }>>();
   private readonly poiUsers = new Map<string, number>();
   obstacles: Obstacle[] = [];
+  /** 道路を横切っている人 */
+  walkers: readonly { x: number; z: number }[] = [];
+  /** 渋滞の事件で、一般車が進めなくなっている交差点 */
+  readonly held = new Set<NodeId>();
   private nextId = 1;
   /** 車の増減を描画側に知らせる */
   onListChange: () => void = () => {};
@@ -88,7 +99,7 @@ export class TrafficSystem {
       cruise: this.rng.in(BALANCE.traffic.cruise) * (kind === 'bus' || kind === 'dump' ? 0.85 : 1),
       x: 0, y: 0, z: 0, heading: 0, fixX: 0, fixZ: 0, nudge: 0, hop: 0, wobble: 0, wheel: 0, steer: 0, appear: 1, blink: 0,
       waitT: 0, stuck: 0, ghost: 0, boost: 0, priority: false, parked: false, hidden: false, chased: false,
-      onArrive: null, currentPoi: null,
+      onArrive: null, currentPoi: null, frozen: false, scripted: false, workAt: null,
     };
     this.vehicles.push(v);
     this.onListChange();
@@ -105,7 +116,7 @@ export class TrafficSystem {
 
   /** 空いている車線に一般車を置く */
   spawnCivil(kind: VehicleKind, color: string, preferred?: LaneId): Vehicle {
-    const lanes = [...LANES.values()].filter((l) => !l.id.includes('o'));
+    const lanes = [...LANES.values()].filter((l) => !l.outside);
     const order = [...lanes].sort(() => this.rng.next() - 0.5);
     if (preferred) order.unshift(LANES.get(preferred)!);
     const spot = order.map((l) => ({ l, p: l.path.sample(l.path.length * 0.45) }))
@@ -125,7 +136,8 @@ export class TrafficSystem {
     v.s = 0; v.speed = 0;
     v.x = poi.stop[0]; v.z = poi.stop[1];
     v.heading = poi.stopHeading + (poi.exit === 'turntable' ? Math.PI : 0);
-    v.parked = true; v.currentPoi = poiId;
+    v.parked = true; v.currentPoi = poiId; v.onArrive = null; v.prev = null;
+    v.nudge = v.fixX = v.fixZ = v.y = 0;
   }
 
   /** 車庫から出て、指定した車線の位置まで走る */
@@ -171,17 +183,13 @@ export class TrafficSystem {
     v.onArrive = () => { this.parkAt(v, poiId); onArrive(); };
   }
 
-  /** ノード列に沿って走らせる（パレード用） */
-  follow(v: Vehicle, nodes: readonly NodeId[], onArrive: () => void) {
-    v.prev = null;
-    v.legs = [];
-    for (let i = 0; i < nodes.length - 1; i++) {
-      v.legs.push(this.laneLeg(laneId(nodes[i]!, nodes[i + 1]!)));
-      if (i < nodes.length - 2) v.legs.push(this.turnLeg(nodes[i]!, nodes[i + 1]!, nodes[i + 2]!));
-    }
-    v.s = 0;
-    v.onArrive = onArrive;
-    this.place(v);
+  /** 道に沿った位置へ、車体を直接置く（パレード用） */
+  placeOn(v: Vehicle, path: Path, s: number, ds: number) {
+    const L = path.length, half = VEHICLE_SPECS[v.kind].length * 0.32, at = (d: number) => path.sample((((s + d) % L) + L) % L);
+    const a = at(half), b = at(-half);
+    v.x = (a.x + b.x) / 2; v.z = (a.z + b.z) / 2; v.y = 0;
+    v.heading = Math.atan2(a.x - b.x, a.z - b.z);
+    v.wheel += ds / 0.3; v.speed = 2; v.nudge = v.steer = 0;
   }
 
   private laneLeg(id: LaneId): Leg {
@@ -220,14 +228,12 @@ export class TrafficSystem {
 
   private poiAllowed(v: Vehicle, poi: Poi) {
     if (this.poiUsers.has(poi.id)) return false;
-    if (poi.kind === 'site') return v.kind === 'dump';
-    if (poi.kind === 'station' || v.kind === 'dump') return false;
-    return !(poi.kind === 'parking' && v.kind === 'bus');
+    return poi.kind !== 'station' && v.kind !== 'bus';
   }
 
   private pushLaneWithPoi(v: Vehicle, id: LaneId) {
     const options = [...POI_MAP.values()].filter((p) => p.laneId === id && this.poiAllowed(v, p));
-    const chance = v.kind === 'dump' ? 0.95 : BALANCE.traffic.poiChance;
+    const chance = BALANCE.traffic.poiChance;
     if (!options.length || !this.rng.chance(chance)) { v.legs.push(this.laneLeg(id)); return; }
     const poi = this.rng.pick(options);
     this.poiUsers.set(poi.id, v.id);
@@ -256,6 +262,7 @@ export class TrafficSystem {
   private mayEnter(v: Vehicle, turn: Leg): boolean {
     const node = turn.node!, from = turn.from!, to = turn.to!;
     if (v.priority) return true;
+    if (this.held.has(node) && v.role === 'civil' && v.ghost <= 0) return false;
     if (neighbors(node, true).length <= 2) return true;
     const sig = this.signals.get(node);
     if (sig?.working && v.ghost <= 0 && sig.lampFor(from) !== 'green') return false;
@@ -267,7 +274,7 @@ export class TrafficSystem {
     }
     // 出口がつまっていたら入らない
     const exit = getLane(node, to).path.sample(1.4);
-    return !this.vehicles.some((o) => o !== v && !o.hidden && !o.parked && o.speed < 0.6 && Math.hypot(o.x - exit.x, o.z - exit.z) < 1.9);
+    return !this.vehicles.some((o) => o !== v && !o.hidden && !o.parked && !o.frozen && o.speed < 0.6 && Math.hypot(o.x - exit.x, o.z - exit.z) < 1.9);
   }
 
   private limit(dist: number) {
@@ -276,10 +283,10 @@ export class TrafficSystem {
 
   private allowedSpeed(v: Vehicle, leg: Leg): number {
     const T = BALANCE.traffic;
-    let max = v.role === 'service' ? T.serviceSpeed : v.role === 'parade' ? T.paradeSpeed : v.cruise;
+    let max = v.cruise;
     if (v.boost > 0) max *= 1.5;
     if (v.chased) max = Math.max(max, 4.3);
-    if (leg.kind === 'turn') max *= v.role === 'parade' ? 1 : 0.72;
+    if (leg.kind === 'turn') max *= 0.72;
     if (leg.kind === 'poi') max = Math.min(max, leg.reverse ? 1.3 : v.role === 'service' ? 3.4 : 1.9);
     const len = VEHICLE_SPECS[v.kind].length;
     const remain = leg.path.length - v.s;
@@ -303,8 +310,12 @@ export class TrafficSystem {
       if (f > 0 && l < o.radius * 0.8) max = Math.min(max, this.limit(f - o.radius - len / 2 - 0.5));
     }
     if (v.ghost > 0) return max;
+    if (v.role === 'civil') for (const o of this.walkers) {
+      const dx = o.x - v.x, dz = o.z - v.z, f = dx * fwd.x + dz * fwd.z;
+      if (f > 0 && f < 6 && Math.abs(dx * fwd.z - dz * fwd.x) < 1) max = Math.min(max, this.limit(f - len / 2 - 0.9));
+    }
     for (const o of this.vehicles) {
-      if (o === v || o.hidden || o.parked) continue;
+      if (o === v || o.hidden || o.parked || o.frozen) continue;
       const dx = o.x - v.x, dz = o.z - v.z;
       if (Math.abs(dx) > 8 || Math.abs(dz) > 8) continue;
       // 優先車は、ほかの優先車だけを気にする。一般車が道をゆずる。
@@ -321,7 +332,7 @@ export class TrafficSystem {
 
   private mergeClear(v: Vehicle, leg: Leg) {
     const end = leg.path.sample(leg.path.length);
-    return !this.vehicles.some((o) => o !== v && !o.hidden && !o.parked && o.legs[0]?.kind !== 'wait' && Math.hypot(o.x - end.x, o.z - end.z) < 4.2)
+    return !this.vehicles.some((o) => o !== v && !o.hidden && !o.parked && !o.frozen && o.legs[0]?.kind !== 'wait' && Math.hypot(o.x - end.x, o.z - end.z) < 4.2)
       && this.obstacles.every((o) => Math.hypot(o.x - end.x, o.z - end.z) > o.radius + 2.5);
   }
 
@@ -355,6 +366,8 @@ export class TrafficSystem {
     v.blink = Math.max(0, v.blink - dt);
     v.boost = Math.max(0, v.boost - dt);
     v.ghost = Math.max(0, v.ghost - dt);
+    if (v.scripted) return;
+    if (v.frozen) { v.speed = 0; v.nudge = damp(v.nudge, 0.75, 4, dt); return; }
     if (v.parked || v.hidden || v.appear < 1) return;
     if (v.role === 'civil') this.plan(v);
     const leg = v.legs[0];

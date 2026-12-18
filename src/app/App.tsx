@@ -1,82 +1,53 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { audio } from '../audio/engine';
-import { getUpgrade, type UpgradeId } from '../game/config/upgrades';
-import { ToyTownSim } from '../game/sim';
+import { createTown } from '../game/core/bind';
+import { clock } from '../game/core/clock';
+import type { ToyTownSim } from '../game/sim';
 import { useGame } from '../game/state/store';
-import { GameCanvas } from '../game/world/GameCanvas';
-import { Hud } from '../ui/Hud';
-import { Settings } from '../ui/Settings';
+import { SAVE_KEY } from '../persistence/save';
+import { OtherTab, Rest, useSession } from '../ui/Rest';
+import { Town } from './Town';
+import { useOnlyTab } from './onlyTab';
 
-const Shop = lazy(() => import('../ui/Shop'));
-const DebugPanel = __DEBUG_TOOLS__ ? lazy(() => import('../ui/DebugPanel')) : null;
+type Screen = ToyTownSim | 'rest' | null;
+// 乱数の種は、デバッグ時だけURLで固定できる（?seed=1）
+const open = () => createTown(useGame, __DEBUG_TOOLS__ ? Number(new URLSearchParams(location.search).get('seed')) || undefined : undefined);
+/** 開いたとき：時間が過ぎていれば終わりを反映し、初めてなら遊び始める */
+function enter(): Screen {
+  const g = useGame.getState();
+  g.endSession();
+  const st = useGame.getState().session();
+  // 休憩が明けても、自分から「あそぶ」を押すまで始めない
+  if (st.kind === 'rest' || st.kind === 'over') return 'rest';
+  return g.startSession() ? open() : 'rest';
+}
+
+function Game() {
+  const [screen, setScreen] = useState<Screen>(null);
+  useEffect(() => { setScreen(enter()); }, []);
+  const status = useSession();
+  const onEnd = useCallback(() => { audio.play('rest'); audio.setMood(null); setScreen('rest'); }, []);
+  useEffect(() => { if (screen === 'rest') { audio.setMood(null); document.getElementById('boot')?.classList.add('done'); } }, [screen]);
+  if (screen === 'rest') return <Rest status={status} onStart={() => { if (useGame.getState().startSession()) { audio.unlock(); setScreen(open()); } }} />;
+  return screen && <Town sim={screen} onEnd={onEnd} />;
+}
 
 export function App() {
-  const panel = useGame((s) => s.panel);
   const sound = useGame((s) => s.save.sound);
-  // 乱数の種は、デバッグ時だけURLで固定できる（?seed=1）
-  const sim = useMemo(() => {
-    const seed = __DEBUG_TOOLS__ ? Number(new URLSearchParams(location.search).get('seed')) || undefined : undefined;
-    return new ToyTownSim(seed, useGame.getState().save.upgrades);
-  }, []);
-  const timers = useRef<number[]>([]);
-  const [ready, setReady] = useState(false);
-
-  useEffect(() => sim.on((e) => {
-    if (e.type === 'sfx') audio.play(e.name, e.rate, e.volume);
-    if (e.type === 'mood') audio.setMood(e.mood);
-  }), [sim]);
+  const tab = useOnlyTab();
   useEffect(() => { audio.apply(sound); }, [sound]);
-
   useEffect(() => {
-    const check = () => {
-      audio.setHidden(document.hidden);
-      if (!document.hidden) useGame.getState().checkDaily();
-    };
-    check();
-    document.addEventListener('visibilitychange', check);
-    window.addEventListener('pageshow', check);
-    // つけっぱなしで日付が変わったとき用
-    const id = window.setInterval(check, 30_000);
-    const unlock = () => audio.unlock();
-    window.addEventListener('pointerdown', unlock);
-    window.addEventListener('keydown', unlock);
-    const list = timers.current;
+    if (__DEBUG_TOOLS__) Object.assign(window, { __game: useGame, __clock: clock });
+    const visible = () => audio.setHidden(document.hidden), unlock = () => audio.unlock();
+    const changed = (e: StorageEvent) => { if (e.key === SAVE_KEY || e.key === null) useGame.getState().refresh(); };
+    document.addEventListener('visibilitychange', visible);
+    window.addEventListener('pointerdown', unlock); window.addEventListener('keydown', unlock); window.addEventListener('storage', changed);
     return () => {
-      document.removeEventListener('visibilitychange', check);
-      window.removeEventListener('pageshow', check);
-      window.removeEventListener('pointerdown', unlock);
-      window.removeEventListener('keydown', unlock);
-      clearInterval(id);
-      list.forEach(clearTimeout);
+      document.removeEventListener('visibilitychange', visible);
+      window.removeEventListener('pointerdown', unlock); window.removeEventListener('keydown', unlock); window.removeEventListener('storage', changed);
     };
   }, []);
-
-  const closePanels = useCallback(() => {
-    if (useGame.getState().panel !== 'none') useGame.getState().setPanel('none');
-  }, []);
-  const onReady = useCallback(() => {
-    setReady(true);
-    document.getElementById('boot')?.classList.add('done');
-    performance.mark('town-ready');
-  }, []);
-
-  /** 買ったら、お店を閉じて、その場所に寄ってお披露目する */
-  const onBought = useCallback((id: UpgradeId) => {
-    const u = getUpgrade(id), g = useGame.getState();
-    g.setPanel('none');
-    g.setFocus({ x: u.focus[0], z: u.focus[1], until: performance.now() / 1000 + 5 });
-    audio.play('powerup');
-    sim.applyUpgrade(id);
-    timers.current.push(window.setTimeout(() => sim.celebrate(id), 1500), window.setTimeout(() => sim.showOff(id), 2600));
-  }, [sim]);
-
-  return (
-    <main className="app" data-ready={ready}>
-      <GameCanvas sim={sim} onTouch={closePanels} onReady={onReady} />
-      <Hud />
-      {panel === 'shop' && <Suspense fallback={null}><Shop onBought={onBought} /></Suspense>}
-      {panel === 'settings' && <Settings />}
-      {DebugPanel && <Suspense fallback={null}><DebugPanel sim={sim} /></Suspense>}
-    </main>
-  );
+  useEffect(() => { if (tab.state === 'other') { audio.setMood(null); document.getElementById('boot')?.classList.add('done'); } }, [tab.state]);
+  if (tab.state === 'wait') return null;
+  return tab.state === 'other' ? <OtherTab onTake={() => { useGame.getState().refresh(); tab.take(); }} /> : <Game />;
 }

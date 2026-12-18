@@ -3,7 +3,7 @@ import { EDGES, NODE_TRIM, nodeDef, POIS, type NodeId, type PoiDef } from '../..
 import { curve, dirOf, Path, type Pose } from './path';
 
 export type LaneId = `${NodeId}>${NodeId}`;
-export interface Lane { id: LaneId; from: NodeId; to: NodeId; path: Path }
+export interface Lane { id: LaneId; from: NodeId; to: NodeId; path: Path; /** 街の外へ続く車線 */ outside: boolean }
 
 export const laneId = (a: NodeId, b: NodeId): LaneId => `${a}>${b}`;
 
@@ -21,7 +21,7 @@ for (const [a, b] of EDGES) {
     const ox = d.z * off, oz = -d.x * off;
     const ta = A.outside ? 0 : NODE_TRIM, tb = B.outside ? 0 : NODE_TRIM;
     LANES.set(laneId(from, to), {
-      id: laneId(from, to), from, to,
+      id: laneId(from, to), from, to, outside: !!(A.outside || B.outside),
       path: new Path([
         { x: A.x + d.x * ta + ox, z: A.z + d.z * ta + oz },
         { x: B.x - d.x * tb + ox, z: B.z - d.z * tb + oz },
@@ -98,3 +98,14 @@ export const POI_MAP = new Map<string, Poi>(POIS.map((def) => {
 }));
 export const getPoi = (id: string): Poi => POI_MAP.get(id)!;
 export { dirOf };
+
+/** 交差点の列をひとまわりする、閉じた道（パレード用） */
+export function ringPath(nodes: readonly NodeId[]): Path {
+  const pts: { x: number; z: number }[] = [], n = nodes.length;
+  for (let i = 0; i < n; i++) {
+    const a = nodes[i]!, b = nodes[(i + 1) % n]!, c = nodes[(i + 2) % n]!;
+    pts.push(...getLane(a, b).path.points, ...turnPath(a, b, c).points.slice(1, -1));
+  }
+  pts.push({ ...pts[0]! });
+  return new Path(pts);
+}

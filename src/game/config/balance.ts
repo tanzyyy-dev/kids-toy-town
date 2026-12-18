@@ -1,40 +1,61 @@
-/** 時間・速度・報酬などの調整値。単位は秒とワールド座標。 */
+/** 時間・速度・報酬などの調整値。単位は秒とワールド座標。理由は docs/GAME_BALANCE.md */
 export const BALANCE = {
-  economy: {
-    initialCoins: 100,
-    dailyCoins: 100,
+  economy: { initialCoins: 100, dailyCoins: 100 },
+  intro: {
+    /** 平和な街を見せてから、初回のボスが現れるまで */
+    bossAfter: 7,
   },
-  events: {
-    /** 起動後、最初のイベントまで */
-    firstDelay: 22,
-    /** 大きなイベント（猫・犬・パレード）の間隔 */
-    majorInterval: [38, 70] as const,
-    /** 小さなイベント（消防・工事）の間隔 */
-    minorInterval: [24, 44] as const,
-    weights: { cat: 4, dog: 4, parade: 2 } as Record<MajorEventKind, number>,
-    animalDuration: { cat: 58, dog: 46 },
-    napDuration: [11, 16] as const,
-    /** いたずらの回数の上限と間隔 */
-    mischiefMax: 3,
-    mischiefCooldown: 7,
-    mischiefRange: 6.6,
-    toppledMax: 4,
+  facilities: {
+    /** 人力を1としたときの作業時間。0番が人力、1〜3番が施設のレベル */
+    workRate: [1, 0.5, 0.25, 0.1] as readonly number[],
+    /** 働く車の速さ */
+    vehicleSpeed: [0, 5.2, 6.2, 7.4] as readonly number[],
+    heliSpeed: 9,
+    /** 建設のアニメーション */
+    buildTime: 2.6,
   },
-  repair: {
-    /** 放置したときに自動で修復が始まるまで */
-    autoAfter: 40,
-    /** 修復車が渋滞などで着かないときの保険 */
-    travelTimeout: 28,
-    workDuration: 4.2,
-    craneWorkDuration: 5.2,
+  dispatch: {
+    /** 専門の車が出払っているとき、人に頼むまで待つ時間 */
+    waitForUnit: 4,
+    /** 渋滞などで着かないときの保険。過ぎたら、着いたものとして作業を始める */
+    travelTimeout: 24,
+    /** 手伝う人が1人増えるごとの、速さの上乗せ */
+    helperBonus: 0.6,
   },
-  fire: { workDuration: 6 },
-  construction: { workDuration: 9 },
+  recovery: {
+    /** 残りがこの数より少なくなったら、小さな事件を足す */
+    keepOpen: 3,
+    trickle: [7, 11] as const,
+    /** これだけ操作がないと、街の人が自分から1件ずつ直し始める */
+    assistAfter: 60,
+    assistEvery: 14,
+    /** 施設の人が、止まっている自分の施設を直し始めるまで */
+    restartAfter: 4,
+    /** 最大まで育った施設は、頼まなくてもこの間隔で1件ずつ引き受ける。2回目からの復興が早くなる */
+    selfStartEvery: 2,
+    /** 指のヒントを、また出すまで */
+    hintAfter: 5,
+  },
+  ready: {
+    /** 押さなくても、再戦が始まる */
+    autoStart: 30,
+  },
+  parade: { speed: 2.7, spacing: 4.1, maxTime: 60 },
+  peace: {
+    trickle: [24, 40] as const, maxOpen: 2,
+    /** 施設が自分から出動するまで。その前に頼むこともできる */
+    autoAfter: 3.5,
+    patrolEvery: [9, 16] as const,
+  },
+  animals: {
+    duration: { cat: 62, dog: 50 }, napDuration: [11, 16] as const,
+    mischiefMax: 2, mischiefCooldown: 8, mischiefRange: 6.6,
+  },
+  people: { walk: 1.5, run: 4 },
+  session: { play: 30 * 60_000, warnAt: 15 * 60_000, rest: 60 * 60_000 },
   traffic: {
     laneOffset: 0.95,
     cruise: [2.7, 3.5] as const,
-    serviceSpeed: 5.4,
-    paradeSpeed: 2.3,
     accel: 3.2,
     brake: 6,
     gap: 0.75,
@@ -44,7 +65,3 @@ export const BALANCE = {
   },
   signals: { green: 8, yellow: 1.6, allRed: 1.1 },
 };
-
-export type MajorEventKind = 'cat' | 'dog' | 'parade';
-export type MinorEventKind = 'fire' | 'construction';
-export type EventKind = MajorEventKind | MinorEventKind;

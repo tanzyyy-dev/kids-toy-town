@@ -1,14 +1,13 @@
-import type { SfxName } from '../game/sim';
+import type { Mood, SfxName } from '../game/sim';
 import type { SoundSettings } from '../persistence/save';
 import { BGM_LOOP } from './manifest';
 
-export type Mood = 'town' | 'animal' | 'parade';
-
 /** 同じ音が重なってうるさくならないように、音ごとに間隔をあける（秒） */
-const MIN_GAP: Partial<Record<SfxName, number>> = { horn: 0.16, tap: 0.04, topple: 0.2, cat: 0.5, dog: 0.45, siren: 3, engine: 0.4, hammer: 1.2, construction: 2, splash: 2, helicopter: 3, repair: 0.3, train: 1.2, duck: 0.4, coin: 0.1 };
-const GAIN: Partial<Record<SfxName, number>> = { siren: 0.55, horn: 0.7, engine: 0.5, construction: 0.5, helicopter: 0.4, tap: 0.6, topple: 0.75, hammer: 0.6, splash: 0.5 };
+const MIN_GAP: Partial<Record<SfxName, number>> = { horn: 0.16, tap: 0.04, topple: 0.2, cat: 0.5, dog: 0.45, siren: 3, engine: 0.4, hammer: 1.2, construction: 2, splash: 2, helicopter: 3, repair: 0.3, train: 1.2, duck: 0.4, coin: 0.1, roar: 1, stomp: 0.2, tumble: 0.15, getup: 0.2, cheer: 1.5, fire: 1, bucket: 1.4, rescue: 0.2, buildstart: 1 };
+const GAIN: Partial<Record<SfxName, number>> = { siren: 0.55, horn: 0.7, engine: 0.5, construction: 0.5, helicopter: 0.4, tap: 0.6, topple: 0.75, hammer: 0.6, splash: 0.5, roar: 0.7, cheer: 0.6, fire: 0.5, bucket: 0.5 };
 const BGM_GAIN = 0.55;
-const SFX_NAMES: SfxName[] = ['engine', 'horn', 'siren', 'construction', 'cat', 'dog', 'topple', 'repair', 'coin', 'powerup', 'tap', 'hammer', 'helicopter', 'train', 'duck', 'splash'];
+const SFX_NAMES: SfxName[] = ['engine', 'horn', 'siren', 'construction', 'cat', 'dog', 'topple', 'repair', 'coin', 'powerup', 'tap', 'hammer', 'helicopter', 'train', 'duck', 'splash',
+  'roar', 'stomp', 'tumble', 'getup', 'cheer', 'fire', 'bucket', 'rescue', 'buildstart', 'builddone', 'surrender', 'fanfare', 'rest'];
 
 /**
  * 効果音とBGM。最初のタップまでは AudioContext を作らず、ファイルも読まない。
@@ -21,7 +20,8 @@ export class AudioEngine {
   private buffers = new Map<string, Promise<AudioBuffer | null>>();
   private ready = new Map<string, AudioBuffer>();
   private last = new Map<string, number>();
-  private mood: Mood = 'town';
+  /** null は、休憩中。音楽を止める */
+  private mood: Mood | null = 'town';
   private playing: { mood: Mood; gain: GainNode; src: AudioBufferSourceNode } | null = null;
   private settings: SoundSettings = { muted: false, bgm: 0.6, se: 0.8 };
   private pending: [SfxName, number, number][] = [];
@@ -85,18 +85,20 @@ export class AudioEngine {
     src.start();
   }
 
-  setMood(mood: Mood) {
+  setMood(mood: Mood | null) {
     if (this.mood === mood) return;
     this.mood = mood;
+    if (!mood) { this.fadeOut(); return; }
     if (this.ctx) void this.startBgm();
   }
 
   private async startBgm() {
     const ctx = this.ctx, mood = this.mood;
-    if (!ctx || this.playing?.mood === mood) return;
+    if (!ctx || !mood || this.playing?.mood === mood) return;
     const buf = await this.load(`bgm/${mood}`);
     if (this.mood !== mood || !buf || this.playing?.mood === mood) return;
-    const t = ctx.currentTime, old = this.playing;
+    const t = ctx.currentTime;
+    this.fadeOut();
     const gain = ctx.createGain(), src = ctx.createBufferSource();
     const loop = BGM_LOOP[mood];
     src.buffer = buf;
@@ -106,14 +108,18 @@ export class AudioEngine {
     gain.gain.linearRampToValueAtTime(BGM_GAIN, t + 1.6);
     src.connect(gain).connect(this.bgm);
     src.start(0, loop.start);
-    if (old) {
-      old.gain.gain.cancelScheduledValues(t);
-      old.gain.gain.setValueAtTime(old.gain.gain.value, t);
-      old.gain.gain.linearRampToValueAtTime(0, t + 1.4);
-      old.src.stop(t + 1.5);
-      old.src.onended = () => { old.src.disconnect(); old.gain.disconnect(); };
-    }
     this.playing = { mood, gain, src };
+  }
+  private fadeOut() {
+    const old = this.playing;
+    if (!old || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    old.gain.gain.cancelScheduledValues(t);
+    old.gain.gain.setValueAtTime(old.gain.gain.value, t);
+    old.gain.gain.linearRampToValueAtTime(0, t + 1.4);
+    old.src.stop(t + 1.5);
+    old.src.onended = () => { old.src.disconnect(); old.gain.disconnect(); };
+    this.playing = null;
   }
 
   apply(s: SoundSettings) { this.settings = s; this.applyVolume(0.08); }
