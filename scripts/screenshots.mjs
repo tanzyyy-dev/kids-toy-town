@@ -1,0 +1,56 @@
+#!/usr/bin/env node
+// ドキュメント用のスクリーンショットを撮る（約30秒）。先に npm run build:e2e。
+//   node scripts/screenshots.mjs [出力先=docs/screenshots] [名前の一部]
+import { chromium } from '@playwright/test';
+import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+
+const out = process.argv[2] ?? 'docs/screenshots', only = process.argv[3] ?? '';
+mkdirSync(out, { recursive: true });
+const server = spawn('node', ['scripts/serve.mjs', 'dist-e2e', '4384'], { stdio: 'ignore' });
+await new Promise((r) => setTimeout(r, 600));
+const PC = [1280, 800, 1], PHONE = [390, 844, 2], TABLET = [820, 1180, 1];
+const phase = (p) => `__town.debugPhase('${p}')`;
+const until = (js) => ({ until: js });
+const rescueOne = [phase('DEVASTATED'), 800, '__town.doGoal()', until('__town.stats.rescued > 0')];
+/** [名前, 画面, 手順…]。手順は、実行するJS・待つミリ秒・待つ条件 */
+const SHOTS = [
+  ['01-first', PC, 2500],
+  ['02-invasion', PC, phase('BOSS_INVASION'), 9000],
+  ['03-devastated', PC, phase('DEVASTATED'), 3500],
+  ['04-rescue', PC, ...rescueOne, 300],
+  ['05-repair', PC, ...rescueOne, '__town.doGoal()', until("__town.snapshot().incidents.some((i) => i.kind === 'building' && i.state === 'working')"), 2500],
+  ['06-build', PC, ...rescueOne, '__debug.level("fire", 1)', 1300],
+  ['07-vehicle', PC, phase('DEVASTATED'), '__debug.level("fire", 2); __debug.level("works", 2)', 3000, "for (const i of [...__town.incidents.open]) if (i.kind === 'fire') __town.ask(i.id)", until("__town.snapshot().incidents.some((i) => i.kind === 'fire' && i.state === 'working' && i.unit)"), 600],
+  ['08-max', PC, '__debug.maxAll()', phase('PEACEFUL'), 6000],
+  ['09-battle', PC, '__debug.maxAll()', phase('BOSS_BATTLE'), 14000],
+  ['10-parade', PC, '__debug.maxAll()', phase('VICTORY_PARADE'), 12000],
+  ['11-peaceful', PC, '__debug.maxAll()', phase('VICTORY_PARADE'), 500, phase('PEACEFUL'), 26000],
+  ['12-rest', PC, '__debug.maxAll()', 500, '__debug.at(30); __town.speed = 6', until("document.querySelector('[data-testid=rest]')"), 1500],
+  ['13-phone', PHONE, ...rescueOne, 1500],
+  ['14-tablet', TABLET, phase('DEVASTATED'), '__debug.level("fire", 1)', 3500, "__game.getState().openFacility('fire')", 1200],
+];
+const browser = await chromium.launch({ args: process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : [] });
+const queue = SHOTS.filter(([n]) => n.includes(only));
+async function worker() {
+  for (let s; (s = queue.shift());) {
+    const [name, [width, height, deviceScaleFactor], ...steps] = s;
+    const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor });
+    const page = await ctx.newPage();
+    page.on('pageerror', (e) => console.log(name, e.message));
+    await page.goto('http://127.0.0.1:4384/?seed=1');
+    await page.waitForSelector('[data-ready=true]');
+    await page.waitForFunction(() => '__debug' in window);
+    try {
+      for (const x of steps) {
+        if (typeof x === 'number') await page.waitForTimeout(x);
+        else if (typeof x === 'string') await page.evaluate(`{ ${x} }`);
+        else await page.waitForFunction(`!!(${x.until})`, null, { timeout: 30_000 });
+      }
+      await page.screenshot({ path: `${out}/${name}.jpg`, type: 'jpeg', quality: 82 });
+      console.log(name);
+    } catch (e) { console.log(name, 'FAILED', e.message.split('\n')[0]); }
+    await ctx.close();
+  }
+}
+try { await Promise.all([worker(), worker(), worker()]); } finally { await browser.close(); server.kill(); }
