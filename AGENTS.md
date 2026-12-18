@@ -4,8 +4,9 @@
 
 ## 守ること
 
-- 合言葉は **「何もしなくても楽しい。何かするともっと楽しい。」** 機能の数より、眺める楽しさを優先する。
-- 対象は未就学児。怖い・急かす・責める・損をさせる表現は入れない。動物は敵ではない。火事や災害は描かない。
+- 合言葉は **「自分で平和にした街を眺める。」** 機能の数より、次にすることの分かりやすさと、眺める楽しさを優先する。
+- 勧めることは、いつも1つだけ（`sim.goal()`）。はじめての順番「たすける → なおす → たてる」を崩さない。
+- 対象は未就学児。怖い・急かす・責める・損をさせる表現は入れない。動物は敵ではない。怪獣はいたずら好きなだけで、だれも傷つけない。火は丸くゆっくり描き、人を巻きこまず、点滅させない。
 - 広告・課金・外部通信・解析・アカウント・連続ログイン報酬を足さない。
 - 見た目はすべてコードで作る。外部の画像・3Dモデル・テクスチャ・フォントは使わない。
 - 物理演算、バックエンド、実行時のAIは使わない。
@@ -17,22 +18,27 @@
 ```bash
 npm run dev         # http://localhost:5173/?debug&seed=1
 npm run typecheck
-npm test
+npm test                                          # 一部だけなら npx vitest run play session
 npm run test:e2e
-npm run build && npm run build:e2e && npm run perf
+npm run build && npm run build:e2e                # 次の2つの前に必要
+npm run perf -- pc                                # ほかに phone / memory
+node scripts/screenshots.mjs <出力先>             # 主要な14場面を撮る
 ```
 
-`npm run perf -- fps` は、ほかの重い処理と同時に動かさないこと。
+`perf` の `pc` と `phone` は、ほかの重い処理と同時に動かさないこと。
 
 ## 設計の約束
 
-詳しくは [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+詳しくは [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。数字の理由は [GAME_BALANCE.md](docs/GAME_BALANCE.md)、マップや施設の足し方は [MAP_DEVELOPMENT.md](docs/MAP_DEVELOPMENT.md)。
 
 - `src/game/sim.ts` と `src/game/systems/` に、React や Three.js を import しない。
 - 毎フレーム変わる値を React の state や zustand に入れない。
 - 乱数は `Rng` を使う（粒の散り方など、見た目だけのものは除く）。
-- 時間・価格・配置は `src/game/config/` に置く。
-- 新しいイベントは、終わったら必ず `director.finish()` を呼ぶ。
+- 共通の時間や速さは `src/game/config/`、価格・配置・事件・ボスなどマップごとの値は `src/game/maps/<id>/` に置く。共通の処理に、施設名や座標を直接書かない。
+- 現在時刻は `clock.now()` だけを使う。遊ぶ時間と休憩は絶対時刻で計算する。
+- フェーズの移り方は `core/phase.ts` だけで決める。
+- セーブは `store.mutate` を通す（ほかのタブの変更を消さないため）。報酬は事件のIDごとに1回だけ。
+- どの事件も、施設がなくても人の手で解決できるようにする。進めなくなる条件を作らない。
 - 新しいマテリアルを足す前に、共有の `plastic` で描けないか考える。
 - モデルの正面は +z、地面は y=0。左側通行。
 - 配置を変えたら、建物が倒れる向きに道路や別の建物がないか確かめる。
@@ -41,7 +47,7 @@ npm run build && npm run build:e2e && npm run perf
 
 テストの成功だけで、見た目が良いと判断しない。PC・縦画面・横画面のスクリーンショットを実際に見る。
 
-`?debug` を付けると、イベント・時刻・コインを操作できる。開発版とE2E版では `window.__town`（シミュレーション）、`__view`（カメラ）、`__game`（保存データ）も使える。本番ビルドには入らない。
+`?debug` を付けると、フェーズ・事件・施設・時刻・コインを操作できる。開発版とE2E版では `window.__town`（シミュレーション）、`__view`（カメラ）、`__game`（保存データ）、`__debug`（`level` / `maxAll` / `at(分)`）、`__clock` も使える。本番ビルドには入らない。
 
 ## 注意
 

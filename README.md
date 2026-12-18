@@ -1,24 +1,31 @@
 # ことことタウン
 
-**何もしなくても楽しい。何かするともっと楽しい。**
+**こわれた街を、みんなでなおす。平和になった街を、のんびり眺める。**
 
 **[ブラウザで遊ぶ](https://tanzyyy-dev.github.io/kids-toy-town/)**
 
-ブラウザで眺める、小さなおもちゃの街です。車が走り、信号が変わり、電車がまわり、ときどき巨大な猫が道路で昼寝をします。小さな子どもから大人まで、文字が読めなくても遊べます。
+ブラウザで遊ぶ、小さなおもちゃの街です。いたずら好きの怪獣が来て、街はめちゃくちゃに。転んだ人を助け、家を直し、消防署や病院を建てて、働く車といっしょに怪獣を追い返します。タップだけで、文字が読めなくても遊べます。
 
-![街の全景](docs/screenshots/town.jpg)
+![平和になった街](docs/screenshots/11-peaceful.jpg)
 
-| 巨大な猫の昼寝 | 夜の街 | スマートフォン |
+| 怪獣が来た | 人を助けて、直す | 働く車が助けに行く |
 |---|---|---|
-| ![猫](docs/screenshots/cat.jpg) | ![夜](docs/screenshots/night.jpg) | <img src="docs/screenshots/phone.jpg" width="200" alt="スマートフォン表示"> |
+| ![襲来](docs/screenshots/02-invasion.jpg) | ![救助](docs/screenshots/04-rescue.jpg) | ![消防車](docs/screenshots/07-vehicle.jpg) |
 
-## できること
+| 怪獣を追い返す | 勝利のパレード | スマートフォン |
+|---|---|---|
+| ![再戦](docs/screenshots/09-battle.jpg) | ![パレード](docs/screenshots/10-parade.jpg) | <img src="docs/screenshots/13-phone.jpg" width="180" alt="スマートフォン表示"> |
 
-- **眺める**：車・電車・工事・消防が、操作なしで動き続けます。昼・夕方・夜も移り変わります。
-- **さわる**：車はクラクション、消防署は出動、信号は切り替え。街にあるほとんどの物が、タップに返事をします。
-- **ハプニング**：巨大な猫や犬が遊びに来て、家や信号をころんと倒します。パレードも通ります。
-- **なおす**：倒れた物をタップすると、修復車が駆けつけます。放っておいても自動で直ります。
-- **パワーアップ**：1日1回もらえる100コインで、観覧車や消防ヘリなど8種類を街に迎えられます。
+## 遊び方
+
+1. **たすける・なおす**：光っている人や物をタップ。1件で10コインもらえます。
+2. **たてる**：コインで4つの施設（消防署・病院・建設会社・警察署）を建てて、3段階まで育てます。施設ごとに働く車やヘリが増えます。
+3. **おいかえす**：全部育つと、怪獣との再戦。みんなの力で、必ず勝てます。
+4. **眺める**：パレードのあとは平和な街。小さな事件は、働く車が自分で解決します。
+
+### 遊びすぎないために
+
+1回30分で終わり、60分の休憩に入ります。育てた街とコインは残ります。端末の時計を変えるなどの方法で飛ばせるため、確実な制限ではありません（[くわしく](docs/SESSION_MANAGEMENT.md)）。
 
 広告・課金・アカウント・外部通信・データ収集はありません。記録は端末の localStorage だけに保存します。
 
@@ -28,10 +35,10 @@
 
 ```bash
 npm install
-npm run dev          # 開発サーバー。URLに ?debug を付けるとイベントを手動で起こせる
+npm run dev          # 開発サーバー。URLに ?debug を付けると場面や時刻を手動で変えられる
 npm run build        # 型チェックして dist/ に書き出す
 npm run preview      # ビルド結果を確認する
-npm test             # ユニットテスト（放置テストを含む）
+npm test             # ユニットテスト（最初から平和な街までの通しプレイを含む）
 npx playwright install chromium webkit   # E2Eの初回だけ
 npm run test:e2e     # 本番用とE2E用をビルドして、PC・タブレット・スマホで確認
 npm run perf         # 表示時間・fps・メモリの実測（先に build と build:e2e）
@@ -56,7 +63,11 @@ React / TypeScript / Vite / Three.js / React Three Fiber / Drei / zustand / Web 
 ## ドキュメント
 
 - [ゲームデザイン](docs/GAME_DESIGN.md)
+- [ゲームバランス](docs/GAME_BALANCE.md)
+- [遊ぶ時間と休憩](docs/SESSION_MANAGEMENT.md)
 - [アーキテクチャ](docs/ARCHITECTURE.md)
+- [マップ・施設・事件の足し方](docs/MAP_DEVELOPMENT.md)
+- [セーブデータと移行](docs/SAVE_MIGRATION.md)
 - [音声の生成](docs/AUDIO_GENERATION.md)
 - [開発を引き継ぐエージェント向け](AGENTS.md)
 
