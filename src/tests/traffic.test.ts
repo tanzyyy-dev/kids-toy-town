@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { nodeDef, NODES, POIS, type NodeId } from '../game/config/layout';
+import { nodeDef, NODES, POIS } from '../game/config/layout';
 import { curve, Path } from '../game/systems/traffic/path';
-import { findRoute, getLane, LANES, neighbors, POI_MAP, turnPath } from '../game/systems/traffic/roadGraph';
+import { findRoute, getLane, LANES, neighbors, POI_MAP, turnPath, type LaneId } from '../game/systems/traffic/roadGraph';
 import { SignalController } from '../game/systems/traffic/signals';
 import { TrafficSystem } from '../game/systems/traffic/traffic';
 import { Rng } from '../utils/math';
@@ -115,7 +115,7 @@ describe('車の走行', () => {
     const go = (fps: number) => {
       const t = new TrafficSystem(new Rng(3));
       const c = t.create('mini', 'service');
-      t.follow(c, ['w', 'nw', 'n'] as NodeId[], () => {});
+      t.travel(c, 'w>nw' as LaneId, 1, 'nw>n' as LaneId, 8, () => {});
       for (let i = 0; i < fps * 2; i++) t.update(1 / fps);
       return c.x + c.z;
     };

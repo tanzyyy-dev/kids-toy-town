@@ -13,21 +13,24 @@ export const test = base.extend<{ guard: void }>({
 });
 export { expect };
 
-export async function open(page: Page, query = '') {
+export async function ready(page: Page) { await expect(page.locator('.app[data-ready=true]')).toBeVisible({ timeout: 30_000 }); }
+export async function open(page: Page, query = '?seed=1') {
   await page.goto(`/${query}`);
-  await expect(page.locator('.app[data-ready=true]')).toBeVisible({ timeout: 30_000 });
+  await ready(page);
+  await page.waitForFunction(() => '__debug' in window);
 }
 export const coins = (page: Page) => page.getByTestId('coins').getAttribute('data-value').then(Number);
 
-type Town = {
-  trigger(k: string): boolean; topple(id: string): boolean; director: { auto: boolean };
-  snapshot(): { time: number; major: string | null; minor: string | null; animal: { phase: string; act: string } | null; props: Record<string, string>; upgrades: string[]; vehicles: number; mission: string | null };
-};
-export const town = <T>(page: Page, fn: (t: Town) => T) =>
-  page.evaluate(`(${fn.toString()})(window.__town)`) as Promise<T>;
+interface Snap { time: number; phase: string; goal: { type: string; id: string; kind?: string } | null; levels: Record<string, number>; halted: string[]; standing: number; incidents: { id: string; kind: string; state: string; unit: string | null }[]; units: { id: string; state: string }[]; parade: number | null }
+interface Town { speed: number; stats: { rescued: number; repaired: number }; snapshot(): Snap; debugPhase(p: string): void; raise(k: string): unknown; traffic: { vehicles: { kind: string }[] } }
+export const town = <T>(page: Page, fn: (t: Town) => T) => page.evaluate(`(${fn.toString()})(window.__town)`) as Promise<T>;
+export const snap = (page: Page) => town(page, (t) => t.snapshot());
+export const phase = (page: Page) => town(page, (t) => t.snapshot().phase);
+/** デバッグ用の操作。at(分) は、遊び始めてからの時間を変える */
+export const debug = (page: Page, js: string) => page.evaluate(`window.__debug.${js}`);
 /** 街の中の物を、実際に画面上でタップする */
 export async function tapThing(page: Page, id: string) {
   const p = (await page.evaluate((i) => (window as unknown as { __locate(s: string): { x: number; y: number } | null }).__locate(i), id))!;
-  expect(p).not.toBeNull();
+  expect(p, id).not.toBeNull();
   await page.mouse.click(p.x, p.y);
 }
