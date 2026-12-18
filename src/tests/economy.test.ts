@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MAP } from '../game/maps';
 import { createGameStore } from '../game/state/store';
 import { buyLevel, grantDaily, nextPrice, rewardIncident } from '../game/systems/economy/economy';
-import { BACKUP_KEY, defaultSave, loadSave, mapOf, parseSave, SAVE_KEY, SAVE_VERSION } from '../persistence/save';
+import { backupKey, defaultSave, loadSave, mapOf, parseSave, SAVE_KEY, SAVE_VERSION } from '../persistence/save';
 import { memoryStorage } from './play';
 
 const day = (d: number, h = 12) => new Date(2026, 11, d, h);
@@ -69,7 +69,7 @@ describe('セーブデータ', () => {
 describe('v1 からの移行', () => {
   it('コイン・日付・音の設定は、そのまま', () => {
     const s = parseSave(v1([]));
-    expect(s).toMatchObject({ version: 2, coins: 70, lastGrant: '2026-12-17', sound: { muted: true, bgm: 0.3, se: 0.4 }, session: null });
+    expect(s).toMatchObject({ version: 3, coins: 70, lastGrant: '2026-12-17', sound: { muted: true, bgm: 0.3, se: 0.4 }, session: null });
     expect(mapOf(s)).toMatchObject({ phase: 'INTRO', facilities: {}, gifts: [] });
   });
   it('車両を施設レベルに読み替え、差額を返す', () => {
@@ -84,6 +84,6 @@ describe('v1 からの移行', () => {
     const a = loadSave(st), b = loadSave(st), c = loadSave(st);
     expect(a.coins).toBe(70 + 50);
     expect(b).toEqual(a); expect(c).toEqual(a);
-    expect(JSON.parse(st.data.get(BACKUP_KEY)!).version).toBe(1);
+    expect(JSON.parse(st.data.get(backupKey(1))!).version).toBe(1);
   });
 });

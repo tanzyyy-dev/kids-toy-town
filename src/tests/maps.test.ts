@@ -1,0 +1,147 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { BALANCE } from '../game/config/balance';
+import { endSessionIfDue } from '../game/core/bind';
+import { clock } from '../game/core/clock';
+import { MAPS } from '../game/maps';
+import { withMap } from '../game/systems/economy/economy';
+import { createGameStore } from '../game/state/store';
+import { backupKey, defaultSave, parseSave, SAVE_KEY, SAVE_VERSION } from '../persistence/save';
+import { kid, memoryStorage, newGame, noon, raw, reach, step, until } from './play';
+
+const T = BALANCE.session, MIN = 60_000;
+beforeEach(noon);
+afterEach(() => clock.reset());
+
+describe('マップごとの進み具合', () => {
+  it('はじめから、どちらのマップも選べる', () => {
+    for (const id of Object.keys(MAPS)) {
+      const g = newGame(1, memoryStorage(), id);
+      expect(g.store.getState().save).toMatchObject({ mapId: id, coins: BALANCE.economy.initialCoins });
+      expect(g.map.played).toBe(true);
+      expect(Object.entries(g.store.getState().save.maps).filter(([k]) => k !== id).every(([, m]) => !m.played)).toBe(true);
+    }
+  });
+  it('別のマップで遊んでも、もう一方は変わらない。コインだけが共通', () => {
+    const g = newGame(); reach(g, 'RECOVERY', 4, 120); step(g, 60, kid(g, 4));
+    g.sim.suspend();
+    const before = structuredClone(g.map), coins = g.coins;
+    g.move('minato');
+    expect(g.sim.phase).toBe('INTRO'); expect(g.coins).toBe(coins);
+    reach(g, 'RECOVERY', 4, 120); step(g, 40, kid(g, 4));
+    expect(g.store.getState().save.maps.kotokoto).toEqual(before);
+    g.move('kotokoto');
+    expect(g.map).toMatchObject({ phase: before.phase, facilities: before.facilities, epoch: before.epoch });
+    // はじめの襲来は、二度と起きない
+    let boss = false; step(g, 20, (s) => { boss ||= !!s.encounter; });
+    expect(boss).toBe(false);
+  });
+  it('直している途中で移ると、そこで止まり、戻ると続きから始まる', () => {
+    const g = newGame(); reach(g, 'DEVASTATED', 99, 60);
+    g.sim.doGoal();
+    const p = until(g, (s) => s.incidents.list.some((i) => i.state === 'working' && i.progress > 0.4), 40);
+    expect(p).toBeGreaterThan(0);
+    const i = g.sim.incidents.list.find((x) => x.state === 'working')!, id = i.id, done = i.progress;
+    g.sim.suspend();
+    expect(raw(g.storage).maps.kotokoto.work).toHaveLength(1);
+    g.move('minato'); step(g, 30);
+    g.move('kotokoto');
+    const back = g.sim.incidents.all.get(id)!;
+    expect(back.progress).toBeGreaterThanOrEqual(done - 0.01); expect(back.progress).toBeLessThan(done + 0.05);
+    until(g, (s) => !s.incidents.all.has(id) || s.incidents.all.get(id)!.state === 'done', 60);
+    expect(g.sim.stats.rescued).toBe(1); expect(g.coins).toBe(110);
+  });
+  it('襲来・再戦・パレードの途中で移っても、行き来しても、進めなくならない', () => {
+    for (const phase of ['BOSS_INVASION', 'BOSS_BATTLE', 'VICTORY_PARADE'] as const) for (const [a, b] of [['kotokoto', 'minato'], ['minato', 'kotokoto']] as const) {
+      const g = newGame(1, memoryStorage(), a);
+      if (phase !== 'BOSS_INVASION') for (const f of g.sim.facilities.list) g.store.getState().mutate((s) => withMap(s, { facilities: { ...s.maps[a]!.facilities, [f.def.id]: 3 } }));
+      if (phase !== 'BOSS_INVASION') g.reload();
+      g.sim.debugPhase(phase); step(g, 4);
+      g.move(b); step(g, 3); g.move(a);
+      expect(g.sim.encounter, `${a} ${phase}`).toBeNull();
+      reach(g, phase === 'BOSS_INVASION' ? 'RECOVERY' : 'PEACEFUL', 4, 400);
+    }
+  });
+  it('離れたマップの街が遅れて書きこんでも、いまのマップには混ざらない', () => {
+    const g = newGame(), old = g.sim; old.debugPhase('PEACEFUL');
+    g.move('minato'); const m = structuredClone(g.store.getState().save);
+    old.suspend();
+    expect(g.store.getState().save).toEqual(m);
+  });
+});
+
+describe('マップをまたいで共通のもの', () => {
+  it('毎日の100コインは、ゲーム全体で1日1回', () => {
+    const g = newGame(); g.move('minato'); g.move('kotokoto'); g.move('minato');
+    expect(g.coins).toBe(100);
+    clock.shift(24 * 60 * MIN); g.store.getState().endSession(); clock.shift(2 * 60 * MIN);
+    g.move('kotokoto'); g.move('minato');
+    expect(g.coins).toBe(200);
+  });
+  it('TOPでは始まらず、最初にマップを選んだときに30分が始まる。移っても、のびない', () => {
+    const store = createGameStore(memoryStorage());
+    store.getState().checkDaily(); clock.shift(50 * MIN);
+    expect(store.getState().session().kind).toBe('none');
+    const g = newGame(); clock.shift(10 * MIN); g.move('minato'); clock.shift(10 * MIN); g.move('kotokoto');
+    expect(g.store.getState().session()).toMatchObject({ kind: 'play', warning: true });
+    expect((g.store.getState().session() as { left: number }).left / MIN).toBeCloseTo(10, 1);
+  });
+  it('30分たつと、いま遊んでいるマップだけに、そのマップのボスが来る', () => {
+    const g = newGame(); g.sim.debugPhase('PEACEFUL'); g.move('minato'); g.sim.debugPhase('PEACEFUL'); step(g, 1);
+    const other = structuredClone(g.store.getState().save.maps.kotokoto);
+    clock.shift(T.play);
+    expect(endSessionIfDue(g.store, g.sim)).toBe(true);
+    until(g, (s) => !!s.encounter, 20);
+    expect(g.sim.encounter!.boss.def.id).toBe('takopon');
+    until(g, (s) => s.ended, 40);
+    expect(g.store.getState().save.maps.kotokoto).toEqual(other);
+    expect(g.store.getState().save.maps.minato!.phase).toBe('COOLDOWN');
+  });
+  it('TOPにいるあいだに30分たっても、最後に遊んだマップが一度だけ壊れ、マップを変えても休憩は飛ばせない', () => {
+    const g = newGame(); g.sim.debugPhase('PEACEFUL'); g.move('minato'); g.sim.debugPhase('PEACEFUL'); g.sim.suspend();
+    const other = structuredClone(g.store.getState().save.maps.kotokoto), epoch = g.map.epoch;
+    clock.shift(T.play + MIN);
+    for (const id of ['kotokoto', 'minato', 'kotokoto']) expect(g.store.getState().enterMap(id)).toBe(false);
+    expect(g.store.getState().endSession()).toBe(false);
+    expect(g.store.getState().save).toMatchObject({ mapId: 'minato' });
+    expect(g.store.getState().save.maps.kotokoto).toEqual(other);
+    expect(g.map).toMatchObject({ phase: 'COOLDOWN', epoch: epoch + 1 });
+    clock.shift(T.rest);
+    // 休憩が明けたら、どちらでも選べる
+    expect(g.store.getState().enterMap('kotokoto')).toBe(true);
+    expect(g.store.getState().save.maps.kotokoto!.phase).toBe('PEACEFUL');
+    expect(g.store.getState().session()).toMatchObject({ kind: 'play', left: T.play });
+    expect(g.store.getState().enterMap('minato')).toBe(true);
+    expect(g.map.phase).toBe('DEVASTATED');
+  });
+  it('ほかのタブが別のマップへ移ったら、古いタブの街は書きこまない', () => {
+    const st = memoryStorage(), g = newGame(1, st); g.sim.debugPhase('PEACEFUL'); step(g, 0.2);
+    const tab = createGameStore(st); tab.getState().enterMap('minato');
+    g.store.getState().refresh(); const maps = raw(st).maps;
+    g.sim.suspend(); step(g, 1);
+    expect(raw(st).maps).toEqual(maps);
+  });
+});
+
+describe('v2 からの移行', () => {
+  const v2 = () => {
+    const { work: _w, played: _p, ...town } = { ...defaultSave().maps.kotokoto!, phase: 'RECOVERY', facilities: { fire: 3, police: 1 }, epoch: 2, seq: 9, open: ['2|4|tree|treeA'], rewarded: ['2|1|building|houseA'], damage: 9, bossWins: 1, gifts: ['ferris'], stats: { rescued: 5, repaired: 8, built: 4 } };
+    return { version: 2, coins: 345, lastGrant: '2026-12-18', sound: { muted: true, bgm: 0.2, se: 0.3 }, mapId: 'kotokoto', maps: { kotokoto: town }, session: { startedAt: 1000, endsAt: 1000 + T.play, restUntil: 1000 + T.play + T.rest, warned: true, ended: false } };
+  };
+  it('何も失わず、みなとタウンを未プレイとして足す', () => {
+    const old = v2(), s = parseSave(JSON.stringify(old));
+    expect(s).toMatchObject({ version: SAVE_VERSION, coins: 345, lastGrant: '2026-12-18', sound: old.sound, mapId: 'kotokoto' });
+    expect(s.maps.kotokoto).toMatchObject({ ...old.maps.kotokoto, played: true, work: [] });
+    expect(s.maps.minato).toMatchObject({ played: false, phase: 'INTRO', facilities: {} });
+    expect(s.session).toMatchObject({ startedAt: 1000, warned: true, ended: false });
+  });
+  it('何度読んでも同じ。元のデータの写しを残す', () => {
+    const before = JSON.stringify(v2()), st = memoryStorage({ [SAVE_KEY]: before });
+    const a = createGameStore(st).getState().save, b = createGameStore(st).getState().save;
+    expect(b).toEqual(a); expect(parseSave(JSON.stringify(a))).toEqual(a);
+    expect(st.data.get(backupKey(2))).toBe(before);
+  });
+  it('知らないマップや壊れた値があっても、読めるものは残す', () => {
+    const s = parseSave(JSON.stringify({ ...v2(), mapId: 'sora', maps: { ...v2().maps, sora: { phase: 'PEACEFUL' }, minato: 'x' } }));
+    expect(s.mapId).toBe('kotokoto'); expect(s.coins).toBe(345); expect(s.maps.kotokoto!.facilities).toEqual({ fire: 3, police: 1 }); expect(s.maps.minato!.phase).toBe('INTRO');
+  });
+});

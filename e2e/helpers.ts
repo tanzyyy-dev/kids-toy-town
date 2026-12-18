@@ -14,14 +14,26 @@ export const test = base.extend<{ guard: void }>({
 export { expect };
 
 export async function ready(page: Page) { await expect(page.locator('.app[data-ready=true]')).toBeVisible({ timeout: 30_000 }); }
-export async function open(page: Page, query = '?seed=1') {
-  await page.goto(`/${query}`);
+/** TOPを通らずに、マップを直接開く（デバッグ用のURL） */
+export async function open(page: Page, map = 'kotokoto') {
+  await page.goto(`/?seed=1&map=${map}`);
   await ready(page);
   await page.waitForFunction(() => '__debug' in window);
 }
 export const coins = (page: Page) => page.getByTestId('coins').getAttribute('data-value').then(Number);
 
-interface Snap { time: number; phase: string; goal: { type: string; id: string; kind?: string } | null; levels: Record<string, number>; halted: string[]; standing: number; incidents: { id: string; kind: string; state: string; unit: string | null }[]; units: { id: string; state: string }[]; parade: number | null }
+/** 子どもと同じように、TOPのカードを押して入る */
+export async function pick(page: Page, id: string) {
+  await page.getByTestId(`map-${id}`).click();
+  await ready(page);
+  await expect(page.locator(`.app[data-map=${id}]`)).toBeVisible();
+}
+export async function toTop(page: Page) {
+  await page.getByTestId('to-top').click();
+  await expect(page.getByTestId('top')).toBeVisible();
+  await expect(page.getByTestId('cover')).toHaveCount(0);
+}
+interface Snap { time: number; map: string; phase: string; goal: { type: string; id: string; kind?: string } | null; levels: Record<string, number>; halted: string[]; standing: number; incidents: { id: string; kind: string; state: string; unit: string | null }[]; units: { id: string; state: string }[]; parade: number | null }
 interface Town { speed: number; stats: { rescued: number; repaired: number }; snapshot(): Snap; debugPhase(p: string): void; raise(k: string): unknown; traffic: { vehicles: { kind: string }[] } }
 export const town = <T>(page: Page, fn: (t: Town) => T) => page.evaluate(`(${fn.toString()})(window.__town)`) as Promise<T>;
 export const snap = (page: Page) => town(page, (t) => t.snapshot());

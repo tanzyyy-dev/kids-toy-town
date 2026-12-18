@@ -6,10 +6,10 @@ import { newSession, normalizeSession, parseSession, sessionStatus } from '../ga
 import { createGameStore } from '../game/state/store';
 import { withMap } from '../game/systems/economy/economy';
 import { mapOf } from '../persistence/save';
-import { memoryStorage, newGame, raw, step, until } from './play';
+import { memoryStorage, newGame, noon, raw, step, until } from './play';
 
 const MIN = 60_000, T = BALANCE.session;
-beforeEach(() => clock.reset());
+beforeEach(noon);
 afterEach(() => clock.reset());
 
 describe('セッションの時計', () => {

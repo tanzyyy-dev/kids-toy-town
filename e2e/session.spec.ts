@@ -25,7 +25,7 @@ test('15分で予告、30分で終わりの襲来、休憩中は何もできず�
   }
   // 休憩が明けても、自動では始まらない
   await page.evaluate(() => (window as unknown as { __clock: { shift(ms: number): void } }).__clock.shift(60 * 60_000));
-  const start = page.getByTestId('restart');
+  const start = page.getByTestId('map-kotokoto');
   await expect(start).toBeVisible();
   await page.waitForTimeout(1500);
   await expect(page.locator('canvas')).toHaveCount(0);
@@ -50,7 +50,7 @@ test('終わりの演出中に閉じても、次に開くと休憩になって�
 test('2つ目のタブでは街が動かず、譲ると入れ替わる', async ({ page, context }) => {
   await open(page);
   const b = await context.newPage();
-  await b.goto('/');
+  await b.goto('/?map=kotokoto');
   await expect(b.getByTestId('other-tab')).toBeVisible();
   await b.getByTestId('take').click();
   await expect(b.locator('.app[data-ready=true]')).toBeVisible({ timeout: 30_000 });
