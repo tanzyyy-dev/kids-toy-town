@@ -1,0 +1,134 @@
+import type { SfxName } from '../game/sim';
+import type { SoundSettings } from '../persistence/save';
+import { BGM_LOOP } from './manifest';
+
+export type Mood = 'town' | 'animal' | 'parade';
+
+/** 同じ音が重なってうるさくならないように、音ごとに間隔をあける（秒） */
+const MIN_GAP: Partial<Record<SfxName, number>> = { horn: 0.16, tap: 0.04, topple: 0.2, cat: 0.5, dog: 0.45, siren: 3, engine: 0.4, hammer: 1.2, construction: 2, splash: 2, helicopter: 3, repair: 0.3, train: 1.2, duck: 0.4, coin: 0.1 };
+const GAIN: Partial<Record<SfxName, number>> = { siren: 0.55, horn: 0.7, engine: 0.5, construction: 0.5, helicopter: 0.4, tap: 0.6, topple: 0.75, hammer: 0.6, splash: 0.5 };
+const BGM_GAIN = 0.55;
+const SFX_NAMES: SfxName[] = ['engine', 'horn', 'siren', 'construction', 'cat', 'dog', 'topple', 'repair', 'coin', 'powerup', 'tap', 'hammer', 'helicopter', 'train', 'duck', 'splash'];
+
+/**
+ * 効果音とBGM。最初のタップまでは AudioContext を作らず、ファイルも読まない。
+ * 読み込みや再生に失敗しても、ゲームは無音のまま続く。
+ */
+export class AudioEngine {
+  private ctx: AudioContext | null = null;
+  private se!: GainNode;
+  private bgm!: GainNode;
+  private buffers = new Map<string, Promise<AudioBuffer | null>>();
+  private ready = new Map<string, AudioBuffer>();
+  private last = new Map<string, number>();
+  private mood: Mood = 'town';
+  private playing: { mood: Mood; gain: GainNode; src: AudioBufferSourceNode } | null = null;
+  private settings: SoundSettings = { muted: false, bgm: 0.6, se: 0.8 };
+  private pending: [SfxName, number, number][] = [];
+  private active = 0;
+
+  unlock() {
+    if (this.ctx) { if (this.ctx.state === 'suspended' && !document.hidden) void this.ctx.resume(); return; }
+    const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return;
+    try {
+      const ctx = (this.ctx = new Ctor());
+      // 重なっても音が割れないように、最後に軽くまとめる
+      const limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = -12; limiter.ratio.value = 8; limiter.connect(ctx.destination);
+      this.se = ctx.createGain(); this.se.connect(limiter);
+      this.bgm = ctx.createGain(); this.bgm.connect(limiter);
+      this.applyVolume(0);
+      void ctx.resume();
+    } catch { this.ctx = null; return; }
+    for (const n of SFX_NAMES) void this.load(`se/${n}`);
+    void this.startBgm();
+  }
+
+  get unlocked() { return !!this.ctx; }
+
+  private load(name: string): Promise<AudioBuffer | null> {
+    let p = this.buffers.get(name);
+    if (!p) {
+      p = (async () => {
+        try {
+          const res = await fetch(`${import.meta.env.BASE_URL}audio/${name}.mp3`);
+          if (!res.ok) return null;
+          const buf = await this.ctx!.decodeAudioData(await res.arrayBuffer());
+          this.ready.set(name, buf);
+          // 読み込み中に押された最初の1音を、遅れすぎない範囲で鳴らす
+          const i = this.pending.findIndex(([n]) => `se/${n}` === name);
+          if (i >= 0) { const [n, r, v] = this.pending.splice(i, 1)[0]!; this.play(n, r, v); }
+          return buf;
+        } catch { return null; }
+      })();
+      this.buffers.set(name, p);
+    }
+    return p;
+  }
+
+  play(name: SfxName, rate = 1, volume = 1) {
+    const ctx = this.ctx;
+    if (!ctx || this.settings.muted || document.hidden) return;
+    const buf = this.ready.get(`se/${name}`);
+    if (!buf) { if (this.pending.length < 2) this.pending.push([name, rate, volume]); return; }
+    const now = ctx.currentTime;
+    if (now - (this.last.get(name) ?? -9) < (MIN_GAP[name] ?? 0.06) || this.active > 10) return;
+    this.last.set(name, now);
+    const src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = buf;
+    src.playbackRate.value = rate * (0.97 + Math.random() * 0.06);
+    g.gain.value = volume * (GAIN[name] ?? 0.8);
+    src.connect(g).connect(this.se);
+    this.active++;
+    src.onended = () => { this.active--; src.disconnect(); g.disconnect(); };
+    src.start();
+  }
+
+  setMood(mood: Mood) {
+    if (this.mood === mood) return;
+    this.mood = mood;
+    if (this.ctx) void this.startBgm();
+  }
+
+  private async startBgm() {
+    const ctx = this.ctx, mood = this.mood;
+    if (!ctx || this.playing?.mood === mood) return;
+    const buf = await this.load(`bgm/${mood}`);
+    if (this.mood !== mood || !buf || this.playing?.mood === mood) return;
+    const t = ctx.currentTime, old = this.playing;
+    const gain = ctx.createGain(), src = ctx.createBufferSource();
+    const loop = BGM_LOOP[mood];
+    src.buffer = buf;
+    // 素材は「1周 + 余白」で書き出してあるので、どこで折り返しても継ぎ目が出ない
+    src.loop = true; src.loopStart = loop.start; src.loopEnd = loop.start + loop.length;
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(BGM_GAIN, t + 1.6);
+    src.connect(gain).connect(this.bgm);
+    src.start(0, loop.start);
+    if (old) {
+      old.gain.gain.cancelScheduledValues(t);
+      old.gain.gain.setValueAtTime(old.gain.gain.value, t);
+      old.gain.gain.linearRampToValueAtTime(0, t + 1.4);
+      old.src.stop(t + 1.5);
+      old.src.onended = () => { old.src.disconnect(); old.gain.disconnect(); };
+    }
+    this.playing = { mood, gain, src };
+  }
+
+  apply(s: SoundSettings) { this.settings = s; this.applyVolume(0.08); }
+  private applyVolume(ramp: number) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, { muted, bgm, se } = this.settings;
+    for (const [node, v] of [[this.bgm, bgm], [this.se, se]] as const) {
+      node.gain.cancelScheduledValues(t);
+      node.gain.setTargetAtTime(muted ? 0 : v * v, t, ramp || 0.001);
+    }
+  }
+
+  setHidden(hidden: boolean) {
+    if (!this.ctx) return;
+    if (hidden) void this.ctx.suspend(); else void this.ctx.resume();
+  }
+}
+export const audio = new AudioEngine();

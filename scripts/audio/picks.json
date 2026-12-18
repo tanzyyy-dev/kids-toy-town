@@ -1,0 +1,21 @@
+{
+  "se": {
+    "engine": { "seed": 13, "level": -20, "max": 1.8, "fade": 0.5 },
+    "horn": { "seed": 22, "level": -17, "lowpass": 6000 },
+    "siren": { "seed": 31, "level": -20, "max": 3.4, "fade": 0.8, "lowpass": 5000 },
+    "construction": { "seed": 41, "level": -20, "max": 3.2, "fade": 0.5 },
+    "cat": { "seed": 52, "level": -16 },
+    "dog": { "seed": 62, "level": -17, "lowpass": 6000 },
+    "topple": { "seed": 71, "level": -18, "lowpass": 7000 },
+    "repair": { "seed": 83, "level": -16 },
+    "coin": { "seed": 92, "level": -17 },
+    "powerup": { "seed": 103, "level": -17 },
+    "tap": { "seed": 112, "level": -17 },
+    "hammer": { "seed": 122, "level": -21, "lowpass": 7000 },
+    "helicopter": { "seed": 131, "level": -21, "max": 3.2, "fade": 1 },
+    "train": { "seed": 142, "level": -19 },
+    "duck": { "seed": 152, "level": -18 },
+    "splash": { "seed": 161, "level": -22, "max": 2.4, "fade": 0.8 }
+  },
+  "bgm": { "town": { "seed": 2026 }, "animal": { "seed": 3026 }, "parade": { "seed": 4027 } }
+}

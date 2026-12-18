@@ -1,0 +1,25 @@
+{
+  "se": {
+    "engine": { "seconds": 3, "seeds": [11, 12, 13], "prompt": "Small cute toy car engine, gentle putt-putt motor driving past, soft and friendly, close-up foley, no music, no speech" },
+    "horn": { "seconds": 2, "seeds": [21, 22, 23, 24], "prompt": "Cute small toy car horn, two short soft friendly beeps, beep beep, dry studio recording, no music, no speech" },
+    "siren": { "seconds": 5, "seeds": [31, 32, 33], "prompt": "Toy fire truck siren, soft gentle two-tone siren, cute toy sound, medium distance, no music, no speech" },
+    "construction": { "seconds": 5, "seeds": [41, 42, 43], "prompt": "Small toy excavator working, soft electric motor whirring and gentle plastic clicks, playful foley, no music, no speech" },
+    "cat": { "seconds": 2, "seeds": [51, 52, 53, 54], "prompt": "A cute kitten meowing once, sweet soft single meow, close-up, clean recording, no music, no speech" },
+    "dog": { "seconds": 2, "seeds": [61, 62, 63, 64], "prompt": "A small friendly puppy barking twice, cute playful woof woof, close-up, clean recording, no music, no speech" },
+    "topple": { "seconds": 3, "seeds": [71, 72, 73], "prompt": "Wooden toy blocks tumbling over on a wooden floor, light soft clatter, playful foley, no music, no speech" },
+    "repair": { "seconds": 3, "seeds": [81, 82, 83, 84], "prompt": "Happy success chime, short ascending marimba and glockenspiel notes, cute game sound effect, ta-da" },
+    "coin": { "seconds": 2, "seeds": [91, 92, 93], "prompt": "Cute coin collect game sound effect, two bright soft bell dings, short" },
+    "powerup": { "seconds": 3, "seeds": [101, 102, 103, 104], "prompt": "Magical power up game sound effect, ascending sparkling bells and soft harp glissando, joyful, short" },
+    "tap": { "seconds": 1, "seeds": [111, 112, 113], "prompt": "Single soft bubble pop, cute user interface click sound, very short, dry" },
+    "hammer": { "seconds": 3, "seeds": [121, 122, 123], "prompt": "Toy wooden hammer tapping pegs, light rhythmic knocks, tok tok tok, playful foley, no music, no speech" },
+    "helicopter": { "seconds": 5, "seeds": [131, 132, 133], "prompt": "Small toy helicopter hovering, soft gentle rotor flutter, quiet steady, no music, no speech" },
+    "train": { "seconds": 3, "seeds": [141, 142, 143], "prompt": "Cute toy steam train whistle, short soft toot toot, gentle, no music, no speech" },
+    "duck": { "seconds": 2, "seeds": [151, 152, 153], "prompt": "Cute little duck quacking twice, soft quack quack, close-up, clean recording, no music, no speech" },
+    "splash": { "seconds": 4, "seeds": [161, 162, 163], "prompt": "Gentle garden hose water spray, soft sprinkling water, soothing, no music, no speech" }
+  },
+  "bgm": {
+    "town": { "seconds": 84, "bpm": 96, "seeds": [2026, 2027], "prompt": "Warm gentle instrumental background music for a miniature toy town. Soft marimba, ukulele, glockenspiel, light pizzicato strings, warm upright bass and soft brushes. Bright, calm, cozy, simple hummable melody, steady even dynamics, no vocals, no big intro or ending, loopable" },
+    "animal": { "seconds": 60, "bpm": 112, "seeds": [3026, 3027], "prompt": "Playful comical instrumental background music for a giant friendly kitten strolling through a toy town. Bouncy bassoon and clarinet, pizzicato strings, woodblock, tuba oom-pah, xylophone. Mischievous but gentle, cute, steady even dynamics, no vocals, loopable" },
+    "parade": { "seconds": 48, "bpm": 116, "seeds": [4026, 4027], "prompt": "Cheerful tiny toy marching band parade instrumental. Piccolo, glockenspiel, soft snare drum, small brass, toy piano. Happy, light, gentle volume, steady even dynamics, no vocals, loopable" }
+  }
+}
