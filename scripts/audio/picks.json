@@ -28,7 +28,18 @@
     "builddone": { "seed": 291, "level": -17 },
     "surrender": { "seed": 301, "level": -18, "lowpass": 6000, "max": 3.2, "fade": 0.5 },
     "fanfare": { "seed": 312, "level": -16, "max": 4.2, "fade": 0.8 },
-    "rest": { "seed": 321, "level": -20, "lowpass": 5000, "fade": 1 }
+    "rest": { "seed": 321, "level": -20, "lowpass": 5000, "fade": 1 },
+    "waves": { "seed": 402, "level": -27, "lowpass": 5000, "max": 5, "fade": 1.6 },
+    "shiphorn": { "seed": 413, "level": -19, "fade": 0.5 },
+    "shipengine": { "seed": 422, "level": -23, "lowpass": 5000, "max": 2.4, "fade": 0.8 },
+    "dock": { "seed": 431, "level": -20, "lowpass": 7000 },
+    "winch": { "seed": 442, "level": -24, "lowpass": 5000, "max": 2.6, "fade": 0.6 },
+    "container": { "seed": 453, "level": -18, "lowpass": 6000 },
+    "octopus": { "seed": 462, "level": -17, "lowpass": 5000, "max": 2.6, "fade": 0.5 },
+    "splashdown": { "seed": 473, "level": -18, "lowpass": 6000 },
+    "gull": { "seed": 482, "level": -23, "lowpass": 5000 },
+    "seal": { "seed": 492, "level": -18 },
+    "bell": { "seed": 502, "level": -20, "lowpass": 7000 }
   },
-  "bgm": {"town": {"seed": 2026}, "parade": {"seed": 4027}, "invasion": {"seed": 5027}, "recovery": {"seed": 6027}, "battle": {"seed": 7026}}
+  "bgm": {"town": {"seed": 2026}, "parade": {"seed": 4027}, "invasion": {"seed": 5027}, "recovery": {"seed": 6027}, "battle": {"seed": 7026}, "top": {"seed": 8026}, "port": {"seed": 9027}, "tako": {"seed": 9127}, "portwork": {"seed": 9226}, "portparade": {"seed": 9327}}
 }

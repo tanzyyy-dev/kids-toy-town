@@ -6,12 +6,13 @@
 出力: .audio-work/loops.json
 """
 import json, pathlib, subprocess
+from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 RAW = ROOT / ".audio-work/raw"
 SR, HOP, WIN = 22050, 512, 2048
-MIN_LEN = {"town": 56, "animal": 34, "parade": 28, "invasion": 30, "recovery": 52, "battle": 38}
+MIN_LEN = {"town": 56, "animal": 34, "parade": 28, "invasion": 30, "recovery": 52, "battle": 38, "top": 34, "port": 52, "tako": 30, "portwork": 52, "portparade": 28}
 
 
 def features(path):
@@ -30,8 +31,7 @@ def features(path):
     return f, np.sqrt((frames ** 2).mean(1))
 
 
-result = {}
-for path in sorted(RAW.glob("bgm-*.wav")):
+def search(path):
     _, name, seed = path.stem.split("-")
     f, rms = features(path)
     sec = SR / HOP
@@ -50,6 +50,13 @@ for path in sorted(RAW.glob("bgm-*.wav")):
             c = float((a * b).sum() / (an * np.linalg.norm(b) + 1e-9))
             if c > best[0]:
                 best = (c, s / sec, (e - s) / sec)
-    result.setdefault(name, []).append({"seed": int(seed), "score": round(best[0], 4), "start": round(best[1], 4), "length": round(best[2], 4)})
-    print(name, seed, result[name][-1], flush=True)
-(ROOT / ".audio-work/loops.json").write_text(json.dumps(result, indent=2))
+    return name, {"seed": int(seed), "score": round(best[0], 4), "start": round(best[1], 4), "length": round(best[2], 4)}
+
+
+if __name__ == "__main__":
+    result = {}
+    with ProcessPoolExecutor(6) as pool:
+        for name, found in pool.map(search, sorted(RAW.glob("bgm-*.wav"))):
+            result.setdefault(name, []).append(found)
+            print(name, found, flush=True)
+    (ROOT / ".audio-work/loops.json").write_text(json.dumps(result, indent=2))

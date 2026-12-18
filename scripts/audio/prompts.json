@@ -28,7 +28,18 @@
     "builddone": {"seconds": 4, "seeds": [291, 292, 293], "prompt": "Happy building complete jingle, bright marimba and soft bells ta-da, cute game sound effect, gentle"},
     "surrender": {"seconds": 4, "seeds": [301, 302, 303], "prompt": "Funny cartoon defeated sigh, descending muted trombone wah wah wah, cute and gentle, no speech"},
     "fanfare": {"seconds": 5, "seeds": [311, 312, 313], "prompt": "Joyful victory fanfare, small toy brass band and glockenspiel, bright short triumphant, gentle volume"},
-    "rest": {"seconds": 5, "seeds": [321, 322, 323], "prompt": "Soft lullaby music box phrase, slow calm gentle goodnight chime, warm"}
+    "rest": {"seconds": 5, "seeds": [321, 322, 323], "prompt": "Soft lullaby music box phrase, slow calm gentle goodnight chime, warm"},
+    "waves": {"seconds": 6, "seeds": [401, 402, 403], "prompt": "Gentle small ocean waves lapping against a harbor wall, calm and soothing, soft, no music, no speech"},
+    "shiphorn": {"seconds": 3, "seeds": [411, 412, 413, 414], "prompt": "Cute toy ship horn, single soft round low toot, friendly foghorn, short, no music, no speech"},
+    "shipengine": {"seconds": 4, "seeds": [421, 422, 423], "prompt": "Small toy motor boat engine puttering past on water, soft bubbling putt-putt, no music, no speech"},
+    "dock": {"seconds": 3, "seeds": [431, 432, 433], "prompt": "Small wooden boat gently bumping a pier with soft water splash, quiet rope creak, foley, no music, no speech"},
+    "winch": {"seconds": 4, "seeds": [441, 442, 443], "prompt": "Toy harbor crane winch, soft electric motor whirr with gentle ratchet clicks, playful foley, no music, no speech"},
+    "container": {"seconds": 3, "seeds": [451, 452, 453], "prompt": "Hollow toy metal boxes tumbling softly, light tin clatter, cute foley, no music, no speech"},
+    "octopus": {"seconds": 3, "seeds": [461, 462, 463, 464], "prompt": "Cute silly cartoon octopus voice, bubbly wobbly blub blub gurgle, funny and friendly, clean recording, no music, no speech"},
+    "splashdown": {"seconds": 3, "seeds": [471, 472, 473], "prompt": "Single round cartoon water splash, plop into water, cute, clean foley, no music, no speech"},
+    "gull": {"seconds": 3, "seeds": [481, 482, 483], "prompt": "A seagull calling softly twice, distant and gentle, clean recording, no music, no speech"},
+    "seal": {"seconds": 2, "seeds": [491, 492, 493, 494], "prompt": "A cute baby seal barking once, playful short honk, clean recording, no music, no speech"},
+    "bell": {"seconds": 3, "seeds": [501, 502, 503], "prompt": "Small ship bell rung twice, warm soft brass ding ding, gentle, no music, no speech"}
   },
   "bgm": {
     "town": {"seconds": 84, "bpm": 96, "seeds": [2026, 2027], "prompt": "Warm gentle instrumental background music for a miniature toy town. Soft marimba, ukulele, glockenspiel, light pizzicato strings, warm upright bass and soft brushes. Bright, calm, cozy, simple hummable melody, steady even dynamics, no vocals, no big intro or ending, loopable"},
@@ -36,6 +47,11 @@
     "parade": {"seconds": 48, "bpm": 116, "seeds": [4026, 4027], "prompt": "Cheerful tiny toy marching band parade instrumental. Piccolo, glockenspiel, soft snare drum, small brass, toy piano. Happy, light, gentle volume, steady even dynamics, no vocals, loopable"},
     "invasion": {"seconds": 54, "bpm": 120, "seeds": [5026, 5027], "prompt": "Comical sneaky instrumental music for a silly clumsy giant toy monster visiting a toy town. Tuba, bassoon, pizzicato strings, woodblock, muted trombone, playful and funny, not scary, steady even dynamics, no vocals, loopable"},
     "recovery": {"seconds": 84, "bpm": 112, "seeds": [6026, 6027], "prompt": "Uplifting cheerful instrumental music for rebuilding a toy town together. Ukulele, marimba, hand claps, glockenspiel, light bass and shakers, optimistic teamwork feeling, simple melody, steady even dynamics, no vocals, loopable"},
-    "battle": {"seconds": 66, "bpm": 132, "seeds": [7026, 7027], "prompt": "Brave playful instrumental music, toy heroes team up, light marching snare, xylophone, small brass, pizzicato strings, energetic and fun, not scary, steady even dynamics, no vocals, loopable"}
+    "battle": {"seconds": 66, "bpm": 132, "seeds": [7026, 7027], "prompt": "Brave playful instrumental music, toy heroes team up, light marching snare, xylophone, small brass, pizzicato strings, energetic and fun, not scary, steady even dynamics, no vocals, loopable"},
+    "top": {"seconds": 60, "bpm": 104, "seeds": [8026, 8027], "prompt": "Warm inviting instrumental music for opening a toy box and choosing a toy world. Celesta, glockenspiel, ukulele, soft pizzicato strings, light shaker, curious and happy, simple melody, steady even dynamics, no vocals, loopable"},
+    "port": {"seconds": 84, "bpm": 92, "seeds": [9026, 9027], "prompt": "Relaxed sunny instrumental background music for a miniature toy harbor town. Accordion, ukulele, soft steel drum, marimba, gentle upright bass, brushed drums, breezy swaying seaside feeling, simple hummable melody, steady even dynamics, no vocals, loopable"},
+    "tako": {"seconds": 54, "bpm": 118, "seeds": [9126, 9127], "prompt": "Comical bubbly instrumental music for a silly giant toy octopus playing pranks in a harbor. Tuba, bass clarinet, vibraslap, xylophone, wobbly slide whistle, pizzicato strings, mischievous and funny, not scary, steady even dynamics, no vocals, loopable"},
+    "portwork": {"seconds": 84, "bpm": 114, "seeds": [9226, 9227], "prompt": "Uplifting cheerful instrumental work song for rebuilding a toy harbor together. Accordion, ukulele, hand claps, marimba, tin whistle, stomping bass drum softly, optimistic sea shanty feeling, simple melody, steady even dynamics, no vocals, loopable"},
+    "portparade": {"seconds": 48, "bpm": 118, "seeds": [9326, 9327], "prompt": "Joyful toy boat parade instrumental. Small brass band, tin whistle, accordion, snare drum, glockenspiel, festive seaside celebration, gentle volume, steady even dynamics, no vocals, loopable"}
   }
 }
