@@ -40,6 +40,9 @@ for name, p in picks["se"].items():
     x = x[max(0, on[0] - int(0.012 * SR)):on[-1] + int(0.05 * SR)]
     if "max" in p:
         x = x[:int(p["max"] * SR)]
+    if "drive" in p:
+        # 低すぎてスマートフォンで聞こえない音に、倍音を足す
+        x = np.tanh(x / np.abs(x).max() * p["drive"])
     fi, fo = int(0.006 * SR), min(len(x) // 3, int(p.get("fade", 0.08) * SR))
     x[:fi] *= np.linspace(0, 1, fi)[:, None]
     x[-fo:] *= (np.cos(np.linspace(0, np.pi, fo)) * 0.5 + 0.5)[:, None]

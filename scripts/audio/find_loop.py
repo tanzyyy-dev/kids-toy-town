@@ -11,7 +11,7 @@ import numpy as np
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 RAW = ROOT / ".audio-work/raw"
 SR, HOP, WIN = 22050, 512, 2048
-MIN_LEN = {"town": 56, "animal": 34, "parade": 28}
+MIN_LEN = {"town": 56, "animal": 34, "parade": 28, "invasion": 30, "recovery": 52, "battle": 38}
 
 
 def features(path):

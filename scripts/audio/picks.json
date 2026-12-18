@@ -15,7 +15,20 @@
     "helicopter": { "seed": 131, "level": -21, "max": 3.2, "fade": 1 },
     "train": { "seed": 142, "level": -19 },
     "duck": { "seed": 152, "level": -18 },
-    "splash": { "seed": 161, "level": -22, "max": 2.4, "fade": 0.8 }
+    "splash": { "seed": 161, "level": -22, "max": 2.4, "fade": 0.8 },
+    "roar": { "seed": 202, "level": -18, "lowpass": 4500, "max": 2.6, "fade": 0.5 },
+    "stomp": { "seed": 212, "level": -17, "drive": 5, "max": 0.9, "fade": 0.3 },
+    "tumble": { "seed": 222, "level": -20, "lowpass": 6000 },
+    "getup": { "seed": 231, "level": -18 },
+    "cheer": { "seed": 242, "level": -19, "lowpass": 7000, "fade": 0.5 },
+    "fire": { "seed": 253, "level": -23, "lowpass": 6000, "max": 2.4, "fade": 0.6 },
+    "bucket": { "seed": 261, "level": -20, "lowpass": 7000 },
+    "rescue": { "seed": 273, "level": -17 },
+    "buildstart": { "seed": 281, "level": -20, "lowpass": 7000, "max": 2.3, "fade": 0.2 },
+    "builddone": { "seed": 291, "level": -17 },
+    "surrender": { "seed": 301, "level": -18, "lowpass": 6000, "max": 3.2, "fade": 0.5 },
+    "fanfare": { "seed": 312, "level": -16, "max": 4.2, "fade": 0.8 },
+    "rest": { "seed": 321, "level": -20, "lowpass": 5000, "fade": 1 }
   },
-  "bgm": { "town": { "seed": 2026 }, "animal": { "seed": 3026 }, "parade": { "seed": 4027 } }
+  "bgm": {"town": {"seed": 2026}, "parade": {"seed": 4027}, "invasion": {"seed": 5027}, "recovery": {"seed": 6027}, "battle": {"seed": 7026}}
 }
