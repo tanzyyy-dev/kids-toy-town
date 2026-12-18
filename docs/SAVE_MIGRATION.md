@@ -1,13 +1,25 @@
 # セーブデータと移行
 
-## 現在の形式（version 2）
+## 現在の形式（version 3）
 
 localStorage の `kotokoto-town:save` に、JSONで保存します。型は [save.ts](../src/persistence/save.ts) の `SaveData` です。
 
-- **全体で共通**：コイン、最後にコインを配った日、音の設定、遊ぶ時間と休憩
-- **マップごと**（`maps[マップID]`）：フェーズ、施設のレベル、残っている事件、支払い済みの事件、街に加わったもの、回数の記録
+- **全体で共通**：コイン、最後にコインを配った日、音の設定、遊ぶ時間と休憩、最後に遊んだマップ（`mapId`）
+- **マップごと**（`maps[マップID]`）：遊んだことがあるか、フェーズ、施設のレベル、残っている事件、途中の作業とその進み具合、支払い済みの事件、街に加わったもの、回数の記録
 
 読めない項目は、その項目だけを初期値に戻します。JSON全体が壊れていても、新しい街として起動します。
+
+## version 2 からの移行
+
+version 2 は、はじめから `maps.kotokoto` に進み具合を入れていました。そのため、何も捨てず、動かさず、足りない項目だけを足します（[migrations/v2.ts](../src/persistence/migrations/v2.ts)）。
+
+| 足すもの | 値 |
+|---|---|
+| `maps.kotokoto.played` | 少しでも進んでいれば `true` |
+| `maps.kotokoto.work` | 空（途中の作業は、version 2 では保存していなかった） |
+| `maps.minato` | 未プレイの初期値 |
+
+コイン、施設、フェーズ、残っている事件、支払い済みの印、勝った回数、配布日、音の設定、遊ぶ時間と休憩は、そのまま引きつぎます。元のデータの写しは `kotokoto-town:save-v2` に残します。
 
 ## version 1 からの移行
 
@@ -29,13 +41,15 @@ localStorage の `kotokoto-town:save` に、JSONで保存します。型は [sav
 
 ### 二重に移行しないために
 
-変換は入力だけで決まり、結果をすぐ version 2 として保存します。2回目からは version 2 として読むので、差額がもう一度返ることはありません。元のデータは `kotokoto-town:save-v1` に写しを残します（「記録の初期化」で消えます）。
+変換は入力だけで決まり、結果をすぐ最新の版として保存します。2回目からは最新の版として読むので、差額がもう一度返ることはありません。元のデータは `kotokoto-town:save-v1` に写しを残します（「記録の初期化」で消えます）。
 
-**旧版へは戻せません。** 旧版のページで version 2 の記録を読む動作は確認していません。
+**旧版へは戻せません。** 旧版のページで新しい記録を読む動作は確認していません。
 
 ## 次に形式を変えるとき
 
 1. `SAVE_VERSION` を上げる。
 2. `src/persistence/migrations/` に、前の形式から次の形式への純粋な関数を足す。
 3. `parseSave` で、古い版から順に通す。
-4. 「2回読んでも同じ結果」「壊れた値」「空の値」のテストを [session.test.ts](../src/tests/session.test.ts) か [economy.test.ts](../src/tests/economy.test.ts) に足す。
+4. 「2回読んでも同じ結果」「壊れた値」「空の値」のテストを [economy.test.ts](../src/tests/economy.test.ts)（version 1）や [maps.test.ts](../src/tests/maps.test.ts)（version 2）にならって足す。
+
+マップを足すだけなら、版を上げる必要はありません。知らなかったマップは、未プレイとして自動で加わります。

@@ -11,21 +11,22 @@
 - 見た目はすべてコードで作る。外部の画像・3Dモデル・テクスチャ・フォントは使わない。
 - 物理演算、バックエンド、実行時のAIは使わない。
 - 画面の文字は最小限にし、ひらがなを中心にする（「おうちの かたへ」の中は大人向け）。
+- **マップに優劣をつけない。** 難しさ・価格・報酬はそろえ、どのマップもはじめから選べるようにする。まだ遊べないマップは画面に出さない。
 - 既存の玩具の名称・ロゴ・デザインを真似しない。
 
 ## コマンド
 
 ```bash
-npm run dev         # http://localhost:5173/?debug&seed=1
+npm run dev         # http://localhost:5173/?debug&seed=1（&map=minato を付けると、TOPを通らずに始まる）
 npm run typecheck
 npm test                                          # 一部だけなら npx vitest run play session
 npm run test:e2e
 npm run build && npm run build:e2e                # 次の2つの前に必要
-npm run perf -- pc                                # ほかに phone / memory
-node scripts/screenshots.mjs <出力先>             # 主要な17場面を撮る
+npm run perf -- pc minato                         # pc / phone / moves / memory。マップを省くと、ことことタウン
+node scripts/screenshots.mjs <出力先>             # 主要な38場面を撮る（2つ目の引数で絞れる。例：23-,24-）
 ```
 
-`perf` の `pc` と `phone` は、ほかの重い処理と同時に動かさないこと。
+`perf` の `pc`・`phone`・`moves` は、ほかの重い処理と同時に動かさないこと。
 
 ## 設計の約束
 
@@ -34,7 +35,10 @@ node scripts/screenshots.mjs <出力先>             # 主要な17場面を撮�
 - `src/game/sim.ts` と `src/game/systems/` に、React や Three.js を import しない。
 - 毎フレーム変わる値を React の state や zustand に入れない。
 - 乱数は `Rng` を使う（粒の散り方など、見た目だけのものは除く）。
-- 共通の時間や速さは `src/game/config/`、価格・配置・事件・ボスなどマップごとの値は `src/game/maps/<id>/` に置く。共通の処理に、施設名や座標を直接書かない。
+- 共通の時間や速さは `src/game/config/`、価格・配置・事件・ボスなどマップごとの値は `src/game/maps/<id>/` に置く。共通の処理に、施設名・座標・マップIDの分岐を直接書かない。
+- 見た目もマップごとに `maps/<id>/view.tsx` に置き、`VIEW`（`world/mapView.ts`）から使う。共通の部品から `maps/<id>` を import しない。
+- 動いている街は、いつも1つだけ。`MAP` は動いている間に差し替わるので、値をモジュールの先頭で計算して持たない（必要なら `perMap` を使う）。
+- 船は `SeaSystem` に任せる。水の範囲（`sea.water`）から出さない。
 - 現在時刻は `clock.now()` だけを使う。遊ぶ時間と休憩は絶対時刻で計算する。
 - フェーズの移り方は `core/phase.ts` だけで決める。
 - セーブは `store.mutate` を通す（ほかのタブの変更を消さないため）。報酬は事件のIDごとに1回だけ。
@@ -49,7 +53,7 @@ node scripts/screenshots.mjs <出力先>             # 主要な17場面を撮�
 
 テストの成功だけで、見た目が良いと判断しない。PC・縦画面・横画面のスクリーンショットを実際に見る。
 
-`?debug` を付けると、フェーズ・事件・施設・時刻・コインを操作できる。開発版とE2E版では `window.__town`（シミュレーション）、`__view`（カメラ）、`__game`（保存データ）、`__debug`（`level` / `maxAll` / `at(分)`）、`__clock` も使える。本番ビルドには入らない。
+`?debug` を付けると、フェーズ・事件・施設・時刻・コインを操作できる。開発版とE2E版では `window.__town`（シミュレーション）、`__view`（カメラ）、`__game`（保存データ）、`__debug`（`level` / `maxAll` / `at(分)`）、`__go(マップID か null)`、`__audio`、`__clock` も使える。本番ビルドには入らない。
 
 ## 注意
 
@@ -57,6 +61,7 @@ node scripts/screenshots.mjs <出力先>             # 主要な17場面を撮�
 - Playwright は、開発環境に入っていたブラウザに合わせて 1.65.1 に固定している。上げるときは `npx playwright install` が必要。
 - 同じプロジェクトで `vite preview` を2つ同時に起動できないため、E2Eは `scripts/serve.mjs` を使う。
 - 購入ボタンはコイン不足のとき `aria-disabled` になる。Playwright で押すには `force: true` が必要。
+- Playwright の `waitForSelector` は要素をつかんだまま放さない。メモリを測るときに使うと、片づけ漏れに見える。
 - `main` への push は、そのまま GitHub Pages への公開になる。
 - push・公開・リモート設定の変更は、所有者の許可を得てから行う。
 - モデルの重み、`.audio-work/`、ローカルの絶対パス、個人情報をコミットしない。
