@@ -201,7 +201,8 @@ version 5 で、やまタウンも含めて測りました（8秒に1回触る�
 | 施設のありがたみ | `workRate` |
 | 平和な街のにぎやかさ | `peace.trickle`、`peace.maxOpen` |
 | おてつだいの回数・待つ時間 | `peace.job` |
-| 休憩明けの再襲来までの時間 | `peace.returnAfter` |
+| 再襲来までの、平和な街を眺める時間 | `peace.returnAfter` |
+| 4つをクリアしたあとの、ボスの来る時間帯・ニュースを出しておく時間 | `visits` |
 | 再戦の長さ | `boss.battle` |
 
 変えたら `npx vitest run play port airport mountain long --disable-console-intercept` で、上の表の数字が出ます。`play-12`・`port-12`・`airport-12`・`mountain-12` は10〜15分の範囲もテストしています。**片方のマップだけ値段や時間を変えないでください。**

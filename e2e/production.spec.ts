@@ -21,7 +21,7 @@ test('本番ビルド：そらタウンも遊べる', async ({ page }) => {
 test('本番ビルド：デバッグのコードは入っておらず、?debug でも休憩を飛ばせない', async ({ page }) => {
   const files = readdirSync('dist/assets').filter((f) => /\.(js|css)$/.test(f)), code = files.map((f) => readFileSync(`dist/assets/${f}`, 'utf8')).join('\n');
   expect(files.filter((f) => /debug/i.test(f))).toEqual([]);
-  for (const word of ['セッションリセット', '休憩解除', 'debug-toggle', 'debug-clock', '__town', '__go', '__debug', '__clock', 'debug-voice', '割りこむ', 'きょうは、どこであそぶ']) expect(code.includes(word), word).toBe(false);
+  for (const word of ['セッションリセット', '休憩解除', '予定を作り直す', 'debug-visits', 'debug-toggle', 'debug-clock', '__town', '__go', '__debug', '__clock', 'debug-voice', '割りこむ', 'きょうは、どこであそぶ']) expect(code.includes(word), word).toBe(false);
   await page.goto('/?debug'); await page.getByTestId('map-kotokoto').click(); await ready(page);
   await page.evaluate(() => { const k = 'kotokoto-town:save', s = JSON.parse(localStorage.getItem(k)!), past = 31 * 60_000; for (const t of ['startedAt', 'endsAt', 'restUntil']) s.session[t] -= past; localStorage.setItem(k, JSON.stringify(s)); });
   await page.reload();

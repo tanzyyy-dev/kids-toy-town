@@ -46,6 +46,7 @@ node scripts/screenshots.mjs <出力先>             # 主要な87場面を撮�
 - 坂の高さ（`MAP.ground`）は描画だけで使う。経路や距離は平らなまま計算する。
 - `wreck` に、`rescue` 以外の人の事件を入れない。助けに行く人がいなくなる。
 - 現在時刻は `clock.now()` だけを使う。遊ぶ時間と休憩は絶対時刻で計算する。
+- 全マップをクリアしたあとのボスの再襲来は、予定を `session.visits`（`core/visits.ts`）に持ち、`store.settleVisits` だけで街に反映する。いない街は記録だけを変え、動かさない。緊急ニュースは `claimAlert` で1つの襲来に1回だけ。30分の終わりの襲来とは別のもの（[SESSION_MANAGEMENT.md](docs/SESSION_MANAGEMENT.md#ワールドの再襲来)）。
 - フェーズの移り方は `core/phase.ts` だけで決める。
 - 声は `VoiceGuide`（`audio/voice.ts`）に任せる。`sim` からは `news` で出来事だけを伝える。時間だけで鳴る声や、休憩中に繰り返す声を足さない（[AUDIO_GENERATION.md](docs/AUDIO_GENERATION.md)）。
 - セーブは `store.mutate` を通す（ほかのタブの変更を消さないため）。報酬は事件のIDごとに1回だけ。
