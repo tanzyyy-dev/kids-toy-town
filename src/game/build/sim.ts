@@ -77,6 +77,8 @@ const LIFT_SEC = 0.45;
 const SWING_SEC = 0.72;
 const LOWER_SEC = 0.52;
 const SNAP_SEC = 0.18;
+const TIDY_AFTER = 3;
+const TIDY_SEC = 1.4;
 const MAX_TRUCK_LOAD = 10;
 const LIFT_HEIGHT = 9.5;
 
@@ -100,6 +102,9 @@ export class BuildSiteSim {
 
   /** 段階完成のお祝い状態 */
   celebrating: { stage: number; t: number; duration: number } | null = null;
+
+  /** 大完成のあとの片づけ。0: 工事中 … 1: クレーンも資材置き場もない、作品を眺める場所 */
+  tidy = 0;
 
   /** 完成作品のインタラクティブなギミック状態 */
   gimmick = {
@@ -166,6 +171,7 @@ export class BuildSiteSim {
 
     // 起動時に未再生の完成演出があれば後で手動/自動確認できるよう、ここでは進行率だけ記録
     const ws = bridge.get();
+    if (this.finished(ws)) this.tidy = 1; // もう大完成しているなら、はじめから片づいている
     const curBlocks = def.stages[ws.stage]?.blocks ?? [];
     const placedSet = new Set(ws.placed);
     this.lastAnnouncedPct = curBlocks.length > 0 ? Math.floor((curBlocks.filter((b) => placedSet.has(b.id)).length / curBlocks.length) * 100) : 0;
@@ -176,6 +182,21 @@ export class BuildSiteSim {
     return () => { this.listeners.delete(fn); };
   }
   private emit(e: BuildEvent) { for (const fn of this.listeners) fn(e); }
+
+  private finished(ws = this.bridge.get()) { return ws.completedStages.includes(this.def.stages.length - 1); }
+  /** 大完成したら、最後の作業とお祝いの始まりを見せてから、ひと息で片づける */
+  private tidyUp(dt: number) {
+    const done = this.finished();
+    if (!done) { this.tidy = 0; return; }
+    if (this.tidy >= 1 || this.state !== 'idle' || this.truck.visible || (this.celebrating && this.celebrating.t < TIDY_AFTER)) return;
+    if (this.tidy === 0) {
+      const { craneAt, unloadAt } = this.def.site;
+      for (const [x, z] of [craneAt, unloadAt]) this.emit({ type: 'fx', kind: 'puff', x, y: 0.8, z, n: 12 });
+      this.emit({ type: 'sfx', name: 'repair', volume: 0.6 });
+      for (const w of this.workers) w.cheer = 1;
+    }
+    this.tidy = Math.min(1, this.tidy + dt / TIDY_SEC);
+  }
 
   private angleTo(x: number, z: number) {
     const [cx, cz] = this.def.site.craneAt;
@@ -407,6 +428,8 @@ export class BuildSiteSim {
       }
     }
 
+    this.tidyUp(dt);
+
     // ギミック補間
     const gm = this.gimmick;
     gm.gateAngle = damp(gm.gateAngle, gm.gateOpen ? 1.25 : 0, 5, dt);
@@ -445,7 +468,7 @@ export class BuildSiteSim {
     for (const w of this.workers) {
       w.bob += dt * (w.cheer > 0 ? 11 : this.state === 'idle' ? 2.5 : 5.5);
       w.cheer = Math.max(0, w.cheer - dt * 0.45);
-      const targetAngle = this.activeId
+      const targetAngle = this.activeId || this.tidy > 0
         ? Math.atan2(this.def.site.origin[0] - w.x, this.def.site.origin[1] - w.z)
         : Math.atan2(this.def.site.unloadAt[0] - w.x, this.def.site.unloadAt[1] - w.z);
       w.heading = this.lerpAngle(w.heading, targetAngle, Math.min(1, dt * 4));

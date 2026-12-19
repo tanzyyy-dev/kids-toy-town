@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { C } from '../../config/palette';
 import { Kit, once, roundRect } from '../../models/kit';
 import type { BlockShape, BuildSiteLayout } from '../types';
+import { addBaseDecor } from './siteDecor';
 
 const PI = Math.PI;
 const W = '#ffffff';
@@ -214,11 +215,6 @@ export const buildSiteGroundModel = (site: BuildSiteLayout) =>
         k.cyl(0.14, 0.18, 0.45, C.dark, [lx, 0.22, lz], { seg: 10 })
           .ball(0.18, '#7cc4ff', [lx, 0.54, lz], { glow: 'always', lo: true });
       }
-      // 小さな植栽（角の緑）
-      for (const [bx, bz, s] of [[-13.2, -10.8, 0.95], [13.2, -10.8, 0.9], [13.6, 10.6, 0.85]] as const) {
-        k.cyl(0.16 * s, 0.22 * s, 0.8 * s, C.brown, [bx, 0.4 * s, bz], { seg: 10 })
-          .ball(0.75 * s, C.leafA, [bx, 1.1 * s, bz], { rough: 0.82 });
-      }
     } else if (site.theme === 'dino') {
       // 恐竜パークの土の散策広場と緑の丘
       k.slab(roundRect(21.6, 17.6, 2.4, ox, oz + 0.4), 0.08, '#d9e6a8', 0.03, { rough: 0.9 });
@@ -229,56 +225,12 @@ export const buildSiteGroundModel = (site: BuildSiteLayout) =>
       // 北西の小さな岩の段丘（滝の下受け）
       k.cyl(2.2, 2.8, 1.1, '#a9998a', [ox - 5.2, 0.55, oz - 4.8], { seg: 12 });
       k.cyl(1.4, 1.9, 1.4, '#b8a898', [ox - 5.8, 1.2, oz - 5.4], { seg: 10 });
-      // まわりの丸い木・しだの株・花
-      const trees: readonly (readonly [number, number, number, string])[] = [
-        [11.8, -9.8, 1.15, C.leafA], [13.5, -6.5, 0.95, '#6ed374'], [12.4, -1.8, 0.9, C.leafB],
-        [12.6, 7.6, 1.0, C.leafA], [10.4, 11.4, 0.85, '#6ed374'],
-        [-12.8, -8.8, 1.1, C.leafA], [-11.5, -10.6, 0.9, '#6ed374'],
-        [6.5, -11.5, 1.0, C.leafA], [-3.2, -11.8, 0.9, '#6ed374'],
-      ];
-      for (const [bx, bz, s, col] of trees) {
-        k.cyl(0.2 * s, 0.26 * s, 1.05 * s, C.brown, [bx, 0.5 * s, bz], { seg: 10 })
-          .ball(0.9 * s, col, [bx, 1.35 * s, bz], { rough: 0.82 })
-          .ball(0.55 * s, '#8be080', [bx + 0.35 * s, 1.6 * s, bz - 0.2 * s], { lo: true, rough: 0.82 });
-      }
-      // 園内の木の柵（外周東）
-      for (let i = 0; i < 6; i++) {
-        const fx = 11.0;
-        const fz = -5 + i * 2.0;
-        k.box(0.22, 0.72, 0.22, '#a9714a', [fx, 0.36, fz], 0.04);
-        if (i < 5) k.box(0.12, 0.16, 2.0, '#c98d5b', [fx, 0.48, fz + 1.0], 0.03);
-      }
     } else {
       // castle（既存ことことタウンのまま維持）
       k.slab(roundRect(15.6, 15.6, 1.8, ox, oz + 0.5), 0.08, '#efe3c6', 0.04, { rough: 0.9 });
       for (let i = -3; i <= 3; i++) {
         k.cube(0.32, 0.09, 0.32, '#ffd24a', [i * 2.1, 0.09, -6.95]);
         k.cube(0.32, 0.09, 0.32, '#ffd24a', [i * 2.1, 0.09, 7.95]);
-      }
-      const bushes: readonly (readonly [number, number, number, string])[] = [
-        [11.8, -9.8, 1.15, C.leafA], [13.5, -6.5, 0.95, '#6ed374'], [12.4, -1.8, 0.9, C.leafB],
-        [12.6, 7.6, 1.0, C.leafA], [10.4, 11.4, 0.85, '#6ed374'],
-        [-12.8, -8.8, 1.1, C.leafA], [-11.5, -10.6, 0.9, '#6ed374'],
-        [-13.5, 11.2, 0.95, C.leafB], [6.5, -11.5, 1.0, C.leafA], [-3.2, -11.8, 0.9, '#6ed374'],
-      ];
-      for (const [bx, bz, s, col] of bushes) {
-        k.cyl(0.18 * s, 0.24 * s, 0.95 * s, C.brown, [bx, 0.45 * s, bz], { seg: 10 })
-          .ball(0.85 * s, col, [bx, 1.25 * s, bz], { rough: 0.82 })
-          .ball(0.55 * s, '#8be080', [bx + 0.35 * s, 1.5 * s, bz - 0.2 * s], { lo: true, rough: 0.82 });
-      }
-      const flowers: readonly (readonly [number, number])[] = [
-        [9.5, 9.8], [10.2, 9.2], [9.8, 10.6], [-9.2, 11.0], [-8.4, 11.5], [9.8, -7.8], [-9.8, -7.6],
-      ];
-      const fCols = [C.pink, C.yellow, C.white, '#a9def5'];
-      flowers.forEach(([fx, fz], i) => {
-        k.ball(0.14, fCols[i % fCols.length]!, [fx, 0.14, fz], { lo: true });
-        k.ball(0.06, C.yellow, [fx, 0.24, fz], { lo: true });
-      });
-      for (let i = 0; i < 6; i++) {
-        const fx = 10.5;
-        const fz = -5 + i * 2.0;
-        k.box(0.18, 0.65, 0.18, C.white, [fx, 0.32, fz], 0.04);
-        if (i < 5) k.box(0.1, 0.14, 2.0, i % 2 === 0 ? C.red : C.yellow, [fx, 0.45, fz + 1.0], 0.03);
       }
     }
 
@@ -304,7 +256,32 @@ export const buildSiteGroundModel = (site: BuildSiteLayout) =>
       .box(2.15, 0.45, 5.1, '#ff8a65', [gx, 2.45, gz], 0.12)
       .box(0.5, 1.65, 3.4, '#4a5164', [gx + (tx < 0 ? 0.78 : -0.78), 0.82, gz], 0.04);
 
+    addBaseDecor(k, site);
+    return k.build();
+  });
+
+/** 工事のあいだだけある物（荷降ろし場・安全コーン・クレーンの台座・仮の柵）。大完成したら片づける */
+export const siteGearModel = (site: BuildSiteLayout) =>
+  once(`bsite-gear:${site.theme}`, () => {
+    const k = new Kit();
+    if (site.theme === 'castle') {
+      for (let i = 0; i < 6; i++) {
+        const fx = 10.5;
+        const fz = -5 + i * 2.0;
+        k.box(0.18, 0.65, 0.18, C.white, [fx, 0.32, fz], 0.04);
+        if (i < 5) k.box(0.1, 0.14, 2.0, i % 2 === 0 ? C.red : C.yellow, [fx, 0.45, fz + 1.0], 0.03);
+      }
+    } else if (site.theme === 'dino') {
+      // 園内の木の柵（外周東）
+      for (let i = 0; i < 6; i++) {
+        const fx = 11.0;
+        const fz = -5 + i * 2.0;
+        k.box(0.22, 0.72, 0.22, '#a9714a', [fx, 0.36, fz], 0.04);
+        if (i < 5) k.box(0.12, 0.16, 2.0, '#c98d5b', [fx, 0.48, fz + 1.0], 0.03);
+      }
+    }
     // 荷降ろし場（パレット＆安全コーン）
+    const [ux, uz] = site.unloadAt;
     k.slab(roundRect(3.4, 3.2, 0.4, ux, uz), 0.09, '#f0d8a8', 0.04, { rough: 0.85 });
     k.box(2.5, 0.16, 2.3, '#d99c61', [ux, 0.14, uz], 0.04);
     for (const s of [-0.9, 0, 0.9]) k.box(2.5, 0.06, 0.18, '#b57b43', [ux, 0.25, uz + s], 0.02);
@@ -322,7 +299,6 @@ export const buildSiteGroundModel = (site: BuildSiteLayout) =>
         k.box(0.6, 0.46, 0.6, '#ffcf3a', [kx + sx, 0.24, kz + sz], 0.08);
       }
     }
-
     return k.build();
   });
 

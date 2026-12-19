@@ -6,7 +6,8 @@ const PI = Math.PI;
 /** 道路の表面の高さ。車と動物はこの上に乗る */
 export const ROAD_Y = 0.12;
 
-export const treeModel = (type: 0 | 1) => once(`tree${type}`, () => {
+/** 街の木。0: 赤い実のなる丸い木、1: とがった木 */
+export const treeKit = (type: 0 | 1): Kit => {
   const k = new Kit();
   k.cyl(0.15, 0.2, 0.95, C.brown, [0, 0.46, 0], { seg: 12, rough: 0.7 });
   if (type === 0) {
@@ -15,8 +16,9 @@ export const treeModel = (type: 0 | 1) => once(`tree${type}`, () => {
   } else {
     k.cyl(0.3, 1, 0.95, C.leafB, [0, 1.25, 0], { seg: 18, rough: 0.6 }).cyl(0.2, 0.8, 0.85, '#48b77e', [0, 1.85, 0], { seg: 18, rough: 0.6 }).cyl(0.03, 0.58, 0.85, '#54c48a', [0, 2.45, 0], { seg: 18, rough: 0.6 });
   }
-  return k.build();
-});
+  return k;
+};
+export const treeModel = (type: 0 | 1) => once(`tree${type}`, () => treeKit(type).build());
 
 /** 机の上に置いてある、ほかのおもちゃ（拡張建築エリアがある向き側の物を避ける） */
 export const tableToys = (extDir: 'none' | 'east' | 'north' = 'none') => once(`tableToys:${extDir}`, () => {

@@ -2,10 +2,10 @@ import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { C } from '../../config/palette';
-import { particleMaterial, plastic } from '../../models/materials';
+import { blobMaterial, nightUniform, particleMaterial, plastic } from '../../models/materials';
 import { peopleParts } from '../../models/people';
 import { wheelGeometry } from '../../models/vehicles';
-import { clamp, clamp01, damp } from '../../../utils/math';
+import { clamp, clamp01, damp, smooth } from '../../../utils/math';
 import { findBlock } from '../index';
 import { blocksUpToStage } from '../logic';
 import { LANES, laneAt } from '../paths';
@@ -20,8 +20,10 @@ import {
   drawbridgeGeo,
   flagGeo,
   miniFloatGeo,
+  siteGearModel,
   unownedLotGeo,
 } from './blockModels';
+import { doneDecorModel, lampSpots } from './siteDecor';
 import { DinoGimmicks, ShipGimmicks, SpaceGimmicks } from './themeGimmicks';
 
 const SHAPES: readonly BlockShape[] = ['brick', 'slab', 'arch', 'cone', 'turret', 'battlement', 'prow', 'cabin', 'rail', 'funnel', 'lifeboat'];
@@ -112,7 +114,7 @@ function CraneAndTruck({ sim, def }: { sim: BuildSiteSim; def: BuildWorkDef }) {
   const craneM = useMemo(() => buildSiteCraneModel(mastH), [mastH]);
   const truckM = useMemo(buildTruckModel, []);
   const wheelGeo = useMemo(wheelGeometry, []);
-  const jibRef = useRef<THREE.Group>(null);
+  const craneRef = useRef<THREE.Group>(null), jibRef = useRef<THREE.Group>(null);
   const trolleyRef = useRef<THREE.Group>(null);
   const cableRef = useRef<THREE.Mesh>(null);
   const hookRef = useRef<THREE.Group>(null);
@@ -129,6 +131,8 @@ function CraneAndTruck({ sim, def }: { sim: BuildSiteSim; def: BuildWorkDef }) {
 
   useFrame(() => {
     const c = sim.crane;
+    // 大完成したら、クレーンは小さくたたまれていなくなる
+    if (craneRef.current) { craneRef.current.visible = sim.tidy < 1; craneRef.current.scale.setScalar(Math.max(0.001, 1 - smooth(sim.tidy * 1.6))); }
     if (jibRef.current) jibRef.current.rotation.y = c.yaw;
     if (trolleyRef.current) trolleyRef.current.position.set(0, 0.1, clamp(c.reach, 1.5, 17.2));
     const drop = Math.max(0.4, craneTopY - c.hookY);
@@ -195,7 +199,7 @@ function CraneAndTruck({ sim, def }: { sim: BuildSiteSim; def: BuildWorkDef }) {
   const [kx, kz] = def.site.craneAt;
   return (
     <>
-      <group position={[kx, 0.08, kz]}>
+      <group ref={craneRef} position={[kx, 0.08, kz]}>
         <mesh geometry={craneM.mast} {...SOLID} />
         <group ref={jibRef} position={[0, mastH + 0.35, 0]}>
           <mesh geometry={craneM.jib} {...SOLID} />
@@ -230,12 +234,13 @@ function CraneAndTruck({ sim, def }: { sim: BuildSiteSim; def: BuildWorkDef }) {
 /** 現場で応援したり働くおもちゃの作業員 */
 function Workers({ sim }: { sim: BuildSiteSim }) {
   const parts = useMemo(peopleParts, []);
-  const refs = useRef<(THREE.Group | null)[]>([]);
+  const refs = useRef<(THREE.Group | null)[]>([]), hatRefs = useRef<(THREE.Mesh | null)[]>([]), hairRefs = useRef<(THREE.Mesh | null)[]>([]);
+  const hair = useMemo(() => new THREE.MeshStandardMaterial({ color: '#7a5238', roughness: 0.6 }), []);
   const shirts = useMemo(() => ['#ff9a3d', '#3f9ee8', '#4fbf7a'].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.45 })), []);
   const hats = useMemo(() => new THREE.MeshStandardMaterial({ color: '#ffcf3a', roughness: 0.35 }), []);
   const pants = useMemo(() => new THREE.MeshStandardMaterial({ color: '#33507a', roughness: 0.55 }), []);
 
-  useEffect(() => () => { shirts.forEach((m) => m.dispose()); hats.dispose(); pants.dispose(); }, [shirts, hats, pants]);
+  useEffect(() => () => { shirts.forEach((m) => m.dispose()); hats.dispose(); hair.dispose(); pants.dispose(); }, [shirts, hats, hair, pants]);
 
   useFrame(() => {
     sim.workers.forEach((w, i) => {
@@ -244,6 +249,9 @@ function Workers({ sim }: { sim: BuildSiteSim }) {
       const hop = w.cheer > 0 ? Math.abs(Math.sin(w.bob)) * 0.45 : Math.abs(Math.sin(w.bob)) * 0.06;
       g.position.set(w.x, 0.08 + hop, w.z);
       g.rotation.y = w.heading;
+      // 工事が終わったら、ヘルメットをぬいで作品を眺める
+      const off = sim.tidy > 0.5;
+      hatRefs.current[i]!.visible = !off; hairRefs.current[i]!.visible = off;
     });
   });
 
@@ -253,7 +261,8 @@ function Workers({ sim }: { sim: BuildSiteSim }) {
         <group key={w.id} ref={(g) => { refs.current[i] = g; }} scale={1.1}>
           <mesh geometry={parts.torso} material={shirts[i % shirts.length]} castShadow />
           <mesh geometry={parts.head} position={[0, 1.32, 0]} {...SOLID} />
-          <mesh geometry={parts.hat} position={[0, 1.32, 0]} material={hats} castShadow />
+          <mesh ref={(m) => { hatRefs.current[i] = m; }} geometry={parts.hat} position={[0, 1.32, 0]} material={hats} castShadow />
+          <mesh ref={(m) => { hairRefs.current[i] = m; }} geometry={parts.hair} position={[0, 1.32, 0]} material={hair} castShadow visible={false} />
           <mesh geometry={parts.leg} position={[-0.12, 0.54, 0]} material={pants} castShadow />
           <mesh geometry={parts.leg} position={[0.12, 0.54, 0]} material={pants} castShadow />
         </group>
@@ -373,6 +382,35 @@ function CastleGimmicks({ sim, def, getSave }: { sim: BuildSiteSim; def: BuildWo
   );
 }
 
+/** 工事の物と、大完成したあとの景色を入れかえる。夜は街灯の足もとも明るくする */
+function SiteScenery({ sim, def }: { sim: BuildSiteSim; def: BuildWorkDef }) {
+  const gear = useRef<THREE.Mesh>(null), done = useRef<THREE.Mesh>(null), pools = useRef<THREE.InstancedMesh>(null);
+  const [tidied, setTidied] = useState(sim.tidy > 0);
+  const gearGeo = useMemo(() => siteGearModel(def.site), [def]);
+  const doneGeo = useMemo(() => (tidied ? doneDecorModel(def.site) : null), [def, tidied]);
+  const poolGeo = useMemo(() => new THREE.PlaneGeometry(6, 6).rotateX(-Math.PI / 2), []);
+  const poolMat = useMemo(() => { const m = blobMaterial().clone(); m.color.set('#ffca6b'); m.blending = THREE.AdditiveBlending; m.opacity = 0; return m; }, []);
+  const spots = useMemo(() => lampSpots(def.site.theme, tidied), [def, tidied]);
+  useEffect(() => { const m = new THREE.Matrix4(); spots.forEach(([x, z], i) => pools.current!.setMatrixAt(i, m.makeTranslation(x, 0.19, z))); pools.current!.instanceMatrix.needsUpdate = true; }, [spots]);
+  useEffect(() => () => { poolGeo.dispose(); poolMat.dispose(); }, [poolGeo, poolMat]);
+  useFrame(() => {
+    if (sim.tidy > 0 !== tidied) setTidied(sim.tidy > 0);
+    const g = gear.current!;
+    g.visible = sim.tidy < 1; g.scale.y = Math.max(0.001, 1 - smooth(sim.tidy * 1.8));
+    // 低いところから、ぽんと育つ
+    if (done.current) { const u = clamp01(sim.tidy * 1.7 - 0.7); done.current.scale.y = u >= 1 ? 1 : Math.max(0.001, smooth(u) + Math.sin(u * Math.PI) * 0.12); }
+    const p = pools.current!;
+    p.visible = nightUniform.value > 0.05; poolMat.opacity = nightUniform.value * 0.5;
+  });
+  return (
+    <>
+      <mesh ref={gear} geometry={gearGeo} {...SOLID} visible={sim.tidy < 1} />
+      {doneGeo && <mesh ref={done} geometry={doneGeo} {...SOLID} />}
+      <instancedMesh key={spots.length} ref={pools} args={[poolGeo, poolMat, spots.length]} frustumCulled={false} renderOrder={2} visible={false} />
+    </>
+  );
+}
+
 /** 建築現場のパーティクル（星・紙吹雪・花火・しぶき・土けむり） */
 function BuildParticles({ sim }: { sim: BuildSiteSim }) {
   const geo = useMemo(() => new THREE.IcosahedronGeometry(0.24, 1), []);
@@ -489,7 +527,8 @@ export function BuildWorld({
         <mesh geometry={unownedGeo} material={plastic} receiveShadow />
       ) : (
         <>
-          <mesh geometry={groundGeo} material={plastic} receiveShadow />
+          <mesh geometry={groundGeo} {...SOLID} />
+          <SiteScenery sim={sim} def={def} />
           <PlacedBlocks sim={sim} def={def} getSave={getSave} />
           {def.site.theme === 'ship' ? (
             <ShipGimmicks sim={sim} def={def} getSave={getSave} />

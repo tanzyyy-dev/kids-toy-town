@@ -135,13 +135,14 @@ export const signModel = () => once('sign', () => {
   for (const z of [0.15, -0.15]) k.box(0.36, 0.44, 0.05, C.red, [-0.08, 2.66, z], 0.06).box(0.22, 0.14, 0.07, C.white, [-0.08, 2.76, z], 0.02).torus(0.12, 0.035, C.red, [0.16, 2.66, z], { arc: PI, rot: [0, 0, -PI / 2] });
   return k.build();
 });
-export const lampModel = () => once('lamp', () => {
+export const lampKit = (): Kit => {
   const k = new Kit();
   k.cyl(0.16, 0.2, 0.2, C.navy, [0, 0.1, 0]).cyl(0.055, 0.07, 2.5, C.navy, [0, 1.3, 0], { seg: 10 }).torus(0.28, 0.05, C.navy, [0, 2.5, 0.28], { arc: PI, rot: [0, -PI / 2, 0] });
   k.cyl(0.08, 0.24, 0.2, C.navy, [0, 2.46, 0.56]).ball(0.17, C.light, [0, 2.33, 0.56], { glow: 'always', rough: 0.2 });
   for (const s of [1, -1]) k.box(0.46, 0.34, 0.03, s > 0 ? C.yellow : C.red, [s * 0.28, 1.8, 0], 0.02, { rot: [0, 0, s * 0.06] });
-  return k.build();
-});
+  return k;
+};
+export const lampModel = () => once('lamp', () => lampKit().build());
 export const SIGNAL_LAMPS = [3.25, 2.75, 2.25] as const;
 /** 信号の柱。灯火は別に描く。位置は SIGNAL_LAMPS */
 export const signalModel = () => once('signal', () => {
