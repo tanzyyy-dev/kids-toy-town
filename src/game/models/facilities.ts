@@ -30,8 +30,19 @@ export const star = (k: Kit, x: number, y: number, z: number, r: number) => {
 export const apron = (k: Kit, color = '#c9ced8') => k.box(9.1, 0.07, 6.2, color, [0, 0.035, 0], 0.03, { rough: 0.8 });
 
 
+/** 絵のしるしに使う、上から見た飛行機と、管制塔 */
+export const planeIcon = (k: Kit, x: number, y: number, z: number, s: number, c: string, tilt = -0.7) => {
+  const i = new Kit().capsule(0.1, 0.74, c, [0, 0, 0]).box(1.02, 0.2, 0.12, c, [0, 0.02, 0], 0.05).box(0.46, 0.13, 0.12, c, [0, -0.38, 0], 0.04);
+  for (const d of [1, -1]) i.box(0.5, 0.17, 0.12, c, [d * 0.3, -0.04, 0], 0.05, { rot: [0, 0, -d * 0.45] });
+  k.kit(i, { at: [x, y, z], rot: [0, 0, tilt], scale: s });
+};
+export const towerIcon = (k: Kit, x: number, y: number, z: number, s: number, c: string, glass: string) => {
+  const i = new Kit().box(0.24, 0.66, 0.12, c, [0, -0.2, 0], 0.04).box(0.74, 0.3, 0.14, c, [0, 0.2, 0], 0.07).box(0.54, 0.13, 0.17, glass, [0, 0.21, 0], 0.03).box(0.5, 0.09, 0.12, c, [0, 0.41, 0], 0.04).cyl(0.03, 0.03, 0.2, c, [0, 0.52, 0], { seg: 6 }).box(0.5, 0.1, 0.12, c, [0, -0.5, 0], 0.04);
+  k.kit(i, { at: [x, y, z], scale: s });
+};
+
 /** 建設予定地。何が建つかを、立て札の絵で伝える */
-export type SignIcon = 'drop' | 'heart' | 'star' | 'gear' | 'ring';
+export type SignIcon = 'drop' | 'heart' | 'star' | 'gear' | 'ring' | 'tower';
 export const lotModel = (id: string, color: string, sign: SignIcon) => once(`lot:${id}`, () => {
   const k = new Kit();
   k.box(9, 0.06, 6, C.dirt, [0, 0.03, 0], 0.03, { rough: 0.95 }).box(8.2, 0.03, 5.2, '#e3b878', [0, 0.07, 0], 0.01, { rough: 0.95 });
@@ -49,6 +60,7 @@ export const lotModel = (id: string, color: string, sign: SignIcon) => once(`lot
   if (sign === 'star') star(i, 0, 0, 0, 0.5);
   if (sign === 'ring') { i.torus(0.34, 0.13, C.white, [0, 0, 0]); for (let n = 0; n < 4; n++) { const a = (n / 4) * PI * 2 + PI / 4; i.box(0.2, 0.32, 0.3, C.red, [Math.cos(a) * 0.34, Math.sin(a) * 0.34, 0], 0.05, { rot: [0, 0, a + PI / 2] }); } }
   if (sign === 'gear') { i.cyl(0.3, 0.3, 0.1, C.white, [0, 0, 0], { rot: [PI / 2, 0, 0] }); for (let n = 0; n < 8; n++) { const a = (n / 8) * PI * 2; i.box(0.16, 0.16, 0.1, C.white, [Math.cos(a) * 0.36, Math.sin(a) * 0.36, 0], 0.03, { rot: [0, 0, a] }); } i.cyl(0.12, 0.12, 0.14, color, [0, 0, 0], { rot: [PI / 2, 0, 0] }); }
+  if (sign === 'tower') towerIcon(i, 0, 0, 0, 0.9, C.white, color);
   b.kit(i, { at: [0, 1.75, 0.14] });
   k.kit(b, { at: [0, 0, -0.2], rot: [0, 0.78, 0] });
   return k.build();
@@ -85,6 +97,9 @@ export const markerModel = (icon: MarkerIcon) => once(`marker:${icon}`, () => {
   if (icon === 'paw') { const k = disc(C.orange); k.ball(0.25, C.white, [0, -0.12, z], { scale: [1.15, 0.9, 0.4] }); for (const [x, y] of [[-0.33, 0.12], [-0.12, 0.31], [0.12, 0.31], [0.33, 0.12]] as const) k.ball(0.11, C.white, [x, y, z], { scale: [0.9, 1.15, 0.5], lo: true }); return k.build(); }
   if (icon === 'traffic') { const k = disc('#5b7fd0'); k.box(0.36, 0.84, 0.12, C.white, [0, 0, z], 0.12); [C.red, C.yellow, C.green].forEach((c, i) => k.ball(0.1, c, [0, 0.25 - i * 0.25, z + 0.07], { lo: true, scale: [1, 1, 0.5] })); return k.build(); }
   if (icon === 'anchor') { const k = disc('#3fa9c9'); return k.box(0.13, 0.76, 0.12, C.white, [0, -0.02, z], 0.05).torus(0.12, 0.055, C.white, [0, 0.42, z]).box(0.46, 0.12, 0.12, C.white, [0, 0.2, z], 0.05).torus(0.36, 0.07, C.white, [0, -0.06, z], { arc: PI, rot: [0, 0, PI] }).ball(0.1, C.white, [0.36, -0.06, z], { lo: true }).ball(0.1, C.white, [-0.36, -0.06, z], { lo: true }).build(); }
+  if (icon === 'plane') { const k = disc('#4a8fe0'); planeIcon(k, 0, 0, z, 1.06, C.white); return k.build(); }
+  if (icon === 'tower') { const k = disc('#2fa6a0'); towerIcon(k, 0, -0.02, z, 1, C.white, '#2fa6a0'); return k.build(); }
+  if (icon === 'bag') { const k = disc('#b07be0'); return k.box(0.8, 0.52, 0.14, C.white, [0, -0.09, z], 0.1).torus(0.17, 0.055, C.white, [0, 0.19, z], { arc: PI }).cube(0.06, 0.52, 0.16, '#b07be0', [0.22, -0.09, z]).cube(0.06, 0.52, 0.16, '#b07be0', [-0.22, -0.09, z]).build(); }
   if (icon === 'up') { const k = disc(C.green); return k.cyl(0, 0.4, 0.42, C.white, [0, 0.2, z], { seg: 3, rot: [0, PI, 0], scale: [1, 1, 0.3] }).box(0.28, 0.42, 0.12, C.white, [0, -0.18, z], 0.05).build(); }
   if (icon === 'hand') {
     // 人さし指で、下を指す手

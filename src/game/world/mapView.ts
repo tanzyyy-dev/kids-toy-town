@@ -44,6 +44,7 @@ export interface MapView {
 const VIEWS: Record<string, () => Promise<{ default: MapView }>> = {
   kotokoto: () => import('../maps/kotokoto/view'),
   minato: () => import('../maps/minato/view'),
+  sora: () => import('../maps/sora/view'),
 };
 export const loadView = async (id: string) => (await VIEWS[id]!()).default;
 /** いま描いているマップの見た目。画面を作る直前に入れ替える */

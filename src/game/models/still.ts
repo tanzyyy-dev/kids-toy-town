@@ -15,6 +15,7 @@ export function car(kind: VehicleKind, color = '#ffffff') {
   for (const [n, m] of Object.entries(made)) (made[PARENT[n] ?? ''] ?? g).add(m);
   if (kind === 'excavator') { made.boom!.rotation.x = -0.85; made.arm!.rotation.x = 1.9; made.bucket!.rotation.x = 0.5; }
   else if (made.boom) made.boom.rotation.x = -0.45;
+  if (made.lift) { made.lift.position.y = 1.5; made.scissor!.scale.y = 0.7; }
   if (made.hook) { made.hook.rotation.x = 0.45; made.hook.scale.y = 0.7; }
   if (made.tip) made.tip.position.z = 0.9;
   return g;

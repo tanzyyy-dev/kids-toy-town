@@ -40,3 +40,10 @@ export const tableToys = () => once('tableToys', () => {
   k.ball(2.3, C.white, [14, y + 2.2, 28.4]).torus(2.28, 0.14, C.red, [14, y + 2.2, 28.4], { rot: [0.5, 0.4, 0] }).torus(2.28, 0.14, C.blue, [14, y + 2.2, 28.4], { rot: [0.5, 1.5, 0.4] }).torus(2.28, 0.14, C.yellow, [14, y + 2.2, 28.4], { rot: [1.7, 0.3, 0] });
   return k.build();
 });
+/** 追い返したお祝いの、ならんだ旗 */
+export const bunting = (n: number, len: number) => once(`bunting${n}`, () => {
+  const k = new Kit(), cols = [C.red, C.yellow, C.blue, C.green, C.pink, C.orange];
+  for (let i = 0; i <= n; i++) k.cyl(0.05, 0.07, 2.3, C.white, [i * len, 1.15, 0], { seg: 8 }).ball(0.12, C.yellow, [i * len, 2.36, 0], { lo: true });
+  for (let i = 0; i < n; i++) for (let j = 0; j < 7; j++) { const u = (j + 0.5) / 7, y = 2.2 - Math.sin(u * Math.PI) * 0.5; k.cyl(0.2, 0.01, 0.36, cols[(i * 7 + j) % 6]!, [(i + u) * len, y - 0.2, 0], { seg: 3, scale: [1, 1, 0.2] }).cube(len / 7 + 0.02, 0.03, 0.03, C.white, [(i + u) * len, y, 0], { rot: [0, 0, -Math.cos(u * Math.PI) * 0.5] }); }
+  return k.build();
+});

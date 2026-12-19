@@ -60,6 +60,11 @@ function animate(v: Vehicle, r: Rig, sim: ToyTownSim, dt: number) {
     p.hook!.rotation.x = -p.boom!.rotation.x + Math.sin(sim.time * 2.6) * 0.12 * r.a; p.hook!.scale.y = 0.35 + r.a * 0.75;
   }
   if (p.fork) { r.a = damp(r.a, t ? 0.5 + 0.5 * Math.sin(sim.time * 2.4) : v.speed > 0.2 ? 0.12 : 0, 4, dt); p.fork.position.y = 0.24 + r.a * 1.05; }
+  if (p.cannon) { r.a = damp(r.a, t ? 1 : 0, 3, dt); r.b = dampAngle(r.b, aim, 2.5, dt); p.cannon.rotation.set(-r.a * (0.22 + Math.sin(sim.time * 2) * 0.06), r.b, 0); }
+  if (p.lift) { r.a = damp(r.a, t ? 0.82 + Math.sin(sim.time * 1.2) * 0.18 : 0, 1.8, dt); p.lift.position.y = 1.06 + r.a * 0.95; p.scissor!.scale.set(1, 0.24 + r.a * 0.95, 1.5 - r.a * 0.6); }
+  if (p.drum) { p.drum.rotation.x = v.wheel * 0.6 + (t ? Math.sin(sim.time * 1.6) * 1.2 : 0); }
+  if (p.sign) { p.sign.position.y = 1.3 + Math.abs(Math.sin(sim.time * 2.4)) * 0.06; if (t) p.sign.rotation.y = Math.sin(sim.time * 2) * 0.6; else p.sign.rotation.y *= 0.9; }
+  if (p.brushL) { r.a = damp(r.a, t || v.speed > 0.3 ? 1 : 0, 3, dt); r.b += r.a * dt * 7; p.brushL.rotation.y = r.b; p.brushR!.rotation.y = -r.b; }
   if (v.kind === 'excavator') {
     r.a = damp(r.a, t ? 1 : 0, 3, dt); r.b = dampAngle(r.b, aim, 2.5, dt);
     const c = sim.time * 2.6, dig = Math.sin(c) * r.a;

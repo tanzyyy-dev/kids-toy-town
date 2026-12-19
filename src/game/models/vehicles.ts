@@ -12,7 +12,7 @@ export interface VehicleModel {
   /** 動く部品。pivot は車体座標での取り付け位置 */
   parts: Record<string, { geo: THREE.BufferGeometry; pivot: readonly [number, number, number] }>;
 }
-const PI = Math.PI;
+const PI = Math.PI, S1 = Math.sin;
 /** 厚みのある星 */
 const STAR5 = () => once('star5', () => {
   const s = new THREE.Shape();
@@ -294,10 +294,83 @@ function build(kind: VehicleKind, color: string): VehicleModel {
       parts.bucket = { geo: e.bucket, pivot: [0, 0, 1.25] };
       break;
     }
+    case 'airfire': {
+      // 空港の大きな消防車。6輪で、屋根の放水銃が遠くまで届く
+      o = { w: 1.6, len: 3.7, front: 1.16, rear: -1.14, r: 0.37 };
+      k.box(1.3, 0.26, 3.4, C.dark, [0, 0.44, 0], 0.08, { rough: 0.7 }).box(1.58, 0.82, 3.7, '#ff5f4a', [0, 0.92, 0], 0.22).box(1.62, 0.16, 3.5, C.yellow, [0, 0.76, 0], 0.06);
+      k.box(1.46, 0.62, 1, C.glassDark, [0, 1.5, 1.2], 0.2, { rough: 0.12, glow: 'night' }).box(1.42, 0.14, 1, '#ff5f4a', [0, 1.84, 1.16], 0.07).box(1.5, 0.5, 2.3, '#ff5f4a', [0, 1.5, -0.6], 0.14).box(1.2, 0.08, 1.9, C.white, [0, 1.78, -0.6], 0.04);
+      for (const s of [1, -1]) { for (let i = 0; i < 3; i++) k.box(0.05, 0.36, 0.5, C.metal, [s * 0.765, 1.48, -1.3 + i * 0.64], 0.02); k.box(0.1, 0.6, 0.1, '#ff5f4a', [s * 0.68, 1.5, 1.62], 0.04); }
+      face(k, o, 0.8, C.yellow);
+      parts.cannon = { geo: new Kit().cyl(0.26, 0.3, 0.2, C.dark, [0, 0.1, 0]).cyl(0.09, 0.13, 1.1, C.yellow, [0, 0.34, 0.5], { rot: [PI / 2 - 0.18, 0, 0] }).cyl(0.13, 0.13, 0.12, C.white, [0, 0.46, 1.02], { rot: [PI / 2 - 0.18, 0, 0] }).build(), pivot: [0, 1.8, -0.1] };
+      parts.beaconL = { geo: beacon(C.red), pivot: [0.5, 1.93, 1.1] }; parts.beaconR = { geo: beacon(C.red), pivot: [-0.5, 1.93, 1.1] };
+      k.cyl(0.37, 0.37, 0.24, C.tire, [0.7, 0.37, -0.3], { rot: [0, 0, PI / 2], seg: 18 }).cyl(0.37, 0.37, 0.24, C.tire, [-0.7, 0.37, -0.3], { rot: [0, 0, PI / 2], seg: 18 });
+      break;
+    }
+    case 'rescuetruck': {
+      // 救助の道具と、ふくらむすべり台を積んだ車
+      o = { w: 1.48, len: 3.4, front: 1.08, rear: -1, r: 0.34 };
+      chassis(k, o); k.box(1.46, 0.56, 3.4, '#ff9fbf', [0, 0.62, 0], 0.17); cabin(k, 1.3, 0.56, 0.94, 1.1, 0.86, C.white);
+      k.box(1.46, 1.06, 2.1, C.white, [0, 1.36, -0.58], 0.16).box(1.49, 0.2, 2, '#ff9d3d', [0, 1, -0.58], 0.05);
+      for (const s of [1, -1]) { for (const d of [1, -1]) k.ball(0.2, C.red, [s * 0.72, 1.52, -0.58 + d * 0.145], { scale: [0.3, 1, 1] }); k.box(0.1, 0.3, 0.3, C.red, [s * 0.72, 1.43, -0.58], 0.05, { rot: [PI / 4, 0, 0] }).torus(0.2, 0.07, C.orange, [s * 0.75, 1.42, 0.22], { rot: [0, PI / 2, 0] }); }
+      k.capsule(0.2, 1.4, C.yellow, [0.3, 2.04, -0.6], { rot: [PI / 2, 0, 0] }).capsule(0.2, 1.4, C.yellow, [-0.3, 2.04, -0.6], { rot: [PI / 2, 0, 0] }); for (const z of [0, -1.2]) k.box(1, 0.07, 0.14, C.dark, [0, 2.22, z], 0.03);
+      face(k, o, 0.6); parts.beaconL = { geo: beacon(C.red), pivot: [0.36, 1.55, 1.1] }; parts.beaconR = { geo: beacon(C.red), pivot: [-0.36, 1.55, 1.1] };
+      break;
+    }
+    case 'planetug': {
+      // 飛行機を押したり引いたりする、ひらたい力もち
+      o = { w: 1.5, len: 2.4, front: 0.72, rear: -0.72, r: 0.33 };
+      k.box(1.3, 0.22, 2.2, C.dark, [0, 0.36, 0], 0.08).box(1.5, 0.46, 2.4, C.yellow, [0, 0.66, 0], 0.2).box(1.52, 0.1, 2.2, C.orange, [0, 0.6, 0], 0.04);
+      k.box(0.66, 0.5, 0.74, C.glassDark, [-0.34, 1.12, -0.3], 0.14, { glow: 'night', rough: 0.12 }).box(0.72, 0.1, 0.8, C.orange, [-0.34, 1.4, -0.3], 0.05).box(0.5, 0.1, 1.5, C.white, [0.4, 0.92, 0], 0.04);
+      for (let i = 0; i < 6; i++) k.box(0.2, 0.14, 0.04, i % 2 ? C.dark : C.white, [-0.5 + i * 0.2, 0.44, 1.2], 0.01);
+      k.cyl(0.06, 0.06, 0.9, C.red, [0, 0.42, 1.5], { rot: [PI / 2, 0, 0], seg: 8 }).torus(0.11, 0.04, C.metal, [0, 0.42, 2], { rot: [PI / 2, 0, 0] }); face(k, o, 0.74, C.dark);
+      parts.beaconL = { geo: beacon(C.orange), pivot: [-0.34, 1.46, -0.3] };
+      break;
+    }
+    case 'lifttruck': {
+      // 荷台が上がって、高いつばさまで手が届く
+      o = { w: 1.44, len: 3, front: 0.96, rear: -0.86, r: 0.33 };
+      chassis(k, o); k.box(1.42, 0.44, 3, C.orange, [0, 0.58, 0], 0.16); cabin(k, 1.24, 0.52, 0.84, 0.94, 0.78, C.orange); face(k, o, 0.6, C.dark); k.box(1.34, 0.1, 1.9, C.metal, [0, 0.84, -0.5], 0.04);
+      const x = new Kit(); for (const s of [0.5, -0.5]) for (const a of [0.5, -0.5]) x.box(0.07, 1.06, 0.1, C.yellow, [s, 0.5, 0], 0.02, { rot: [a * 2, 0, 0] }); x.cyl(0.05, 0.05, 1, C.dark, [0, 0.5, 0], { rot: [0, 0, PI / 2], seg: 8 });
+      parts.scissor = { geo: x.build(), pivot: [0, 0.88, -0.5] };
+      const d = new Kit().box(1.4, 0.1, 1.9, C.white, [0, 0.05, 0], 0.04).box(0.5, 0.26, 0.3, C.red, [0.3, 0.22, -0.5], 0.05); for (const s of [0.66, -0.66]) { for (const z of [0.88, 0, -0.88]) d.cyl(0.03, 0.03, 0.46, C.yellow, [s, 0.32, z], { seg: 6 }); d.box(0.06, 0.06, 1.86, C.yellow, [s, 0.55, 0], 0.02); }
+      // 整備の人が乗っている
+      d.box(0.36, 0.4, 0.26, '#4f8fe0', [-0.2, 0.42, 0.2], 0.1).ball(0.19, C.skin, [-0.2, 0.78, 0.2]).ball(0.21, C.yellow, [-0.2, 0.85, 0.18], { scale: [1, 0.8, 1] });
+      parts.lift = { geo: d.build(), pivot: [0, 1.06, -0.5] }; parts.beaconL = { geo: beacon(C.orange), pivot: [0, 1.46, 0.94] };
+      break;
+    }
+    case 'roller': {
+      // 前の大きなローラーで、滑走路をぺったんこにする
+      o = { w: 1.4, len: 2.9, front: 0.9, rear: -0.84, r: 0.44 };
+      k.box(1.24, 0.6, 1.5, C.yellow, [0, 0.86, -0.6], 0.16).box(0.7, 0.36, 0.5, C.yellow, [0, 0.84, 0.3], 0.1); for (const x of [0.5, -0.5]) for (const z of [0, -1]) k.box(0.08, 0.86, 0.08, C.dark, [x, 1.5, z], 0.02);
+      k.box(1.3, 0.12, 1.36, C.orange, [0, 1.98, -0.5], 0.05).box(0.4, 0.44, 0.3, '#4f8fe0', [0, 1.36, -0.56], 0.12).ball(0.2, C.skin, [0, 1.72, -0.52]).ball(0.22, C.white, [0, 1.79, -0.54], { scale: [1, 0.8, 1] });
+      for (const s of [1, -1]) k.box(0.1, 0.22, 1.1, C.dark, [s * 0.76, 0.56, 0.72], 0.04).ball(0.1, C.light, [s * 0.4, 1.02, 0.18], { glow: 'always', scale: [1, 1, 0.5] });
+      const drum = new Kit().cyl(0.56, 0.56, 1.36, C.metal, [0, 0, 0], { rot: [0, 0, PI / 2], seg: 24, rough: 0.3 }); for (const s of [1, -1]) { drum.cyl(0.4, 0.4, 0.06, C.orange, [s * 0.68, 0, 0], { rot: [0, 0, PI / 2], seg: 18 }); for (let i = 0; i < 4; i++) { const a = (i / 4) * PI * 2; drum.ball(0.07, C.white, [s * 0.72, Math.cos(a) * 0.24, Math.sin(a) * 0.24], { lo: true }); } }
+      parts.drum = { geo: drum.build(), pivot: [0, 0.56, 0.9] }; parts.beaconL = { geo: beacon(C.orange), pivot: [0, 2.05, -0.5] };
+      return { body: k.build(), wheels: wheelsAt({ ...o, front: -0.84 }).slice(0, 2), parts };
+    }
+    case 'followme': {
+      // 「ついてきてね」の看板をのせた案内の車
+      o = { len: 2.4, front: 0.74, rear: -0.72 };
+      chassis(k, o); k.box(1.34, 0.5, 2.4, C.yellow, [0, 0.56, 0], 0.22); cabin(k, 1.14, 0.46, 1.1, 0, 0.76, C.white); face(k, o, 0.6);
+      for (let i = 0; i < 8; i++) for (const s of [1, -1]) k.cube(0.02, 0.14, 0.2, i % 2 ? C.dark : C.white, [s * 0.672, 0.5, -0.7 + i * 0.2]);
+      const b = new Kit().cyl(0.05, 0.05, 0.3, C.dark, [0, 0.1, 0], { seg: 8 }).box(1.1, 0.66, 0.14, C.dark, [0, 0.54, 0], 0.08);
+      // 両面に、光る矢印
+      for (const s of [1, -1]) b.box(0.12, 0.34, 0.04, C.yellow, [0, 0.46, s * 0.08], 0.02, { glow: 'always' }).cyl(0, 0.2, 0.22, C.yellow, [0, 0.7, s * 0.08], { seg: 3, scale: [1, 1, 0.2], rot: [0, PI, 0], glow: 'always' });
+      parts.sign = { geo: b.build(), pivot: [0, 1.3, -0.3] }; parts.beaconL = { geo: beacon(C.orange), pivot: [0, 1.32, 0.32] };
+      break;
+    }
+    case 'sweeper': {
+      // くるくるブラシで、滑走路の落とし物をきれいにする
+      o = { w: 1.42, len: 2.8, front: 0.88, rear: -0.8, r: 0.32 };
+      chassis(k, o); k.box(1.4, 0.5, 2.8, '#4fb6c9', [0, 0.6, 0], 0.17); cabin(k, 1.24, 0.52, 0.84, 0.84, 0.82, C.white); k.box(1.4, 0.8, 1.7, C.white, [0, 1.1, -0.5], 0.2).box(1.43, 0.16, 1.6, '#4fb6c9', [0, 1.1, -0.5], 0.05).cyl(0.16, 0.2, 0.3, C.dark, [0.3, 1.6, -0.9]); face(k, o, 0.62);
+      for (const n of ['brushL', 'brushR']) { const g = new Kit().cyl(0.16, 0.16, 0.16, C.yellow, [0, 0.12, 0]); for (let i = 0; i < 10; i++) { const a = (i / 10) * PI * 2; g.box(0.08, 0.08, 0.34, i % 2 ? C.orange : C.yellow, [S1(a) * 0.28, 0.06, Math.cos(a) * 0.28], 0.02, { rot: [0.2, a, 0] }); } parts[n] = { geo: g.build(), pivot: [n === 'brushL' ? 0.5 : -0.5, 0, 1.5] }; }
+      parts.beaconL = { geo: beacon(C.orange), pivot: [0, 1.44, 0.84] };
+      break;
+    }
     default: {
       // パレードの山車
       o = { w: 1.5, len: 2.8, front: 0.84, rear: -0.84 };
-      const c = { floatStar: C.blue, floatCake: C.pink, floatDrum: C.red, floatBalloon: C.purple }[kind as 'floatStar'];
+      const c = { floatStar: C.blue, floatCake: C.pink, floatDrum: C.red, floatBalloon: C.purple, floatPlane: '#4dabf7' }[kind as 'floatStar'];
       chassis(k, o);
       k.box(1.5, 0.5, 2.8, c, [0, 0.58, 0], 0.2).box(1.56, 0.12, 2.6, C.white, [0, 0.5, 0], 0.05).box(1.3, 0.14, 2.4, C.yellow, [0, 0.88, 0], 0.06);
       for (let i = 0; i < 7; i++) for (const s of [1, -1]) k.ball(0.11, [C.yellow, C.white, C.green][i % 3]!, [s * 0.75, 0.74, -1.14 + i * 0.38], { lo: true });
@@ -309,6 +382,11 @@ function build(kind: VehicleKind, color: string): VehicleModel {
         for (const s of [1, -1]) for (const z of [1, -1]) top.ball(0.07, C.dark, [s * 0.16, 1.16, z * 0.24], { lo: true });
         for (const z of [0.25, -0.25]) top.torus(0.12, 0.03, C.red, [0, 1.04, z], { arc: PI, rot: [0, 0, PI] });
         top.cyl(0.1, 0.14, 0.5, C.white, [0, 0.25, 0]);
+      } else if (kind === 'floatPlane') {
+        // 雲の上を飛ぶ、大きなおもちゃの飛行機
+        for (const [x, z, r] of [[0.3, 0.6, 0.34], [-0.34, 0.4, 0.38], [0.3, -0.4, 0.4], [-0.26, -0.7, 0.32], [0, 0, 0.42]] as const) top.ball(r, C.white, [x, 0.24, z], { scale: [1, 0.7, 1] });
+        top.capsule(0.32, 1, C.white, [0, 1.06, 0.1], { rot: [PI / 2, 0, 0] }).capsule(0.315, 0.9, C.red, [0, 1.01, 0.1], { rot: [PI / 2, 0, 0] }).ball(0.26, C.glassDark, [0, 1.2, 0.6], { scale: [1, 0.6, 1] }).box(2.3, 0.09, 0.56, C.yellow, [0, 1.02, 0.1], 0.04).box(0.9, 0.07, 0.3, C.yellow, [0, 1.14, -0.68], 0.03).box(0.08, 0.5, 0.34, C.red, [0, 1.42, -0.72], 0.03).torus(0.1, 0.025, C.dark, [0, 1, 0.94], { arc: PI, rot: [0, 0, PI] }).cyl(0.08, 0.12, 0.6, C.white, [0, 0.6, 0]);
+        for (const s of [1, -1]) top.cyl(0.13, 0.11, 0.4, C.red, [s * 0.66, 0.9, 0.24], { rot: [PI / 2, 0, 0] });
       } else if (kind === 'floatCake') {
         top.cyl(0.62, 0.62, 0.42, C.cream, [0, 0.24, 0], { seg: 26 }).torus(0.62, 0.08, C.pink, [0, 0.45, 0], { rot: [PI / 2, 0, 0] }).cyl(0.42, 0.42, 0.4, C.white, [0, 0.66, 0], { seg: 24 }).torus(0.42, 0.07, C.pink, [0, 0.86, 0], { rot: [PI / 2, 0, 0] });
         for (let i = 0; i < 6; i++) { const a = (i / 6) * PI * 2; top.ball(0.11, C.red, [Math.cos(a) * 0.52, 0.55, Math.sin(a) * 0.52], { lo: true }); }

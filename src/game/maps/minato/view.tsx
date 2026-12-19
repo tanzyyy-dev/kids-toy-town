@@ -6,6 +6,7 @@ import { houseModel } from '../../models/buildings';
 import { Kit, once, roundRect } from '../../models/kit';
 import { mesh } from '../../models/still';
 import { C } from '../../config/palette';
+import { bunting } from '../../models/scenery';
 import { lifeRing, shipModel } from '../../models/ships';
 import type { Prop } from '../../systems/repair/props';
 import { clamp, clamp01, damp, smooth } from '../../../utils/math';
@@ -16,7 +17,7 @@ import { propMatrix, tilt } from '../../world/PropLayer';
 import { buildShip, SeaLayer } from '../../world/SeaLayer';
 import { BossView, SquirtView } from './BossView';
 import { QUAY, SEA_Y } from './layout';
-import { beamGeometry, boatModel, BOX, bunting, containerModel, CRANE, debrisModel, dolphinModel, facilityModel, gantryModel, groundModel, gullModel, LIGHT, lighthouseModel, pierModel, sealModel, spreaderModel, trolleyModel, warehouseModel, waterGeometry } from './models';
+import { beamGeometry, boatModel, BOX, containerModel, CRANE, debrisModel, dolphinModel, facilityModel, gantryModel, groundModel, gullModel, LIGHT, lighthouseModel, pierModel, sealModel, spreaderModel, trolleyModel, warehouseModel, waterGeometry } from './models';
 import { rings } from './rings';
 
 const S = Math.sin;

@@ -189,14 +189,6 @@ export const debrisModel = () => once('debris', () => {
   k.cyl(0.32, 0.32, 0.8, C.blue, [0.66, 0.1, 0.3], { rot: [PI / 2, 0, 0.7], seg: 16 }).box(2, 0.12, 0.28, '#cf9a5e', [0.1, 0.02, -0.72], 0.04, { rot: [0.05, 0.3, 0.06] }).box(1.5, 0.12, 0.28, '#d9a66b', [0.2, 0.04, 0.85], 0.04, { rot: [-0.08, -0.5, 0] });
   return k.ball(0.22, C.orange, [1.1, 0.12, -0.5]).ball(0.18, C.yellow, [-1.2, 0.1, 0.7]).build();
 });
-/** 追い返したお祝いの、海ぞいの旗 */
-export const bunting = (n: number, len: number) => once(`bunting${n}`, () => {
-  const k = new Kit(), cols = [C.red, C.yellow, C.blue, C.green, C.pink, C.orange];
-  for (let i = 0; i <= n; i++) k.cyl(0.05, 0.07, 2.3, C.white, [i * len, 1.15, 0], { seg: 8 }).ball(0.12, C.yellow, [i * len, 2.36, 0], { lo: true });
-  for (let i = 0; i < n; i++) for (let j = 0; j < 7; j++) { const u = (j + 0.5) / 7, y = 2.2 - Math.sin(u * PI) * 0.5; k.cyl(0.2, 0.01, 0.36, cols[(i * 7 + j) % 6]!, [(i + u) * len, y - 0.2, 0], { seg: 3, scale: [1, 1, 0.2] }).cube(len / 7 + 0.02, 0.03, 0.03, C.white, [(i + u) * len, y, 0], { rot: [0, 0, -Math.cos(u * PI) * 0.5] }); }
-  return k.build();
-});
-
 // ───────── 施設 ─────────
 
 /** 岸からのびる、施設専用の浮き桟橋 */

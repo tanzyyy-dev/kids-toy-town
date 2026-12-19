@@ -137,8 +137,10 @@ export function CameraRig() {
     s.mul = damp(s.mul, active ? Math.max(view.zoom, focus.zoom ?? 1.75) : view.zoom, rate, dt || 0.016);
     s.ready = true;
 
+    // マップによっては、縦画面で見せる範囲のまんなかが少し南にある
+    const cz = (MAP.frame.cz ?? 0) * (1 - wide);
     const mid = (lo + hi) / 2 + (bottom - top) / 2 / fit * -1;
-    const center = new THREE.Vector3(s.x, 0, s.z).addScaledVector(up, mid * (1 / s.mul));
+    const center = new THREE.Vector3(s.x, 0, s.z + cz).addScaledVector(up, mid * (1 / s.mul));
     // どすん、と小さく揺れる。動きを減らす設定では揺らさない
     if (!still && sim.quake > 0.01) center.addScaledVector(up, Math.sin(now * 34) * sim.quake * 0.13).addScaledVector(right, Math.sin(now * 27) * sim.quake * 0.05);
     camera.position.copy(center).addScaledVector(dir, 90);

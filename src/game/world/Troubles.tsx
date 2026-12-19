@@ -11,12 +11,12 @@ import { useSim } from './context';
 import { VIEW } from './mapView';
 
 /** 目印の高さ。書いていないものは、建物の高さに合わせる */
-const TOP: Partial<Record<IncidentOn, number>> = { person: 2.1, road: 1.7, animal: 5.4, node: 2.4, float: 1.9 };
+const TOP: Partial<Record<IncidentOn, number>> = { person: 2.1, road: 1.7, animal: 5.4, node: 2.4, float: 1.9, plane: 3.4 };
 /** 火が乗る、屋根の高さ */
 const ROOF = 2.9;
 /** 同時に出す目印の数。多すぎると、どれを押すか迷う */
 const SHOW = 6;
-const WIDE: readonly IncidentOn[] = ['prop', 'facility', 'roof', 'float'];
+const WIDE: readonly IncidentOn[] = ['prop', 'facility', 'roof', 'float', 'plane'];
 const flat = (color: string) => new THREE.MeshBasicMaterial({ color, toneMapped: false, transparent: true, depthWrite: false });
 
 function Flames() {
