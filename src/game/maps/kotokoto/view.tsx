@@ -6,6 +6,7 @@ import { C } from '../../config/palette';
 import { duckModel } from '../../models/animals';
 import { houseModel } from '../../models/buildings';
 import { Kit, roundRect } from '../../models/kit';
+import { grove, partyBoxes, saplings, stall } from '../../models/jobs';
 import { plastic } from '../../models/materials';
 import { treeModel } from '../../models/scenery';
 import { car, mesh } from '../../models/still';
@@ -170,6 +171,7 @@ const view: MapView = {
   Scene: () => <><Ground geo={groundModel()} /><Park /><Train /><Life /></>,
   Boss: BossView,
   facility: facilityModel,
+  jobs: { festival: { before: partyBoxes, after: stall }, plant: { before: saplings, after: grove } },
   signs: { fire: 'drop', hospital: 'heart', police: 'star', works: 'gear' },
   Extra: Tower,
   rest(id, level) {

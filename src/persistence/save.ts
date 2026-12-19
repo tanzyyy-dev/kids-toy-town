@@ -30,6 +30,10 @@ export interface MapSave {
   damage: number;
   bossWins: number;
   paradeDone: boolean;
+  /** 休憩が明けたので、ボスがもう1回だけ遊びに来る。来たら消える */
+  back: boolean;
+  /** 平和なときの、次の「おてつだい」までの秒数 */
+  jobIn: number;
   gifts: string[];
   stats: { rescued: number; repaired: number; built: number };
 }
@@ -48,7 +52,7 @@ export interface SaveData {
 export type SaveStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 export const defaultMapSave = (): MapSave => ({
-  played: false, phase: 'INTRO', facilities: {}, epoch: 0, seq: 0, open: [], work: [], rewarded: [], damage: 0, bossWins: 0, paradeDone: false, gifts: [],
+  played: false, phase: 'INTRO', facilities: {}, epoch: 0, seq: 0, open: [], work: [], rewarded: [], damage: 0, bossWins: 0, paradeDone: false, back: false, jobIn: 0, gifts: [],
   stats: { rescued: 0, repaired: 0, built: 0 },
 });
 export const defaultSave = (): SaveData => ({
@@ -72,7 +76,7 @@ function parseMap(id: string, v: unknown): MapSave {
   return {
     played: d.played === true, work,
     phase: isPhase(d.phase) ? d.phase : base.phase, facilities, epoch: count(d.epoch), seq: count(d.seq), open, rewarded: strings(d.rewarded),
-    damage: count(d.damage), bossWins: count(d.bossWins), paradeDone: d.paradeDone === true, gifts: strings(d.gifts).filter((g) => def.gifts.includes(g)),
+    damage: count(d.damage), bossWins: count(d.bossWins), paradeDone: d.paradeDone === true, back: d.back === true, jobIn: count(d.jobIn), gifts: strings(d.gifts).filter((g) => def.gifts.includes(g)),
     stats: { rescued: count(st.rescued), repaired: count(st.repaired), built: count(st.built) },
   };
 }

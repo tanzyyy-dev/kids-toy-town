@@ -42,12 +42,16 @@ export interface GameStore {
 /** 事件の一覧を、保存用の番号つきの文字列にする */
 export const numbered = (epoch: number, from: number, list: readonly string[]) => list.map((t, i) => `${epoch}|${from + i}|${t}`);
 
+/** 平和になったことのあるマップに、ボスがもう1回だけ来る約束をする。壊れたままのマップや、復興の途中のマップには来ない */
+const invite = (maps: SaveData['maps']): SaveData['maps'] =>
+  Object.fromEntries(Object.entries(maps).map(([id, m]) => [id, m.bossWins > 0 && resumePhase(m.phase) === 'PEACEFUL' ? { ...m, back: true } : m]));
+
 /** 終わりの襲来で壊れるもの。建っている施設は、止まるだけでなくならない */
 function wreckFor(save: SaveData, kind: 'first' | 'session'): Partial<MapSave> {
   const m = mapOf(save), def = MAPS[save.mapId]!, epoch = m.epoch + 1;
   const halted = def.facilities.filter((f) => (m.facilities[f.id] ?? 0) > 0).map((f) => `facility|${f.id}`);
   const list = [...halted, ...(kind === 'first' ? def.wreck : def.sessionWreck)];
-  return { epoch, work: [], open: numbered(epoch, 0, list), seq: list.length, damage: list.length };
+  return { epoch, work: [], back: false, open: numbered(epoch, 0, list), seq: list.length, damage: list.length };
 }
 
 const moved = (s: SaveData, on?: string) => on !== undefined && s.mapId !== on;
@@ -106,7 +110,8 @@ export function createGameStore(storage: SaveStorage | null) {
           const now = clock.now(), session = s.session && normalizeSession(s.session, now), st = sessionStatus(session, now);
           if (st.kind === 'rest') return session === s.session ? s : { ...s, session };
           ok = true;
-          const next = { ...s, mapId: id, session: st.kind === 'play' ? session : newSession(now) }, m = mapOf(next);
+          // 休憩まで終えて、新しいセッションを始めるときだけ、再襲来を約束する
+          const next = { ...s, mapId: id, maps: st.kind === 'over' ? invite(s.maps) : s.maps, session: st.kind === 'play' ? session : newSession(now) }, m = mapOf(next);
           return withMap(next, { played: true, phase: m.phase === 'COOLDOWN' ? 'DEVASTATED' : resumePhase(m.phase) });
         });
         return ok;
@@ -139,4 +144,6 @@ export function createGameStore(storage: SaveStorage | null) {
 }
 /** 襲来の始まりに、壊れるものを先に記録する。途中でページを閉じても、街の状態が決まっている */
 export const beginFirstInvasion = (save: SaveData) => withMap(save, { ...wreckFor(save, 'first'), phase: 'BOSS_INVASION' });
+/** 休憩明けの再襲来。約束が残っているときだけ始まり、書いた瞬間に約束は消える（リロードや別のタブで重ならない） */
+export const beginReturn = (save: SaveData) => (mapOf(save).back ? withMap(save, { ...wreckFor(save, 'session'), phase: 'BOSS_INVASION', paradeDone: false }) : save);
 export const useGame = createGameStore(typeof window === 'undefined' ? null : browserStorage());

@@ -46,6 +46,19 @@ export const BALANCE = {
     /** 施設が自分から出動するまで。その前に頼むこともできる */
     autoAfter: 3.5,
     patrolEvery: [9, 16] as const,
+    /** 休憩明けの再襲来まで、平和な街を眺める時間 */
+    returnAfter: 20,
+    /** 平和なときだけの「おてつだい」。1件ずつ。報酬は、マップの incidents に書く */
+    job: {
+      /** 平和になってから、最初の1件まで */
+      first: 15,
+      /** 終わってから、次の1件まで */
+      every: [90, 140] as const,
+      /** 頼まれなければ、この秒数で静かに引き上げる */
+      offer: 50,
+      /** できあがったものを、眺められる時間 */
+      stay: 45,
+    },
   },
   animals: {
     duration: { cat: 62, dog: 50 }, napDuration: [11, 16] as const,

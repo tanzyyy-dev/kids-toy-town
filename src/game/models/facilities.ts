@@ -100,6 +100,9 @@ export const markerModel = (icon: MarkerIcon) => once(`marker:${icon}`, () => {
   if (icon === 'plane') { const k = disc('#4a8fe0'); planeIcon(k, 0, 0, z, 1.06, C.white); return k.build(); }
   if (icon === 'tower') { const k = disc('#2fa6a0'); towerIcon(k, 0, -0.02, z, 1, C.white, '#2fa6a0'); return k.build(); }
   if (icon === 'bag') { const k = disc('#b07be0'); return k.box(0.8, 0.52, 0.14, C.white, [0, -0.09, z], 0.1).torus(0.17, 0.055, C.white, [0, 0.19, z], { arc: PI }).cube(0.06, 0.52, 0.16, '#b07be0', [0.22, -0.09, z]).cube(0.06, 0.52, 0.16, '#b07be0', [-0.22, -0.09, z]).build(); }
+  if (icon === 'plant') { const k = disc(C.green); return k.box(0.14, 0.42, 0.1, C.white, [0, -0.3, z], 0.05).ball(0.3, C.white, [0, 0.2, z], { scale: [1, 1, 0.4] }).ball(0.21, C.white, [0.25, 0.03, z], { scale: [1, 1, 0.4], lo: true }).ball(0.21, C.white, [-0.25, 0.03, z], { scale: [1, 1, 0.4], lo: true }).build(); }
+  if (icon === 'party') { const k = disc('#ff7a9c'); star(k, 0, 0, z, 0.5); return k.build(); }
+  if (icon === 'box') { const k = disc('#4a8fe0'); return k.box(0.78, 0.6, 0.14, C.white, [0, -0.04, z], 0.06).cube(0.16, 0.6, 0.18, '#ffcf3a', [0, -0.04, z]).cube(0.78, 0.05, 0.16, '#4a8fe0', [0, 0.12, z]).build(); }
   if (icon === 'up') { const k = disc(C.green); return k.cyl(0, 0.4, 0.42, C.white, [0, 0.2, z], { seg: 3, rot: [0, PI, 0], scale: [1, 1, 0.3] }).box(0.28, 0.42, 0.12, C.white, [0, -0.18, z], 0.05).build(); }
   if (icon === 'hand') {
     // 人さし指で、下を指す手

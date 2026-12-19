@@ -65,6 +65,8 @@ export const minato: MapDef = {
     road: { on: 'road', icon: 'wrench', prank: ['dash'], facility: 'works', humanWork: 14, maxPeople: 2, reward: 10, act: 'hammer', priority: 7 },
     tree: { on: 'prop', props: ['tree'], icon: 'wrench', prank: ['dash'], facility: 'works', humanWork: 10, maxPeople: 2, reward: 10, act: 'sweep', priority: 8 },
     rooftop: { on: 'roof', props: ['warehouse'], person: true, icon: 'help', facility: 'rescue', humanWork: 12, maxPeople: 2, reward: 10, act: 'help', priority: 1 },
+    cargo: { on: 'job', icon: 'box', facility: 'works', humanWork: 60, maxPeople: 3, reward: 30, act: 'hammer', priority: 0 },
+    seaclean: { on: 'job', icon: 'anchor', facility: 'guard', humanWork: 60, maxPeople: 3, reward: 30, act: 'rope', priority: 0 },
   },
   boss: {
     id: 'takopon', name: 'タコポン', voice: 'octopus', step: 'splashdown', medium: 'sea', speed: 2.4, radius: 2.9, enter: [11.4, 15.6], center: [1, 13.2], exit: [-9.5, 15.6], stand: [1, 13.2], rally: 'c',
@@ -90,6 +92,7 @@ export const minato: MapDef = {
     ...all('debris', [0]),
     ...all('road', [0, 4]),
   ],
+  jobs: [{ kind: 'cargo', at: [14.4, 3.3] }, { kind: 'seaclean', at: [-0.4, 13.4] }],
   trickle: [
     { kind: 'rescue', weight: 2 }, { kind: 'swim', weight: 1.5 }, { kind: 'container', weight: 2.5 }, { kind: 'fire', weight: 2 }, { kind: 'boat', weight: 1.5 }, { kind: 'debris', weight: 1.5 },
     { kind: 'pier', weight: 1 }, { kind: 'road', weight: 1 }, { kind: 'jam', weight: 1 }, { kind: 'building', weight: 1 }, { kind: 'seal', weight: 1.5, minLevels: 2 },

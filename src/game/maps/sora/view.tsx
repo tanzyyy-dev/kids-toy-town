@@ -7,6 +7,7 @@ import { C } from '../../config/palette';
 import { aircraftModel, cartModel, luggageModel, runwayDebris } from '../../models/aircraft';
 import { houseModel } from '../../models/buildings';
 import { Kit, roundRect } from '../../models/kit';
+import { carpet, carpetRoll, loadedCart, parcels } from '../../models/jobs';
 import { plastic } from '../../models/materials';
 import { bunting, treeModel } from '../../models/scenery';
 import { car, mesh } from '../../models/still';
@@ -72,6 +73,7 @@ function preview() {
 
 const view: MapView = {
   preview, Scene, Boss: BossView, facility: facilityModel,
+  jobs: { welcome: { before: carpetRoll, after: carpet }, loading: { before: parcels, after: loadedCart } },
   signs: { fire: 'drop', rescue: 'heart', works: 'gear', control: 'tower' },
   props: {
     house: { half: 1.45, geo: houseModel, lean: 0.5, sink: 0.3, shade: true },

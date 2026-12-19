@@ -59,6 +59,8 @@ export const kotokoto: MapDef = {
     road: { on: 'road', icon: 'wrench', prank: ['dash'], facility: 'works', humanWork: 14, maxPeople: 2, reward: 10, act: 'hammer', priority: 7 },
     tree: { on: 'prop', props: ['tree'], icon: 'wrench', prank: ['dash'], facility: 'works', humanWork: 10, maxPeople: 2, reward: 10, act: 'sweep', priority: 8 },
     rooftop: { on: 'roof', props: ['house'], person: true, icon: 'help', facility: 'fire', humanWork: 12, maxPeople: 2, reward: 10, act: 'help', priority: 1 },
+    plant: { on: 'job', icon: 'plant', facility: 'works', humanWork: 60, maxPeople: 3, reward: 30, act: 'sweep', priority: 0 },
+    festival: { on: 'job', icon: 'party', facility: 'fire', humanWork: 60, maxPeople: 3, reward: 30, act: 'hammer', priority: 0 },
   },
   boss: {
     id: 'mokodon', name: 'モコドン', voice: 'roar', step: 'stomp', medium: 'land', speed: 5, radius: 2.7, enter: [29, 0], center: [0, 0], exit: [-29, 0], stand: [0, -11], rally: 'n',
@@ -78,6 +80,7 @@ export const kotokoto: MapDef = {
     ...all('tree', ['treeA', 'treeB', 'treeE']),
     ...all('road', [0, 1, 3]),
   ],
+  jobs: [{ kind: 'festival', at: [-15, -15.2] }, { kind: 'plant', at: [-17.8, -11.4] }],
   trickle: [
     { kind: 'rescue', weight: 3 }, { kind: 'tree', weight: 3 }, { kind: 'fire', weight: 2 }, { kind: 'road', weight: 2 },
     { kind: 'jam', weight: 1.5 }, { kind: 'building', weight: 1.5 }, { kind: 'animal', weight: 1.5, minLevels: 2 },

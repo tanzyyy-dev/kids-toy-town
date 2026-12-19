@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
 import type * as THREE from 'three';
-import type { PropKind } from '../maps/types';
+import type { IncidentKind, PropKind } from '../maps/types';
 import type { SignIcon } from '../models/facilities';
 import type { Facility } from '../systems/facilities/facilities';
 import type { ShipKind } from '../config/vehicles';
@@ -33,6 +33,8 @@ export interface MapView {
   signs: Record<string, SignIcon>;
   /** 共通の家・店・木・信号のほかに、このマップで使うもの */
   props?: Partial<Record<PropKind, PropLook>>;
+  /** 「おてつだい」の、始める前に置いてあるものと、できあがったもの */
+  jobs: Partial<Record<IncidentKind, { before: () => THREE.BufferGeometry; after: () => THREE.BufferGeometry }>>;
   /** 施設に付く、動く飾り。rest は、施設の絵に使う止まった形 */
   Extra?: ComponentType<{ f: Facility }>;
   rest?: (id: string, level: number) => THREE.Object3D | null;

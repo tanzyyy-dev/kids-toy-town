@@ -72,6 +72,7 @@ export class DispatchSystem {
       case 'facility': return 4;
       case 'person': case 'road': return 1;
       case 'node': return 0.4;
+      case 'job': return 2.3;
       default: { const p = this.hooks.prop(i); return p && isBig(p) ? 2.5 : 1.3; }
     }
   }

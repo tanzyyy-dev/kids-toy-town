@@ -69,6 +69,8 @@ export const sora: MapDef = {
     road: { on: 'road', spots: [5, 6, 7], icon: 'wrench', prank: ['dash'], facility: 'works', humanWork: 14, maxPeople: 2, reward: 10, act: 'hammer', priority: 7 },
     tree: { on: 'prop', props: ['tree'], icon: 'wrench', prank: ['dash'], facility: 'works', humanWork: 10, maxPeople: 2, reward: 10, act: 'sweep', priority: 8 },
     rooftop: { on: 'roof', props: ['terminal'], person: true, icon: 'help', facility: 'rescue', humanWork: 12, maxPeople: 2, reward: 10, act: 'help', priority: 1 },
+    loading: { on: 'job', icon: 'box', facility: 'control', humanWork: 60, maxPeople: 3, reward: 30, act: 'sweep', priority: 0 },
+    welcome: { on: 'job', icon: 'party', facility: 'fire', humanWork: 60, maxPeople: 3, reward: 30, act: 'bucket', priority: 0 },
   },
   boss: {
     id: 'sorapoppo', name: 'ソラポッポ', voice: 'bigbird', step: 'flap', medium: 'air', speed: 3, radius: 3.1,
@@ -98,6 +100,7 @@ export const sora: MapDef = {
     ...all('luggage', [4]),
     ...all('road', [5]),
   ],
+  jobs: [{ kind: 'welcome', at: [0, 2.5] }, { kind: 'loading', at: [-20.2, 5.2] }],
   trickle: [
     { kind: 'rescue', weight: 2 }, { kind: 'stuck', weight: 1.5 }, { kind: 'plane', weight: 2.5 }, { kind: 'fire', weight: 2 }, { kind: 'control', weight: 1.5 }, { kind: 'luggage', weight: 1.5 }, { kind: 'debris', weight: 1 },
     { kind: 'runway', weight: 0.8 }, { kind: 'taxiway', weight: 0.5 }, { kind: 'road', weight: 0.7 }, { kind: 'jam', weight: 1 }, { kind: 'building', weight: 1 }, { kind: 'flock', weight: 1.5, minLevels: 2 },

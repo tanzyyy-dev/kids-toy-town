@@ -39,11 +39,13 @@ export interface PersonDef { x: number; z: number; shirt: string; pants: string;
 // ───────── 事件 ─────────
 export type IncidentKind = 'rescue' | 'fire' | 'building' | 'road' | 'tree' | 'jam' | 'animal' | 'facility' | 'rooftop'
   | 'container' | 'pier' | 'boat' | 'debris' | 'swim' | 'seal'
-  | 'plane' | 'runway' | 'taxiway' | 'control' | 'luggage' | 'stuck' | 'flock';
+  | 'plane' | 'runway' | 'taxiway' | 'control' | 'luggage' | 'stuck' | 'flock'
+  // 平和なときだけの、うれしい仕事
+  | 'plant' | 'festival' | 'cargo' | 'seaclean' | 'loading' | 'welcome';
 export type WorkAct = 'help' | 'bucket' | 'hammer' | 'sweep' | 'guide' | 'torch' | 'boo' | 'rope' | 'float';
 /** 事件が起きる相手。壊れ方・直り方の処理は、種類の名前ではなく、これで分かれる */
-export type IncidentOn = 'person' | 'prop' | 'road' | 'facility' | 'node' | 'animal' | 'roof' | 'float' | 'plane';
-export type MarkerIcon = 'help' | 'water' | 'wrench' | 'paw' | 'hand' | 'up' | 'traffic' | 'anchor' | 'plane' | 'tower' | 'bag';
+export type IncidentOn = 'person' | 'prop' | 'road' | 'facility' | 'node' | 'animal' | 'roof' | 'float' | 'plane' | 'job';
+export type MarkerIcon = 'help' | 'water' | 'wrench' | 'paw' | 'hand' | 'up' | 'traffic' | 'anchor' | 'plane' | 'tower' | 'bag' | 'plant' | 'party' | 'box';
 /** 事件の前の寸劇。dash: 猫と犬 / rascal: いたずら者 / squirt: 海から顔を出す小さなタコ / peck: 空からおりてくる小さな鳥 */
 export type Prankster = 'dash' | 'rascal' | 'squirt' | 'peck';
 export interface IncidentDef {
@@ -248,6 +250,8 @@ export interface MapDef {
   wreck: readonly string[];
   /** 終了時の襲来で起きること。施設の一時停止は自動で加わる */
   sessionWreck: readonly string[];
+  /** 平和なときだけの「おてつだい」と、その場所。種類は incidents に on: 'job' で書く。順番にまわってくる */
+  jobs: readonly { kind: IncidentKind; at: readonly [number, number] }[];
   /** 復興中と平和なときに、あとから起きる小さな事件 */
   trickle: readonly { kind: IncidentKind; weight: number; minLevels?: number }[];
   /** 車が一周する道（パレード）。閉じた輪 */

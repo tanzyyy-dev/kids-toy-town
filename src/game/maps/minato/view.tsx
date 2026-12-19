@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { driftwood, flowerRing, looseBoxes, stackedBoxes } from '../../models/jobs';
 import { nightUniform, plastic } from '../../models/materials';
 import { houseModel } from '../../models/buildings';
 import { Kit, once, roundRect } from '../../models/kit';
@@ -144,6 +145,7 @@ const view: MapView = {
   Scene,
   Boss: BossView,
   facility: facilityModel,
+  jobs: { cargo: { before: looseBoxes, after: stackedBoxes }, seaclean: { before: driftwood, after: flowerRing } },
   signs: { fire: 'drop', rescue: 'ring', works: 'gear', guard: 'star' },
   props: {
     // うしろがすぐ枠なので、外へはみ出さないように、かたむくだけにする

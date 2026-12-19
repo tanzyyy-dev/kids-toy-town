@@ -38,7 +38,9 @@ function rules(s: ToyTownSim) {
 
 describe('飛行機の行き来', () => {
   it.each([[1, 0], [2, 3]])('15分間、重ならず、滑走路と駐機場を取り合わず、止まったままにならない（種 %i・レベル %i）', (seed, level) => {
-    const g = peace(seed, level), air = g.sim.air!, seen = new Set<string>(), flights = new Map<number, number>(), still = new Map<number, number>();
+    // 飛行機の動きだけを見る。おてつだいは、ここでは起こさない
+    const g = airport(seed, level); g.store.getState().patchMap({ jobIn: 9999 }); g.reload(); for (const f of g.sim.facilities.list) g.sim.debugLevel(f.def.id, level); g.sim.debugPhase('PEACEFUL'); step(g, 0.5);
+    const air = g.sim.air!, seen = new Set<string>(), flights = new Map<number, number>(), still = new Map<number, number>();
     const pairs = new Map<string, number>(); let touch = 0, longest = 0, hold = 0;
     const news = air.onNews; air.onNews = (n, a) => { news(n, a); if (n === 'takeoff') flights.set(a.id, (flights.get(a.id) ?? 0) + 1); };
     step(g, 900, (s) => {
@@ -119,8 +121,8 @@ describe('ソラポッポと空港', () => {
     expect(up.size).toBe(5);
   });
   it('いたずら小鳥は、空から来て、ちょんとつついて帰る。タップすると、何もしないで帰る', () => {
-    const bags = (s: ToyTownSim) => s.incidents.list.filter((i) => i.kind === 'luggage').map((i) => i.id).join();
-    const visit = () => { const g = peace(); until(g, (s) => s.stage('luggage') && !!s.squirt, 200); return { g, before: bags(g.sim) }; };
+    const bags = (s: ToyTownSim) => s.incidents.list.filter((i) => i.kind === 'plane').map((i) => i.id).join();
+    const visit = () => { const g = peace(); until(g, (s) => s.stage('plane') && !!s.squirt, 200); return { g, before: bags(g.sim) }; };
     const { g, before } = visit();
     until(g, (s) => bags(s) !== before, 20); until(g, (s) => !s.squirt, 20);
     const { g: h, before: same } = visit();

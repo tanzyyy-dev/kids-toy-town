@@ -11,7 +11,8 @@ const NEXT: Record<Phase, readonly Phase[]> = {
   BOSS_READY: ['BOSS_BATTLE'],
   BOSS_BATTLE: ['VICTORY_PARADE'],
   VICTORY_PARADE: ['PEACEFUL'],
-  PEACEFUL: [],
+  // 休憩が明けたあとの、1回だけの再襲来
+  PEACEFUL: ['BOSS_INVASION'],
   SESSION_END_INVASION: ['COOLDOWN'],
   // 休憩が明けたら、壊れた街の復興から始める
   COOLDOWN: ['DEVASTATED'],

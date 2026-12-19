@@ -1,5 +1,5 @@
 import type { createGameStore } from '../state/store';
-import { beginFirstInvasion } from '../state/store';
+import { beginFirstInvasion, beginReturn } from '../state/store';
 import { mapOf } from '../../persistence/save';
 import { activateMap, MAP } from '../maps';
 import { ToyTownSim, type GameBridge } from '../sim';
@@ -14,6 +14,11 @@ export function createTown(store: Store, seed?: number): ToyTownSim {
   const bridge: GameBridge = {
     coins: () => store.getState().save.coins,
     beginInvasion: () => { const s = store.getState().mutate((s) => (s.session?.ended || s.mapId !== id ? s : beginFirstInvasion(s))); return s.mapId === id ? mapOf(s).open : []; },
+    beginReturn: () => {
+      let open: string[] = [];
+      store.getState().mutate((s) => { if (s.session?.ended || s.mapId !== id) return s; const n = beginReturn(s); if (n !== s) open = mapOf(n).open; return n; });
+      return open;
+    },
     reward: (i, amount) => store.getState().reward(i, amount, id),
     save: (p) => store.getState().patchMap(p, id),
   };
