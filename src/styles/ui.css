@@ -96,7 +96,6 @@ details { font-size: 13px; line-height: 1.7; overflow: auto; } summary { cursor:
 .hold { position: relative; overflow: hidden; width: 100%; min-height: 48px; border-radius: 16px; background: #eceff4; font-weight: 700; touch-action: none; }
 .hold i { position: absolute; inset: 0; background: #ffc4ba; transform: scaleX(0); transform-origin: left; transition: transform .2s; } .hold.on i { transform: none; transition: transform 3s linear; } .hold span { position: relative; }
 
-.debug { position: absolute; left: 8px; bottom: 92px; width: 300px; max-height: calc(100vh - 180px); overflow: auto; display: flex; flex-wrap: wrap; gap: 4px; font: 11px monospace; z-index: 20; } .debug button { background: #fffc; padding: 6px; border-radius: 4px; } .debug pre { background: #fffc; margin: 0; padding: 4px; }
 
 /* 縦画面：2つずつ、2段の棚にならべる */
 @media (orientation: portrait) {

@@ -11,6 +11,8 @@ import { useOnlyTab } from './onlyTab';
 /** 3Dの部分は、最初のマップを選ぶまで読まない。TOPをすぐに出すため */
 const town = () => import('./Town');
 const Town = lazy(town);
+/** 街の中ではなく、ここに置く。街がしまわれる休憩やTOPでも使えるように */
+const DebugPanel = __DEBUG_TOOLS__ ? lazy(() => import('../ui/DebugPanel')) : null;
 const param = (n: string) => (__DEBUG_TOOLS__ ? new URLSearchParams(location.search).get(n) : null);
 const COVER_IN = 380, COVER_MIN = 900, COVER_OUT = 420;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -74,10 +76,12 @@ function Game() {
 
   // デバッグ用：?map=minato で、TOPを通らずに始める
   useEffect(() => { const id = param('map'); if (id) void go(id); }, [go]);
-  useEffect(() => { if (__DEBUG_TOOLS__) Object.assign(window, { __go: (id: string | null) => { if (id === null) void onMap(); else void (async () => { if (now.current) { await onMap(); } await go(id); })(); } }); }, [go, onMap]);
+  const jump = useCallback(async (id: string | null) => { if (now.current) await onMap(); if (id) await go(id); }, [go, onMap]);
+  useEffect(() => { if (__DEBUG_TOOLS__) Object.assign(window, { __go: (id: string | null) => void jump(id) }); }, [jump]);
   return (
     <>
       {sim ? <Suspense fallback={null}><Town key={sim.uid} sim={sim} covered={!!cover} onEnd={onEnd} onStale={onStale} onMap={onMap} onReady={onReady} /></Suspense> : <Top onPick={go} busy={!!cover} />}
+      {DebugPanel && <Suspense fallback={null}><DebugPanel sim={sim} tools={{ busy: !!cover, go: jump, leave }} /></Suspense>}
       {cover && <Cover to={cover.to} out={cover.out} />}
     </>
   );

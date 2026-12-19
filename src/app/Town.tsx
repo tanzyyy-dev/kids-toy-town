@@ -10,7 +10,6 @@ import { Boss } from '../ui/icons';
 import { Settings } from '../ui/Settings';
 
 const FacilityPanel = lazy(() => import('../ui/FacilityPanel'));
-const DebugPanel = __DEBUG_TOOLS__ ? lazy(() => import('../ui/DebugPanel')) : null;
 const closePanels = () => { if (useGame.getState().panel !== 'none') useGame.getState().setPanel('none'); };
 const look = (x: number, z: number, sec: number, zoom: number) => useGame.getState().setFocus({ x, z, zoom, until: performance.now() / 1000 + sec });
 
@@ -84,7 +83,6 @@ export default function Town({ sim, covered, onEnd, onStale, onMap, onReady: rea
       {panel === 'settings' && <Settings />}
       {notice && <div className="notice" role="status" data-testid="notice"><span><Boss /></span><b>もうすこししたら<br />おやすみの じかん</b></div>}
       {wipe > 0 && <div key={wipe} className="wipe" aria-hidden><i /></div>}
-      {DebugPanel && <Suspense fallback={null}><DebugPanel sim={sim} onMap={onMap} /></Suspense>}
     </main>
   );
 }
