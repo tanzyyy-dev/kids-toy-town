@@ -64,6 +64,16 @@ for (const [id, name] of [['sora', 'そらタウン'], ['yama', 'やまタウン
   await expect.poll(() => coins(page), { timeout: 20_000 }).toBe(110);
 });
 
+test('題名の8文字は、どの幅でも1行で画面に収まる', async ({ page }) => {
+  await page.goto('/?seed=1');
+  for (const [width, height] of [[320, 568], [375, 667], [390, 844], [430, 932], [744, 1133], [820, 1180], [667, 375], [844, 390], [1180, 820]] as const) {
+    await page.setViewportSize({ width, height });
+    const b = await page.locator('.logo span').evaluateAll((e) => e.map((x) => x.getBoundingClientRect()).map((r) => [r.left, r.right, r.top + r.height / 2]));
+    expect(b).toHaveLength(8);
+    for (const [l, r, y] of b) { expect(l, `${width}`).toBeGreaterThanOrEqual(0); expect(r, `${width}`).toBeLessThanOrEqual(width); expect(Math.abs(y! - b[0]![2]!)).toBeLessThan(3); }
+  }
+});
+
 test('休憩の画面：4つのマップが、カードからはみ出さない', async ({ page }) => {
   await open(page, 'yama');
   await town(page, (t) => t.debugPhase('PEACEFUL'));

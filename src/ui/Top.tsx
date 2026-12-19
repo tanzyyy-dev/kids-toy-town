@@ -10,7 +10,8 @@ import { mapArt } from './mapArt';
 import { Rest, useSession } from './Rest';
 import { Settings } from './Settings';
 
-const TITLE = [...'ことことタウン'], TILES = ['#f2685a', '#ffb52e', '#4fbf7a', '#4aa8dc', '#b18ae8', '#ff8fb0', '#ff9441'];
+/** ゲーム全体の名前。最初のマップ「ことことタウン」とは別 */
+const TITLE = [...'ことことワールド'], TILES = ['#f2685a', '#ffb52e', '#4fbf7a', '#4aa8dc', '#b18ae8', '#ff8fb0', '#ff9441', '#2fb5ac'];
 
 type Stage = 'new' | 'repair' | 'grow' | 'won' | 'peace';
 /** カードに出す、いまの進み具合 */
@@ -72,7 +73,7 @@ export function Top({ onPick, busy }: { onPick: (id: string) => void; busy: bool
     <main className="top" data-testid="top">
       <div className="hud top-left"><div className="coins" data-testid="coins" data-value={coins} aria-label={`コイン ${coins}まい`}><Coin /><span>{shown}</span></div><Gift short /></div>
       <div className="hud top-right">{status.kind === 'play' && <SessionClock left={status.left / BALANCE.session.play} warning={status.warning} />}<SoundButton /><SettingsButton /></div>
-      <h1 className="logo" aria-label="ことことタウン">{TITLE.map((c, i) => <span key={i} aria-hidden style={{ background: TILES[i], rotate: `${[-4, 3, -2, 4, -3, 2, -4][i]}deg` }}>{c}</span>)}</h1>
+      <h1 className="logo" aria-label="ことことワールド">{TITLE.map((c, i) => <span key={i} aria-hidden style={{ background: TILES[i], rotate: `${[-4, 3, -2, 4, -3, 2, -4, 3][i]}deg` }}>{c}</span>)}</h1>
       <p className="ask">{status.kind === 'over' ? 'おはよう！ ' : ''}きょうは どこで あそぶ？</p>
       <div className="shelf" style={{ '--n': Object.keys(MAPS).length } as React.CSSProperties}>
         {Object.values(MAPS).map((d) => {

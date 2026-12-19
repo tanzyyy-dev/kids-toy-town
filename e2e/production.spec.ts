@@ -27,3 +27,21 @@ test('本番ビルド：デバッグのコードは入っておらず、?debug �
   await page.reload();
   await expect(page.getByTestId('rest')).toBeVisible(); await expect(page.locator('button')).toHaveCount(0); await expect(page.getByTestId('debug')).toHaveCount(0);
 });
+
+test('本番ビルド：名前は「ことことワールド」、最初のマップは「ことことタウン」。アイコンとManifestが読める', async ({ page, request }) => {
+  await page.goto('/');
+  await expect(page).toHaveTitle('ことことワールド'); await expect(page.getByRole('heading', { name: 'ことことワールド' })).toBeVisible(); await expect(page.locator('.logo')).toHaveText('ことことワールド');
+  await expect(page.getByTestId('map-kotokoto')).toHaveAccessibleName('ことことタウン');
+  const head = (q: string, a: string) => page.locator(`head ${q}`).getAttribute(a);
+  expect(await head('meta[name=apple-mobile-web-app-title]', 'content')).toBe('ことことワールド');
+  const base = page.url(), url = new URL((await head('link[rel=manifest]', 'href'))!, base), m = await (await request.get(url.href)).json() as { name: string; short_name: string; display: string; start_url: string; scope: string; icons: { src: string; sizes: string; purpose: string }[] };
+  expect([m.name, m.short_name, m.display]).toEqual(['ことことワールド', 'ことことワールド', 'standalone']);
+  // 相対指定なので、サブディレクトリに置いても、その中を指す
+  for (const p of [m.start_url, m.scope]) expect(new URL(p, 'https://example.com/sub/manifest.webmanifest').pathname).toBe('/sub/');
+  expect(m.icons.map((i) => `${i.sizes} ${i.purpose}`)).toEqual(['192x192 any', '512x512 any', '512x512 maskable']);
+  const png = async (href: string, size: number) => { const r = await request.get(href); expect(r.headers()['content-type']).toBe('image/png'); const b = await r.body(); expect([b.readUInt32BE(16), b.readUInt32BE(20)]).toEqual([size, size]); return b; };
+  for (const i of m.icons) await png(new URL(i.src, url).href, parseInt(i.sizes));
+  const apple = await png(new URL((await head('link[rel=apple-touch-icon]', 'href'))!, base).href, 180);
+  expect(apple[25], '透明な部分を持たない形式（RGB）').toBe(2);
+  expect((await request.get(new URL((await head('link[rel=icon]', 'href'))!, base).href)).headers()['content-type']).toContain('svg');
+});

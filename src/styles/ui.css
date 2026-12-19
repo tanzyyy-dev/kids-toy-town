@@ -101,7 +101,7 @@ details { font-size: 13px; line-height: 1.7; overflow: auto; } summary { cursor:
 
 /* 縦画面：2つずつ、2段の棚にならべる */
 @media (orientation: portrait) {
-  .top { --w: min(44vw, calc((100dvh - 450px) / 1.76), 420px); padding-left: 12px; padding-right: 12px; } .logo { gap: 4px; } .logo span { width: min(12.4vw, 84px); font-size: min(8.2vw, 54px); } .window { aspect-ratio: 1 / .86; }
+  .top { --w: min(44vw, calc((100dvh - 450px) / 1.76), 420px); padding-left: 12px; padding-right: 12px; } .logo { gap: 4px; } .logo span { width: min(10.4vw, 84px); font-size: min(6.9vw, 54px); } .window { aspect-ratio: 1 / .86; }
   .shelf { display: grid; grid-template-columns: repeat(2, var(--w)); gap: clamp(26px, 3.6vh, 46px) clamp(10px, 2.4vw, 34px); padding-bottom: 18px; } .shelf::after { display: none; }
   .toybox { width: auto; padding: 9px 9px 0; border-radius: 24px 24px 12px 12px; } .toybox::after { content: ''; position: absolute; left: -40vw; right: -40vw; bottom: -16px; height: 17px; z-index: -1; background: linear-gradient(#d9a066 0 45%, #b97f47 45%); }
   .label { min-height: clamp(52px, 8vh, 88px); gap: 7px; padding-bottom: 8px; font-size: clamp(13px, calc(var(--w) * .088), 32px); } .ride { width: calc(var(--w) * .28); }
