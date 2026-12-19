@@ -5,7 +5,7 @@ import { MAPS } from '../game/maps';
 import type { IncidentKind } from '../game/maps/types';
 import { createGameStore } from '../game/state/store';
 import { defaultMapSave, parseSave } from '../persistence/save';
-import { memoryStorage, newGame, noon, raw, reach, step, until, type Game } from './play';
+import { kid, memoryStorage, newGame, noon, raw, reach, step, until, type Game } from './play';
 
 const T = BALANCE.session, IDS = Object.keys(MAPS), J = BALANCE.peace.job;
 beforeEach(noon);
@@ -79,6 +79,13 @@ describe('休憩が明けたあとの再襲来', () => {
     expect(g.sim.phase).toBe('DEVASTATED'); expect(g.map.back).toBe(false);
   });
 
+  it('復興の途中で移っても開き直しても、壊れた数のぶんだけコインが入る', () => {
+    const g = played('sora', ['kotokoto', 'sora']); rest(g); g.move('kotokoto'); until(g, (s) => s.phase === 'DEVASTATED', 80);
+    const coins = g.coins, broken = g.map.open.length, play = () => kid(g, 4);
+    for (let n = 0; n < 6 && g.sim.phase !== 'BOSS_READY'; n++) { step(g, 9, play()); g.sim.suspend(); if (n % 2) g.reload(); else { g.move('sora'); g.move('kotokoto'); } }
+    if (g.sim.phase !== 'BOSS_READY') reach(g, 'BOSS_READY', 4, 200);
+    expect(g.coins).toBe(coins + broken * 10); expect(g.map.open).toEqual([]);
+  });
   it('2つのタブが同時に始めても、壊れるのは1回だけ', () => {
     const g = played('sora', ['kotokoto', 'sora']); rest(g); g.move('kotokoto');
     const tab = createGameStore(g.storage), epoch = g.map.epoch;
@@ -143,6 +150,17 @@ describe('平和なときだけの、おてつだい', () => {
     let t = 20;
     for (let n = 0; n < 4 && !offered(g); n++) { g.move('minato'); g.move('kotokoto'); for (let k = 0; k < 15 && !offered(g); k++) { step(g, 1); t++; } }
     if (offered(g)) expect(t).toBeGreaterThanOrEqual(J.every[0] - 4); else until(g, () => !!offered(g), J.every[1]);
+  });
+  it.each(IDS)('仕事の途中でマップを移ると、払わずに片づき、戻ると改めて頼めて、1回ぶんだけもらえる：%s', (id) => {
+    const other = IDS.find((x) => x !== id)!, g = played(id, [id, other]); let paid = 0;
+    const count = () => g.sim.on((e) => { if (e.type === 'reward' && e.amount >= 30) paid++; });
+    count(); until(g, () => !!offered(g), 60); const first = offered(g)!.id; g.sim.doGoal(); until(g, (s) => s.incidents.all.get(first)?.state === 'working', 60); step(g, 1);
+    g.move(other); count(); step(g, 3); expect(offered(g)).toBeUndefined(); expect(paid).toBe(0);
+    g.move(id); count(); until(g, () => !!offered(g), J.first + 8); const next = offered(g)!; expect(next.id).not.toBe(first);
+    g.sim.ask(next.id); until(g, (s) => !s.incidents.all.has(next.id), 60); expect(paid).toBe(1);
+    expect(g.map.rewarded.filter((r) => r === next.id)).toHaveLength(1); expect(g.map.rewarded).not.toContain(first);
+    // 書いた記録を読み直しても、同じ中身になる
+    expect(parseSave(JSON.stringify(raw(g.storage as ReturnType<typeof memoryStorage>)))).toEqual(g.store.getState().save);
   });
   it('終わりの襲来が来たら、おてつだいは片づき、コインは増えない', () => {
     const g = played('minato', ['minato']); until(g, () => !!offered(g), 60); g.sim.doGoal(); step(g, 2);
