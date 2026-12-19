@@ -6,6 +6,33 @@ import type { BlockShape, BuildSiteLayout } from '../types';
 const PI = Math.PI;
 const W = '#ffffff';
 
+/** 上から見て、+x へ丸くとがる船首。上のふちほど前へせり出す。横の面はなめらか */
+function prowGeometry(): THREE.BufferGeometry {
+  const n = 10, pos: number[] = [], idx: number[] = [];
+  const edge = (i: number, top: boolean) => {
+    const u = i / n, s = u < 0.5 ? -1 : 1, t = 1 - Math.abs(u - 0.5) * 2; // 0: 根もと … 1: 先
+    const w = (1 - t ** 1.9) * 0.49 * (top ? 1 : 0.94);
+    return [-0.5 + t * (top ? 1 : 0.9), top ? 1 : 0, s * w];
+  };
+  // 横の面
+  for (let i = 0; i <= n; i++) { pos.push(...edge(i, false), ...edge(i, true)); if (i < n) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
+  // 上と下のふた、うしろの面。法線が混ざらないように、点を分ける
+  for (const top of [true, false]) {
+    const c = pos.length / 3;
+    pos.push(-0.5, top ? 1 : 0, 0);
+    for (let i = 0; i <= n; i++) pos.push(...edge(i, top));
+    for (let i = 0; i < n; i++) idx.push(c, ...(top ? [c + i + 2, c + i + 1] : [c + i + 1, c + i + 2]));
+  }
+  const b = pos.length / 3;
+  pos.push(...edge(0, false), ...edge(0, true), ...edge(n, false), ...edge(n, true));
+  idx.push(b, b + 2, b + 1, b + 2, b + 3, b + 1);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
 /**
  * 建築ブロックの基本形状（底面 y=0、中心 x=0, z=0、単位サイズ 1×1×1）。
  * すべて白で作るので、InstancedMesh の instanceColor でカラフルに塗り分けられる。
@@ -61,6 +88,36 @@ export const blockGeometry = (shape: BlockShape): THREE.BufferGeometry =>
         k.cyl(0.06, 0.52, 0.84, W, [0, 0.52, 0], { seg: 18 });
         // 先っぽの丸い飾り
         k.ball(0.11, W, [0, 0.97, 0], { lo: true });
+        break;
+      }
+      case 'prow':
+        k.add(prowGeometry(), W);
+        break;
+      case 'cabin': {
+        k.box(0.98, 0.98, 0.98, W, [0, 0.49, 0], 0.04);
+        // 四方の窓。夜はあかりがともる
+        for (const s of [-1, 1]) {
+          for (const x of [-0.3, 0, 0.3]) k.cube(0.2, 0.42, 0.03, C.glassDark, [x, 0.54, s * 0.49], { glow: 'night', rough: 0.15 });
+          for (const z of [-0.24, 0.24]) k.cube(0.03, 0.42, 0.32, C.glassDark, [s * 0.49, 0.54, z], { glow: 'night', rough: 0.15 });
+        }
+        break;
+      }
+      case 'rail': {
+        for (const x of [-0.46, -0.15, 0.15, 0.46]) k.cube(0.035, 0.94, 0.12, W, [x, 0.47, 0]);
+        k.cube(1, 0.16, 0.18, W, [0, 0.92, 0]).cube(1, 0.1, 0.1, W, [0, 0.48, 0]);
+        break;
+      }
+      case 'funnel': {
+        // うしろ（-x）へかたむいた、赤・白・紺の煙突
+        const f = new Kit();
+        for (const [y, h, c] of [[0, 0.5, C.red], [0.5, 0.18, C.white], [0.68, 0.1, C.red], [0.78, 0.22, C.navy]] as const) f.cyl(0.46, 0.46, h, c, [0, y + h / 2, 0], { seg: 22 });
+        f.cyl(0.36, 0.36, 0.02, C.dark, [0, 1.005, 0], { seg: 18 });
+        const g = f.build();
+        g.applyMatrix4(new THREE.Matrix4().set(1, -0.2, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1));
+        return g;
+      }
+      case 'lifeboat': {
+        k.ball(0.5, C.white, [0, 0.42, 0], { scale: [1, 0.8, 1] }).ball(0.46, C.orange, [0, 0.62, 0], { scale: [0.96, 0.76, 0.92] });
         break;
       }
       case 'battlement': {

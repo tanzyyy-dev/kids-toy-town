@@ -239,29 +239,29 @@ export class BuildSiteSim {
       case 'ship-horn':
         this.gimmick.shipHornPulse = 1;
         this.gimmick.shipSteamBoost = Math.max(this.gimmick.shipSteamBoost, 0.7);
-        this.emit({ type: 'fx', kind: 'puff', x: ox, y: 5.5, z: oz - 0.5, n: 10 });
+        this.emit({ type: 'fx', kind: 'puff', x: ox - 0.7, y: 4.2, z: oz, n: 10 });
         break;
       case 'ship-flags':
         this.gimmick.shipFlagsBoost = 1;
-        this.emit({ type: 'fx', kind: 'star', x: ox, y: 5.8, z: oz, n: 8 });
+        this.emit({ type: 'fx', kind: 'star', x: ox + 1.8, y: 4.4, z: oz, n: 8 });
         break;
       case 'ship-steam':
         this.gimmick.shipSteamBoost = 1;
-        this.emit({ type: 'fx', kind: 'puff', x: ox - 1.2, y: 6.4, z: oz - 0.4, n: 10 });
-        this.emit({ type: 'fx', kind: 'puff', x: ox + 1.2, y: 6.4, z: oz - 0.4, n: 10 });
+        this.emit({ type: 'fx', kind: 'puff', x: ox - 0.9, y: 5.6, z: oz, n: 10 });
+        this.emit({ type: 'fx', kind: 'puff', x: ox + 1.0, y: 5.6, z: oz, n: 10 });
         break;
       case 'ship-lights':
         this.gimmick.shipLightsPulse = 1;
-        this.emit({ type: 'fx', kind: 'star', x: ox, y: 3.4, z: oz + 2.2, n: 10 });
+        this.emit({ type: 'fx', kind: 'star', x: ox, y: 2.2, z: oz + 2.3, n: 10 });
         break;
       case 'ship-pool':
         this.gimmick.shipPoolBoost = 1;
-        this.emit({ type: 'fx', kind: 'water', x: ox, y: 3.6, z: oz + 0.8, n: 16 });
+        this.emit({ type: 'fx', kind: 'water', x: ox - 3.6, y: 3.8, z: oz, n: 16 });
         break;
       case 'ship-parade':
         this.gimmick.shipParadeOn = !this.gimmick.shipParadeOn;
         for (const w of this.workers) w.cheer = 1;
-        this.emit({ type: 'fx', kind: 'confetti', x: ox, y: 4.5, z: oz, n: 22 });
+        this.emit({ type: 'fx', kind: 'confetti', x: ox, y: 2.5, z: oz + LANES.ship.cz, n: 22 });
         break;
       // そらタウン：ロケットと宇宙基地
       case 'rocket-countdown':

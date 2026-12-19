@@ -24,7 +24,7 @@ import {
 } from './blockModels';
 import { DinoGimmicks, ShipGimmicks, SpaceGimmicks } from './themeGimmicks';
 
-const SHAPES: readonly BlockShape[] = ['brick', 'slab', 'arch', 'cone', 'turret', 'battlement'];
+const SHAPES: readonly BlockShape[] = ['brick', 'slab', 'arch', 'cone', 'turret', 'battlement', 'prow', 'cabin', 'rail', 'funnel', 'lifeboat'];
 const SOLID = { material: plastic, castShadow: true, receiveShadow: true } as const;
 const MAX_PARTICLES = 180;
 
@@ -35,7 +35,7 @@ interface Bit {
 
 /**
  * 設置済みブロックを形状ごとの InstancedMesh でまとめて描画。
- * 300ブロックすべてを描いてもドローコールは6回だけ。
+ * 300ブロックすべてを描いても、ドローコールは使っている形の数だけ。
  */
 function PlacedBlocks({ sim, def, getSave }: { sim: BuildSiteSim; def: BuildWorkDef; getSave: () => BuildWorkSave }) {
   const meshRefs = useRef<Partial<Record<BlockShape, THREE.InstancedMesh | null>>>({});
@@ -45,7 +45,7 @@ function PlacedBlocks({ sim, def, getSave }: { sim: BuildSiteSim; def: BuildWork
     for (const b of allBlocks) out[b.shape].push(b);
     return out;
   }, [allBlocks]);
-  const geos = useMemo(() => Object.fromEntries(SHAPES.map((s) => [s, blockGeometry(s)])) as Record<BlockShape, THREE.BufferGeometry>, []);
+  const geos = useMemo(() => Object.fromEntries(SHAPES.filter((s) => byShape[s].length).map((s) => [s, blockGeometry(s)])) as Record<BlockShape, THREE.BufferGeometry>, [byShape]);
   const T = useMemo(() => ({ m: new THREE.Matrix4(), p: new THREE.Vector3(), q: new THREE.Quaternion(), e: new THREE.Euler(), s: new THREE.Vector3(), c: new THREE.Color() }), []);
 
   const drawn = useRef({ key: '', moving: false });
@@ -89,8 +89,8 @@ function PlacedBlocks({ sim, def, getSave }: { sim: BuildSiteSim; def: BuildWork
   return (
     <>
       {SHAPES.map((shape) => {
-        const count = Math.max(1, byShape[shape].length);
-        return (
+        const count = byShape[shape].length;
+        return count > 0 && (
           <instancedMesh
             key={shape}
             ref={(m) => { meshRefs.current[shape] = m; }}

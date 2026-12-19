@@ -60,13 +60,15 @@ export function ShipGimmicks({ sim, def, getSave }: { sim: BuildSiteSim; def: Bu
     if (steamRef.current && s2) {
       const boost = 1 + gm.shipSteamBoost * 0.85;
       for (let i = 0; i < 12; i++) {
-        const funnelX = i % 2 === 0 ? -1.4 : 1.4;
+        const fore = i % 2 === 0;
+        // 煙突の口。船が大きくなると、上へ移る
+        const funnelX = s3 ? (fore ? 1.0 : -0.9) : fore ? 0.27 : -0.87, funnelY = s3 ? 6.5 : fore ? 3.75 : 3.3;
         const u = (t * 0.55 + (i * 0.17)) % 1;
         const sc = (0.55 + u * 1.15) * (1 - Math.max(0, u - 0.7) / 0.3) * boost;
         m.makeScale(sc, sc, sc).setPosition(
-          funnelX + Math.sin(t * 1.8 + i) * 0.22 + u * 0.85,
-          (s3 ? 6.6 : 5.3) + u * 2.6,
-          -0.25 + Math.cos(t * 1.5 + i) * 0.18,
+          funnelX + Math.sin(t * 1.8 + i) * 0.16 - u * 0.95,
+          funnelY + u * 2.2,
+          Math.cos(t * 1.5 + i) * 0.14,
         );
         steamRef.current.setMatrixAt(i, m);
       }
@@ -81,9 +83,9 @@ export function ShipGimmicks({ sim, def, getSave }: { sim: BuildSiteSim; def: Bu
         const r = u * 0.58;
         const sc = 0.9 - u * 0.4;
         m.makeScale(sc, sc, sc).setPosition(
-          Math.cos(a) * r,
-          3.55 + (u * 1.35 - u * u * 1.7) * power,
-          0.95 + Math.sin(a) * r,
+          -3.6 + Math.cos(a) * r,
+          3.45 + (u * 1.35 - u * u * 1.7) * power,
+          Math.sin(a) * r,
         );
         poolRef.current.setMatrixAt(i, m);
       }
@@ -112,11 +114,11 @@ export function ShipGimmicks({ sim, def, getSave }: { sim: BuildSiteSim; def: Bu
     <group position={[ox, 0, oz]}>
       {vis.s1 && (
         <>
-          <mesh ref={f1} geometry={fRed} position={[0, 4.15, -0.2]} {...SOLID} />
-          <mesh ref={f2} geometry={fBlue} position={[-3.2, 2.25, 0.2]} scale={0.9} {...SOLID} />
-          {[[-2.4, 2.2, 1.5], [0, 2.2, 1.5], [2.4, 2.2, 1.5]].map(([lx, ly, lz], i) => (
+          <mesh ref={f1} geometry={fRed} position={[vis.s3 ? 3.6 : 1.4, vis.s3 ? 4.16 : 2.68, vis.s3 ? -1.7 : 0.5]} {...SOLID} />
+          <mesh ref={f2} geometry={fBlue} position={[vis.s2 ? -6.3 : -4.0, vis.s2 ? 1.48 : 1.0, 0]} scale={0.9} {...SOLID} />
+          {[[-2.4, 1.36, 1.28], [0, 1.36, 1.28], [2.4, 1.36, 1.28]].map(([lx, ly, lz], i) => (
             <mesh key={i} material={lightMat} position={[lx, ly, lz]}>
-              <sphereGeometry args={[0.17, 10, 8]} />
+              <sphereGeometry args={[0.12, 10, 8]} />
             </mesh>
           ))}
         </>
@@ -124,24 +126,23 @@ export function ShipGimmicks({ sim, def, getSave }: { sim: BuildSiteSim; def: Bu
       {vis.s2 && (
         <>
           <instancedMesh ref={steamRef} args={[puffGeo, steamMat, 12]} frustumCulled={false} />
-          {[[-4.2, 3.3, 1.9], [-1.4, 3.3, 1.9], [1.4, 3.3, 1.9], [4.2, 3.3, 1.9]].map(([lx, ly, lz], i) => (
+          {[[-4.0, 1.98, 2.1], [-1.6, 1.98, 2.1], [1.6, 1.98, 2.1], [4.0, 1.98, 2.1]].map(([lx, ly, lz], i) => (
             <mesh key={i} material={lightMat} position={[lx, ly, lz]}>
-              <sphereGeometry args={[0.18, 10, 8]} />
+              <sphereGeometry args={[0.13, 10, 8]} />
             </mesh>
           ))}
         </>
       )}
       {vis.s3 && (
         <>
-          <mesh ref={f3} geometry={fYellow} position={[0, 7.65, -0.25]} scale={1.2} {...SOLID} />
+          <mesh ref={f3} geometry={fYellow} position={[3.6, 4.16, 1.7]} {...SOLID} />
           <instancedMesh ref={poolRef} args={[dropGeo, waterMat, 16]} frustumCulled={false} />
           <mesh ref={b1} geometry={boat1} {...SOLID} />
           <mesh ref={b2} geometry={boat2} {...SOLID} />
           {/* かわいいカラフルパラソル */}
-          {[[-2.8, 3.4, 0.85, C.red], [2.8, 3.4, 0.85, '#4dabf7']].map(([px, py, pz, col], i) => (
+          {[[-4.9, 3.3, 1.15, C.red], [-2.3, 3.3, 1.2, '#4dabf7']].map(([px, py, pz, col], i) => (
             <group key={i} position={[px as number, py as number, pz as number]}>
-              <mesh material={plastic} position={[0, 0.35, 0]}><cylinderGeometry args={[0.04, 0.04, 0.7, 6]} /></mesh>
-              <mesh material={plastic} position={[0, 0.7, 0]}><coneGeometry args={[0.58, 0.28, 8]} /></mesh>
+              <mesh position={[0, 0.35, 0]}><cylinderGeometry args={[0.04, 0.04, 0.7, 6]} /><meshStandardMaterial color={C.white} roughness={0.4} /></mesh>
               <mesh position={[0, 0.72, 0]}>
                 <coneGeometry args={[0.56, 0.26, 8]} />
                 <meshStandardMaterial color={col as string} roughness={0.4} />

@@ -5,7 +5,9 @@ import type { VoiceId } from '../../audio/voices';
 export const BASE_TOWNS = ['kotokoto', 'minato', 'sora', 'yama'] as const;
 
 /** ブロックの基本形状（InstancedMesh で形状ごとにまとめて描く） */
-export type BlockShape = 'brick' | 'slab' | 'arch' | 'cone' | 'turret' | 'battlement';
+export type BlockShape = 'brick' | 'slab' | 'arch' | 'cone' | 'turret' | 'battlement'
+  // 船の部品。prow は +x がとがった船首、funnel は色も模様もついた煙突（白で塗る）
+  | 'prow' | 'cabin' | 'rail' | 'funnel' | 'lifeboat';
 
 export interface BlockDef {
   /** 段階をまたいで一意な安定ID */
