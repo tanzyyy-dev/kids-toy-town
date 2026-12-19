@@ -1,6 +1,6 @@
 import type { Track } from '../../audio/engine';
 import type { SfxName } from '../../audio/names';
-import type { AircraftKind, ShipKind, VehicleKind } from '../config/vehicles';
+import type { AircraftKind, RailKind, ShipKind, TrainKind, VehicleKind } from '../config/vehicles';
 
 /** マップを1つ足すのに必要なデータの型。処理は共通、数字と配置だけをマップが持つ。 */
 export interface NodeDef {
@@ -26,12 +26,15 @@ export interface PoiDef {
 
 export type PropKind = 'house' | 'shop' | 'tree' | 'signal' | 'lamp' | 'sign' | 'clock'
   | 'warehouse' | 'container' | 'crane' | 'lighthouse' | 'pier' | 'boat'
-  | 'terminal' | 'hangar' | 'tower' | 'radar' | 'runlight' | 'windsock';
+  | 'terminal' | 'hangar' | 'tower' | 'radar' | 'runlight' | 'windsock'
+  | 'station' | 'bridge' | 'gate' | 'ropeway' | 'hut' | 'lookout';
 /** 倒れることがある建物や設備。heading は正面の向き、fall は倒れる向き。 */
 export interface PropDef {
   id: string; kind: PropKind; x: number; z: number; heading: number; fall: number; variant?: number;
   /** 信号機のとき：どの交差点の、どちらから来る車に向いているか */
   node?: string; from?: string;
+  /** 人が直すときに立つ場所。橋や駅のように、決まった場所からしか近づけないもの */
+  stand?: readonly [number, number];
 }
 
 export interface PersonDef { x: number; z: number; shirt: string; pants: string; hair: string }
@@ -40,12 +43,13 @@ export interface PersonDef { x: number; z: number; shirt: string; pants: string;
 export type IncidentKind = 'rescue' | 'fire' | 'building' | 'road' | 'tree' | 'jam' | 'animal' | 'facility' | 'rooftop'
   | 'container' | 'pier' | 'boat' | 'debris' | 'swim' | 'seal'
   | 'plane' | 'runway' | 'taxiway' | 'control' | 'luggage' | 'stuck' | 'flock'
+  | 'track' | 'bridge' | 'station' | 'crossing' | 'ropeway' | 'rockfall'
   // 平和なときだけの、うれしい仕事
   | 'plant' | 'festival' | 'cargo' | 'seaclean' | 'loading' | 'welcome';
 export type WorkAct = 'help' | 'bucket' | 'hammer' | 'sweep' | 'guide' | 'torch' | 'boo' | 'rope' | 'float';
 /** 事件が起きる相手。壊れ方・直り方の処理は、種類の名前ではなく、これで分かれる */
 export type IncidentOn = 'person' | 'prop' | 'road' | 'facility' | 'node' | 'animal' | 'roof' | 'float' | 'plane' | 'job';
-export type MarkerIcon = 'help' | 'water' | 'wrench' | 'paw' | 'hand' | 'up' | 'traffic' | 'anchor' | 'plane' | 'tower' | 'bag' | 'plant' | 'party' | 'box';
+export type MarkerIcon = 'help' | 'water' | 'wrench' | 'paw' | 'hand' | 'up' | 'traffic' | 'anchor' | 'plane' | 'tower' | 'bag' | 'plant' | 'party' | 'box' | 'train' | 'gondola' | 'rock';
 /** 事件の前の寸劇。dash: 猫と犬 / rascal: いたずら者 / squirt: 海から顔を出す小さなタコ / peck: 空からおりてくる小さな鳥 */
 export type Prankster = 'dash' | 'rascal' | 'squirt' | 'peck';
 export interface IncidentDef {
@@ -70,11 +74,17 @@ export interface IncidentDef {
   act: WorkAct;
   /** 次に勧める順番。小さいほど先 */
   priority: number;
+  /** 地面に現れるときの音。なければ、ごとんという音 */
+  sfx?: SfxName;
+  /** 道をふさぐ。片づくまで、ふだんの車は手前で待つ（働く車は、わきを通る） */
+  blocks?: boolean;
 }
 
 // ───────── 施設 ─────────
 export interface UnitDef { kind: VehicleKind; poi: string }
 export interface ShipUnitDef { kind: ShipKind; berth: string }
+/** 線路の上を走る、鉄道の作業車。bay は railway.bays の番号 */
+export interface RailUnitDef { kind: RailKind; bay: number }
 export interface HeliDef { pad: readonly [number, number, number]; color: 'red' | 'white' | 'blue' }
 export interface FacilityLevelDef {
   price: number;
@@ -82,6 +92,7 @@ export interface FacilityLevelDef {
   /** このレベルで新しく加わるもの。前のレベルのものは残る */
   units: readonly UnitDef[];
   ships?: readonly ShipUnitDef[];
+  rails?: readonly RailUnitDef[];
   heli?: HeliDef;
   staff: number;
   /** 新しく来る車の、画面での呼び名 */
@@ -109,10 +120,16 @@ export interface BossDef {
   id: string; name: string;
   /** 声と、足もとの音 */
   voice: SfxName; step: SfxName;
+  /** ほえるときに、いっしょに鳴らす音（胸をたたく音など） */
+  beat?: SfxName;
+  /** 小さな仲間（peck の役者）が、顔を出すときの音 */
+  little?: SfxName;
   /** 海のボスは、登場と退場のとき水の中にいる。空のボスは、飛んできて center に降りる */
   medium: 'land' | 'sea' | 'air';
   /** 空のボスが、降りる前に通る空の点（旋回） */
   circle?: readonly (readonly [number, number])[];
+  /** 登場して、声をあげる場所。なければ、center の少し手前 */
+  roarAt?: readonly [number, number];
   /** 歩く速さと、車がよける半径 */
   speed: number; radius: number;
   enter: readonly [number, number]; center: readonly [number, number]; exit: readonly [number, number];
@@ -196,6 +213,34 @@ export interface AirDef {
   control: readonly string[];
 }
 
+// ───────── 山の鉄道とロープウェイ ─────────
+/** 線路の点 [x, 高さ, z] */
+export type RailPoint = readonly [number, number, number];
+/** 駅。tracks[n] は n 番目の列車だけが使う線。stop は、列車の先頭車が止まる場所 */
+export interface StationDef { tracks: readonly (readonly RailPoint[])[]; stop: readonly (readonly [number, number])[] }
+/**
+ * 山の鉄道のあるマップだけが持つ。2つの駅を、2つの区間でつないだ輪。
+ * 駅A → sections[0] → 駅B → sections[1] → 駅A。1つの区間には1編成だけが入り、駅には列車ごとの線があるので、向かい合って止まることがない。
+ * くわしくは docs/RAILWAY.md。
+ */
+export interface RailwayDef {
+  stations: readonly [StationDef, StationDef];
+  sections: readonly [readonly RailPoint[], readonly RailPoint[]];
+  trains: readonly { kind: TrainKind }[];
+  /** 作業車の車庫。out[n] は、車庫から区間 n の入口までの線（区間0は前から、区間1は後ろから入る） */
+  bays: readonly { out: readonly [readonly RailPoint[], readonly RailPoint[]] }[];
+  /** 踏切。road は道路の向き */
+  crossings: readonly { at: readonly [number, number]; road: 'x' | 'z' }[];
+  /** 壊れていると、その区間を走れなくなる場所。roadSpots の番号と props のid */
+  closes: readonly [{ road: readonly number[]; props: readonly string[] }, { road: readonly number[]; props: readonly string[] }];
+  /** 平和な町を開いたとき、この列車は区間0のここを走っているところから始める。短い鑑賞のうちに、見どころを通るように */
+  opening?: { train: number; at: readonly [number, number] };
+  /** 再戦の応援で、作業車が行く場所 */
+  rally: readonly (readonly [number, number])[];
+}
+/** ロープウェイ。2台のゴンドラが、つり合いながら行き来する。点は、ロープの高さ */
+export interface RopewayDef { low: RailPoint; high: RailPoint; /** 2本のロープの間隔 */ gap: number; /** 片道の秒数と、駅で待つ秒数 */ ride: number; dwell: number; /** 倒れると止まる設備 */ prop: string }
+
 // ───────── 触って遊べるもの ─────────
 export interface ToyDef {
   id: string; x: number; y: number; z: number; r: number;
@@ -229,6 +274,10 @@ export interface MapDef {
   /** 仕事のときだけ通る道。散歩では来ない */
   duty?: readonly (readonly [number, number, number, number])[];
   rail?: RailDef;
+  railway?: RailwayDef;
+  ropeway?: RopewayDef;
+  /** 地面の高さ。書かなければ、どこも0。施設と信号は、高さ0の場所に置く */
+  ground?: (x: number, z: number) => number;
   sea?: SeaDef;
   air?: AirDef;
   /** 地面に落とし物や小鳥が現れる場所。海のあるマップでは sea.spots を使う */
@@ -256,6 +305,8 @@ export interface MapDef {
   trickle: readonly { kind: IncidentKind; weight: number; minLevels?: number }[];
   /** 車が一周する道（パレード）。閉じた輪 */
   paradeRing: readonly string[];
+  /** 輪を何周するか。なければ1周 */
+  paradeLaps?: number;
   paradeFloats: readonly VehicleKind[];
   /** 初めてボスを追い返したときに、街へ加わるもの */
   gifts: readonly string[];

@@ -59,9 +59,18 @@ describe('休憩が明けたあとの再襲来', () => {
     g.move('kotokoto');
     expect(g.sim.phase).toBe('DEVASTATED'); expect(g.map.epoch).toBe(before.kotokoto!.epoch); expect(g.map.open).toEqual(before.kotokoto!.open);
   });
+  it('やまタウン：休憩明けの再襲来で、列車もロープウェイも止まり、直すとまた走る', () => {
+    const g = played('kotokoto', ['kotokoto', 'yama']); rest(g); g.move('yama');
+    expect(g.map.back).toBe(true);
+    until(g, (s) => s.phase === 'DEVASTATED', 90);
+    expect(g.sim.railway!.trains.every((t) => t.at !== null)).toBe(true); expect(g.sim.railway!.field.open).toEqual([false, false]); expect(g.sim.ropeway!.open).toBe(false);
+    expect(g.map).toMatchObject({ bossWins: 1, facilities: full('yama') });
+    reach(g, 'PEACEFUL', 4, 400);
+    expect(g.sim.railway!.field.open).toEqual([true, true]); expect(g.sim.ropeway!.open).toBe(true); until(g, (s) => s.railway!.trains.every((t) => t.speed > 0.5), 90);
+  }, 60_000);
 
   it('休憩を終えていなければ来ない。はじめて追い返したばかりのマップにも来ない', () => {
-    const g = played('kotokoto', ['kotokoto', 'minato', 'sora']);
+    const g = played('kotokoto', ['kotokoto', 'minato', 'sora', 'yama']);
     for (const id of IDS) { g.move(id); step(g, BALANCE.peace.returnAfter + 15); expect(g.sim.phase, id).toBe('PEACEFUL'); expect(g.map.back).toBe(false); }
     clock.shift(T.play); g.store.getState().endSession(); clock.shift(T.rest / 2);
     expect(g.store.getState().enterMap('minato')).toBe(false);
@@ -170,7 +179,7 @@ describe('平和なときだけの、おてつだい', () => {
 });
 
 it('v4までのセーブは、そのまま読める。新しい項目は、何も起きない値になる', () => {
-  const g = played('kotokoto', ['kotokoto', 'minato', 'sora']), old = raw(g.storage as ReturnType<typeof memoryStorage>);
+  const g = played('kotokoto', ['kotokoto', 'minato', 'sora', 'yama']), old = raw(g.storage as ReturnType<typeof memoryStorage>);
   for (const m of Object.values(old.maps) as Record<string, unknown>[]) { delete m.back; delete m.jobIn; }
   const s = parseSave(JSON.stringify(old));
   expect(s).toMatchObject({ coins: g.coins, version: old.version });

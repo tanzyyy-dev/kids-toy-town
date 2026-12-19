@@ -1,6 +1,6 @@
 import { Rng, clamp01, damp } from '../utils/math';
 import { BALANCE } from './config/balance';
-import { nodeDef } from './config/layout';
+import { groundY, nodeDef } from './config/layout';
 import { VEHICLE_SPECS } from './config/vehicles';
 import { canGo, resumePhase, type Phase } from './core/phase';
 import { MAP } from './maps';
@@ -19,6 +19,8 @@ import { Parade, roadside } from './systems/parade/parade';
 import { PeopleSystem, type Person } from './systems/population/people';
 import { nearestWalk } from './systems/population/walkways';
 import { isBig, PropSystem, type Prop } from './systems/repair/props';
+import { RailwaySystem, type RailCar, type RailNews, type Train } from './systems/rail/railway';
+import { RopewaySystem } from './systems/rail/ropeway';
 import { SeaSystem } from './systems/sea/sea';
 import type { Ship } from './systems/sea/ship';
 import { Squirt } from './systems/sea/squirt';
@@ -81,6 +83,9 @@ export class ToyTownSim {
   readonly sea: SeaSystem | null;
   /** 空港のあるマップだけ */
   readonly air: AirSystem | null;
+  /** 山の鉄道とロープウェイのあるマップだけ */
+  readonly railway: RailwaySystem | null;
+  readonly ropeway: RopewaySystem | null = MAP.ropeway ? new RopewaySystem(MAP.ropeway) : null;
   /** 海の上、または地面で、物が現れる場所 */
   readonly spots = MAP.sea?.spots ?? MAP.spots ?? [];
   readonly floats: Float[] = this.spots.map(() => ({ kind: null, k: 0, on: false, who: null, fromX: 0, fromZ: 0 }));
@@ -145,10 +150,18 @@ export class ToyTownSim {
     if (this.sea) this.sea.moored = MAP.props.filter((p) => p.kind === 'boat').map((p) => ({ x: p.x, z: p.z, radius: 1.2 }));
     if (this.sea) this.sea.onHorn = (v) => { if (!this.encounter) this.sfx('shiphorn', v.spec.pitch, 0.22); };
     if (this.sea) this.sea.onDock = () => { if (!this.encounter) this.sfx('dock', 1, 0.3); };
-    const calm = resumePhase(start.phase);
-    this.air = MAP.air ? new AirSystem(MAP.air, this.rng, calm === 'DEVASTATED' || calm === 'RECOVERY' || calm === 'COOLDOWN') : null;
+    const calm = resumePhase(start.phase), hurt = calm === 'DEVASTATED' || calm === 'RECOVERY' || calm === 'COOLDOWN';
+    this.air = MAP.air ? new AirSystem(MAP.air, this.rng, hurt) : null;
     if (this.air) this.air.onNews = (n, a) => this.airNews(n, a);
-    this.facilities = new FacilitySystem(this.traffic, this.people, this.sea);
+    this.railway = MAP.railway ? new RailwaySystem(MAP.railway, hurt) : null;
+    if (this.railway) {
+      if (!hurt) this.railway.opening();
+      this.railway.onNews = (n, p) => this.railNews(n, p);
+      this.traffic.crossings = this.railway.def.crossings.map((c) => ({ x: c.at[0], z: c.at[1], road: c.road, shut: false }));
+      this.people.wait = (x, z, nx, nz) => this.traffic.crossings.some((c) => c.shut && this.onRails(c, nx, nz) && !this.onRails(c, x, z));
+    }
+    if (this.ropeway) this.ropeway.onDepart = () => { if (!this.encounter) this.sfx('ropeway', this.rng.range(0.95, 1.05), 0.14); };
+    this.facilities = new FacilitySystem(this.traffic, this.people, this.sea, this.railway);
     this.dispatch = new DispatchSystem(this.incidents, this.facilities, this.people, this.traffic, this.rng, {
       onSolved: (i, u) => this.solved(i, u),
       onStart: (i) => this.started(i),
@@ -156,11 +169,12 @@ export class ToyTownSim {
         const f = this.facilities.get(u.facility); f.hop = 1;
         if (u.heli) this.sfx('helicopter', 1, 0.4);
         else if (u.ship) { this.sfx('shiphorn', u.ship.spec.pitch, 0.45); this.sfx('shipengine', u.ship.spec.pitch, 0.3); this.fx('water', u.ship.x, 0, u.ship.z, 6); }
+        else if (u.rail) { this.sfx(f.def.call.name, f.def.call.rate, 0.35); this.sfx('engine', 1, 0.4); }
         else this.sfx(f.def.call.name, f.def.call.rate, 0.45);
       },
       avoid: () => this.avoidLanes(),
       prop: (i) => this.propOf(i),
-    }, this.sea);
+    }, this.sea, this.railway);
     for (const c of MAP.cars) this.traffic.spawnCivil(c.kind, c.color, c.lane as LaneId);
     this.props.onLanded = (p) => {
       this.sfx(LANDED[p.kind] ?? 'topple', isBig(p) ? 0.85 : 1.15, 0.7);
@@ -194,7 +208,7 @@ export class ToyTownSim {
   on(fn: (e: SimEvent) => void) { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; }
   private emit(e: SimEvent) { for (const l of this.listeners) l(e); }
   private sfx(name: SfxName, rate = 1, volume = 1) { this.emit({ type: 'sfx', name, rate, volume }); }
-  private fx(kind: FxKind, x: number, y: number, z: number, n: number, tx?: number, tz?: number) { this.emit({ type: 'fx', kind, x, y, z, n, tx, tz }); }
+  private fx(kind: FxKind, x: number, y: number, z: number, n: number, tx?: number, tz?: number) { this.emit({ type: 'fx', kind, x, y: y + groundY(x, z), z, n, tx, tz }); }
   get mood(): Mood {
     switch (this.phase) {
       case 'BOSS_INVASION': case 'SESSION_END_INVASION': return 'invasion';
@@ -230,7 +244,11 @@ export class ToyTownSim {
       ...(b && b.grounded && Math.abs(b.x) < 24 ? [{ x: b.x, z: b.z, radius: b.def.radius, ignoreId: null }] : []),
       // 飛行機が通るあいだ、働く車は手前で待つ
       ...(this.air?.planes.flatMap((p) => (p.rolling && p.speed > 0.1 ? [{ x: p.x, z: p.z, radius: 1.5, ignoreId: null }] : [])) ?? []),
+      // 道に落ちている岩
+      ...this.floats.flatMap((f, n) => (f.on && f.kind && incidentDef(f.kind).blocks ? [{ x: this.spots[n]![0], z: this.spots[n]![1], radius: 1, ignoreId: null, civil: true }] : [])),
     ];
+    if (this.railway) { this.syncRail(dt); this.railway.update(dt); this.railway.closing.forEach((on, n) => { this.traffic.crossings[n]!.shut = on; }); }
+    if (this.ropeway) { this.ropeway.open = this.props.get(this.ropeway.def.prop)?.state === 'standing'; this.ropeway.hold = !!this.encounter; this.ropeway.update(dt); }
     this.traffic.walkers = this.people.crossing();
     this.traffic.update(dt);
     if (this.sea) { this.sea.obstacles = b && b.def.medium === 'sea' && b.onTray ? [{ x: b.x, z: b.z, radius: b.def.radius }] : []; this.sea.update(dt); }
@@ -325,7 +343,7 @@ export class ToyTownSim {
     this.life = life;
     const broken = this.phase === 'DEVASTATED' || this.phase === 'RECOVERY' || this.phase === 'SESSION_END_INVASION';
     const cars = this.traffic.vehicles.filter((v) => v.role === 'civil');
-    cars.forEach((v, i) => { const stop = broken && life * 1.7 <= (i + 0.5) / cars.length; if (v.frozen && !stop) { v.hop = 1; v.wobble = 1; } v.frozen = stop; });
+    cars.forEach((v, i) => { const stop = broken && life * 1.7 <= (i + 0.5) / cars.length; if (v.frozen && !stop) { v.hop = 1; v.wobble = 1; } v.frozen = stop && (v.frozen || !this.traffic.onCrossing(v)); });
     if (this.train) this.train.halt = broken && life < 0.4;
     this.sea?.freeze(broken ? life : null);
     this.air?.freeze(broken ? life : null);
@@ -353,7 +371,7 @@ export class ToyTownSim {
     this.go('SESSION_END_INVASION');
     this.session = true;
     this.parade?.end(); this.parade = null; this.wipe = null;
-    for (const u of this.facilities.units) if (u.v) { u.v.priority = false; u.v.workAt = null; u.v.scripted = false; u.v.parked = true; } else if (u.ship) this.sea!.goHome(u.ship, () => {}); else u.heli!.goHome();
+    for (const u of this.facilities.units) if (u.v) { u.v.priority = false; u.v.workAt = null; u.v.scripted = false; u.v.parked = true; } else if (u.ship) this.sea!.goHome(u.ship, () => {}); else u.heli?.goHome();
     for (const v of this.traffic.vehicles) v.hidden = false;
     this.dispatch.release(this.people.list);
     for (const i of this.incidents.list) this.incidents.remove(i);
@@ -372,25 +390,28 @@ export class ToyTownSim {
     this.beginPlan(open);
   }
   private beginPlan(open: readonly string[]) {
-    this.air?.evacuate();
+    this.air?.evacuate(); this.railway?.evacuate();
     this.plan = open.map((id) => { const { kind, target } = parseIncidentId(id); return { target: id, ...this.locate(kind, target) }; });
     this.encounter = new Encounter('invasion', MAP.boss, {
       smash: (x, z, r) => {
-        const hit = this.plan.filter((p) => Math.hypot(p.x - x, p.z - z) < r);
+        // 列車が通りすぎるまでは、その線路をこわさない
+        const hit = this.plan.filter((p) => { const { kind, target } = parseIncidentId(p.target); return Math.hypot(p.x - x, p.z - z) < r && !this.trainOn(kind, target); });
         if (!hit.length) return;
         this.plan = this.plan.filter((p) => !hit.includes(p));
         for (const p of hit) this.encounter?.hit(p.x, p.z);
         for (const p of hit) this.smash(p.target);
       },
-      roar: () => { this.sfx(MAP.boss.voice); this.quake = 0.6; this.sea?.freeze(0); },
-      step: (b) => { this.footstep(b, 0.5, 0.9 + (b.onTray ? this.rng.next() * 0.2 : 0)); for (const v of this.traffic.vehicles) if (!v.parked && Math.hypot(v.x - b.x, v.z - b.z) < 12) { v.hop = Math.max(v.hop, 0.7); if (v.role === 'civil') { v.frozen = true; v.wobble = 1; } } },
+      roar: () => { this.sfx(MAP.boss.voice); if (MAP.boss.beat) this.sfx(MAP.boss.beat); this.quake = 0.6; this.sea?.freeze(0); },
+      step: (b) => { this.footstep(b, 0.5, 0.9 + (b.onTray ? this.rng.next() * 0.2 : 0)); for (const v of this.traffic.vehicles) if (!v.parked && Math.hypot(v.x - b.x, v.z - b.z) < 12) { v.hop = Math.max(v.hop, 0.7); if (v.role === 'civil' && !this.traffic.onCrossing(v)) { v.frozen = true; v.wobble = 1; } } },
       wave: () => {}, surrender: () => {},
       done: () => {
         this.encounter = null;
-        this.air?.calmDown();
+        this.air?.calmDown(); this.railway?.calmDown();
+        for (const p of this.plan) this.smash(p.target);
+        this.plan = [];
         if (this.session) { this.go('COOLDOWN'); this.ended = true; return; }
         this.advance('DEVASTATED');
-        for (const v of this.traffic.vehicles) if (v.role === 'civil') v.frozen = true;
+        for (const v of this.traffic.vehicles) if (v.role === 'civil' && !this.traffic.onCrossing(v)) v.frozen = true;
         this.idle = 10;
       },
     });
@@ -402,7 +423,8 @@ export class ToyTownSim {
     if (!this.session) this.incidents.add(id, this.locate(kind, target));
   }
   private breakThing(kind: IncidentKind, target: string, instant: boolean) {
-    const at = this.locate(kind, target), def = incidentDef(kind);
+    const at = this.locate(kind, target), def = incidentDef(kind), prop = def.on === 'prop' ? this.props.get(target)?.kind : null;
+    if (!instant && (prop === 'station' || prop === 'ropeway')) this.fx('puff', at.x, 1.4, at.z, 8);
     switch (def.on) {
       case 'person': { const p = this.people.get(Number(target)); if (p) { this.people.fall(p, instant); if (!instant) { this.sfx('tumble', 0.9 + this.rng.next() * 0.3, 0.5); this.fx('star', p.x, 1.4, p.z, 3); } } break; }
       case 'prop':
@@ -428,6 +450,11 @@ export class ToyTownSim {
     if (on === 'animal') return { x: this.animal?.x ?? 0, y: 1, z: this.animal?.z ?? 0 };
     const p = this.props.get(target);
     return { x: p?.x ?? 0, y: 1, z: p?.z ?? 0 };
+  }
+  /** 線路や駅のように、こわれると列車が通れなくなる場所に、いま列車か作業車がいるか */
+  private trainOn(kind: IncidentKind, target: string) {
+    const on = incidentDef(kind).on, sec = this.railway && (on === 'road' || on === 'prop') ? this.railway.sectionOf(on, target) : null;
+    return sec !== null && this.railway!.busy(sec);
   }
   /** 保存してあった事件を、演出なしで街に戻す */
   private restore(id: string) {
@@ -473,7 +500,7 @@ export class ToyTownSim {
         default: return [];
       }
     };
-    const list = pick();
+    const list = pick().filter((t) => !this.trainOn(kind, t));
     const b = this.encounter?.boss, clear = b ? list.filter((t) => { const p = this.locate(kind, t); return Math.hypot(p.x - b.x, p.z - b.z) > 7; }) : list;
     return clear.length ? this.rng.pick(clear) : null;
   }
@@ -513,7 +540,7 @@ export class ToyTownSim {
       const spot = { x: at.x + 1.5, z: at.z + 1.3 };
       this.squirt = new Squirt(spot, at, () => this.prank(kind, target), (k) => {
         if (k === 'startled') { this.sfx('tumble', 1.4, 0.5); this.fx('star', spot.x, 2, spot.z, 6); return; }
-        this.sfx(k === 'laugh' ? 'bigbird' : 'chirp', k === 'laugh' ? 1.5 : 1, 0.5);
+        this.sfx(k === 'laugh' ? MAP.boss.voice : MAP.boss.little ?? 'getup', k === 'laugh' ? 1.5 : 1, 0.5);
         if (k === 'laugh') this.fx('note', spot.x, 2, spot.z, 3); else this.fx('leaf', spot.x, 1, spot.z, 2);
       });
       return true;
@@ -559,6 +586,7 @@ export class ToyTownSim {
     if (this.phase !== 'DEVASTATED' && this.phase !== 'RECOVERY' && this.phase !== 'PEACEFUL') return false;
     const p = this.props.get(target);
     if (p && (p.state !== 'standing' || p.burning || (!incidentDef(kind).burns && this.byTrain(p)))) return false;
+    if (this.trainOn(kind, target)) return false;
     return !!this.raise(kind, target);
   }
   private dropRascal() { const r = this.rascal; if (r) this.people.guests.splice(this.people.guests.indexOf(r.body), 1); this.rascal = null; }
@@ -608,7 +636,7 @@ export class ToyTownSim {
       if (i.def.on === 'prop') this.props.work(i.target, i.progress);
       if (i.def.on === 'road') this.cracks[Number(i.target)] = 1 - i.progress * 0.9;
       if (!spark) continue;
-      const u = this.facilities.units.find((x) => x.id === i.unit), from = u ? (u.v ?? u.ship ?? u.heli!) : null;
+      const u = this.facilities.units.find((x) => x.id === i.unit), from = u ? (FacilitySystem.body(u) ?? u.heli!) : null;
       if (i.def.act === 'bucket') {
         if (from) this.fx('water', from.x, u!.heli ? u!.heli.y - 0.5 : u!.v?.kind === 'ladder' ? 3.8 : 1.8, from.z, u!.ship ? 3 : 2, i.x, i.z);
         else for (const id of i.people) { const p = this.people.get(id); if (p?.state === 'work' && Math.sin(this.time * 5 + id) > 0.85) this.fx('water', p.x, 1.3, p.z, 3, i.x, i.z); }
@@ -685,6 +713,40 @@ export class ToyTownSim {
     if (this.rng.chance(0.3) && !this.encounter) this.sfx('gull', this.rng.range(0.9, 1.1), 0.16); else this.sfx('waves', this.rng.range(0.9, 1.05), 0.22);
   }
 
+  // ───────── 山の鉄道 ─────────
+
+  private railTidy = 0;
+  /** 踏切の上で、線路にかかっているか */
+  private onRails(c: { x: number; z: number; road: 'x' | 'z' }, x: number, z: number) { const along = c.road === 'x' ? x - c.x : z - c.z, over = c.road === 'x' ? z - c.z : x - c.x; return Math.abs(along) < 1.5 && Math.abs(over) < 3.4; }
+  /** 山の中や、後ろにいて見えないか */
+  private hidden(p: { x: number; y: number; z: number }) { return groundY(p.x, p.z) > p.y + 1.6; }
+  /** 線路が使えるか、踏切や線路にだれがいるかを、鉄道に伝える */
+  private syncRail(dt: number) {
+    const R = this.railway!, b = this.encounter?.boss;
+    R.field.open = R.def.closes.map((c) => c.road.every((i) => this.cracks[i] === 0) && c.props.every((id) => this.props.get(id)?.state === 'standing')) as [boolean, boolean];
+    const near = (o: { x: number; z: number } | null | undefined, c: { at: readonly [number, number] }, r: number) => !!o && Math.hypot(o.x - c.at[0], o.z - c.at[1]) < r;
+    const leaving = new Set(this.traffic.vehicles.flatMap((v) => (v.parked || v.hidden || v.speed < 0.3 || !v.legs[0] || v.s < v.legs[0].path.length * 0.5 ? [] : this.traffic.exits(v) ?? [])));
+    R.field.jam = R.def.crossings.map((c, n) => leaving.has(this.traffic.crossings[n]!) || near(this.animal, c, 3.4) || near(b, c, 4) || this.traffic.vehicles.some((v) => !v.hidden && !v.parked && near(v, c, 2.2 + VEHICLE_SPECS[v.kind].length * 0.2)));
+    R.field.people = [...this.people.list, ...this.people.guests].filter((p) => p.state !== 'hide');
+    R.blocks = [...this.cracks.flatMap((k, i) => (k > 0 && R.sectionOf('road', String(i)) !== null ? [{ x: MAP.roadSpots[i]![0], z: MAP.roadSpots[i]![1] }] : [])), ...this.props.broken.filter((p) => p.kind === 'bridge')];
+    // 仕事のすんだ人は、線路から離れる
+    this.railTidy -= dt;
+    if (this.railTidy > 0) return;
+    this.railTidy = 0.8;
+    for (const p of this.people.list) if (p.state === 'idle' && !p.task && R.onTrack(p.x, p.z)) this.people.goHome(p);
+  }
+  private railNews(n: RailNews, p: { x: number; y: number; z: number; pitch: number }) {
+    if (this.encounter || this.parade) return;
+    if (n === 'bell') { this.sfx('crossing', 1, 0.16); return; }
+    if (n === 'depart') { this.sfx('train', p.pitch, 0.22); this.sfx('railrun', p.pitch, 0.2); return; }
+    if (n !== 'reopen') return;
+    // 直した線路を、列車がまた走りだす。みんなが喜ぶ
+    this.sfx('train', p.pitch, 0.9); this.sfx('cheer', 1.05, 0.8); this.sfx('railrun', p.pitch, 0.4);
+    this.fx('confetti', p.x, 4, p.z, 30); this.fx('star', p.x, 2.6, p.z, 12); this.fx('puff', p.x, 2.4, p.z, 6);
+    for (const t of this.railway!.trains) t.hop = 1;
+    for (const q of this.people.list) if (q.state === 'idle' && !q.task) this.people.cheer(q);
+  }
+
   // ───────── 空港 ─────────
 
   private tidy = 0;
@@ -735,7 +797,7 @@ export class ToyTownSim {
       if (p) { f.who = p; f.fromX = p.x; f.fromZ = p.z; p.path = []; p.then = null; p.task = `float|${n}`; this.people.work(p, 'float', { x: p.x, z: p.z }); }
     }
     if (instant) return;
-    if (this.sea) { this.sfx(kind === 'seal' ? 'seal' : 'splashdown', 1, 0.6); this.fx('water', at[0], 0, at[1], 8); } else { this.sfx(kind === 'flock' ? 'chirp' : 'container', 1.1, 0.6); this.fx('puff', at[0], 0.4, at[1], 5); }
+    if (this.sea) { this.sfx(kind === 'seal' ? 'seal' : 'splashdown', 1, 0.6); this.fx('water', at[0], 0, at[1], 8); } else { this.sfx(kind === 'flock' ? 'chirp' : incidentDef(kind).sfx ?? 'container', 1.1, 0.6); this.fx('puff', at[0], 0.4, at[1], 5); }
   }
   /** 片づいた。人は岸へ上がり、アザラシは海へ帰る */
   private unfloat(f: Float, quiet = false) {
@@ -846,10 +908,10 @@ export class ToyTownSim {
   startBattle() {
     if (this.phase !== 'BOSS_READY') return;
     this.advance('BOSS_BATTLE');
-    this.air?.evacuate();
+    this.air?.evacuate(); this.railway?.evacuate();
     this.encounter = new Encounter('battle', MAP.boss, {
       smash: () => {},
-      roar: () => { this.sfx(MAP.boss.voice, 1, 0.9); this.quake = 0.5; },
+      roar: () => { this.sfx(MAP.boss.voice, 1, 0.9); if (MAP.boss.beat) this.sfx(MAP.boss.beat, 1, 0.9); this.quake = 0.5; },
       step: (b) => this.footstep(b, 0.35),
       wave: (n) => this.wave(n),
       surrender: () => { this.sfx('surrender'); this.sfx('cheer', 1, 0.8); const b = this.encounter!.boss; this.fx('star', b.x, 7, b.z, 20); this.goalNow = null; for (const p of this.people.list) if (!p.task) this.people.cheer(p); },
@@ -892,7 +954,7 @@ export class ToyTownSim {
     if (this.bits < 0.02 && e.boss.act !== 'walk') for (const u of this.facilities.units) {
       if (u.state !== 'patrol') continue;
       if (u.heli?.mode === 'work' && this.rng.chance(0.2)) this.fx(this.facilities.get(u.facility).def.aid, u.heli.x, u.heli.y - 0.6, u.heli.z, 1, e.boss.x, e.boss.z);
-      const o = u.v?.workAt ? u.v : u.ship?.workAt ? u.ship : null;
+      const o = FacilitySystem.body(u)?.workAt ? FacilitySystem.body(u) : null;
       if (o && this.facilities.get(u.facility).def.aid === 'water') this.fx('water', o.x, 2.4, o.z, 1, e.boss.x, e.boss.z);
       else if (o && this.rng.chance(0.05)) this.fx(u.ship ? 'heart' : 'note', o.x, 2.4, o.z, 1);
     }
@@ -904,6 +966,11 @@ export class ToyTownSim {
     if (u.ship) {
       const list = MAP.sea!.rally, [x, z] = list[this.facilities.units.filter((q) => q.ship && q.state === 'patrol').length % list.length]!, s = u.ship;
       this.sea!.dispatch(s, { x, z }, () => { if (this.encounter) s.workAt = { x: this.encounter.boss.x, z: this.encounter.boss.z }; });
+      return;
+    }
+    if (u.rail) {
+      const list = this.railway!.def.rally, [x, z] = list[this.facilities.units.filter((q) => q.rail && q.state === 'patrol').length % list.length]!, r = u.rail;
+      if (this.railway!.dispatch(r, { x, z }, () => { if (this.encounter) r.workAt = { x: this.encounter.boss.x, z: this.encounter.boss.z }; })) this.sfx('train', 1.3, 0.3); else u.state = 'home';
       return;
     }
     const inbound = [...LANES.values()].filter((l) => l.to === MAP.boss.rally && !l.outside), l = inbound[n % inbound.length]!, at = Math.max(0.6, l.path.length - 2.6 - Math.floor(n / inbound.length) * 3.8);
@@ -922,7 +989,7 @@ export class ToyTownSim {
       this.clearStage();
       for (const g of MAP.gifts) this.addGift(g);
       for (const v of this.traffic.vehicles) if (v.role === 'civil') v.hidden = true;
-      this.parade = new Parade(this.traffic, this.facilities.units.flatMap((u) => (u.v ? [u.v] : [])), this.facilities.helis, this.sea, this.air);
+      this.parade = new Parade(this.traffic, this.facilities.units.flatMap((u) => (u.v ? [u.v] : [])), this.facilities.helis, this.sea, this.air, this.railway, this.ropeway);
       const spots = roadside(this.people.list.length);
       this.people.stroll = false;
       this.people.list.forEach((p, i) => { Object.assign(p, spots[i]); p.y = 0; this.people.set(p, 'cheer'); p.t = -i * 0.13; });
@@ -940,6 +1007,7 @@ export class ToyTownSim {
     this.squirt = null;
     this.sea?.reset();
     this.air?.reset(false);
+    this.railway?.reset(); this.ropeway?.reset();
     this.facilities.allHome();
     this.animal = null; this.toy.visible = false; this.dropRascal();
   }
@@ -958,6 +1026,10 @@ export class ToyTownSim {
       // 消防の船は、お祝いの水を空へ
       for (const s of ships) if ((s.kind === 'fireboat' || s.kind === 'fireship') && this.rng.chance(dt * 22)) for (const k of [2.6, -2.6]) this.fx('water', s.x, 1.8, s.z, 1, s.x + Math.cos(s.heading) * k, s.z - Math.sin(s.heading) * k);
       if (this.rng.chance(dt * 0.3)) this.sfx('shiphorn', this.rng.range(0.8, 1.25), 0.35);
+    }
+    if (this.railway) {
+      if (this.rng.chance(dt * 6)) { const t = this.rng.pick(this.railway.trains), c = t.pose(this.rng.pick(t.spec.cars)); this.emit({ type: 'fx', kind: this.rng.chance(0.7) ? 'confetti' : 'star', x: c.x, y: c.y + 2.6, z: c.z, n: 4 }); }
+      if (this.rng.chance(dt * 0.3)) this.sfx('train', this.rng.range(0.85, 1.2), 0.4);
     }
     const fly = this.air?.show;
     if (fly) {
@@ -1079,9 +1151,12 @@ export class ToyTownSim {
     for (const p of this.props.props.values()) if (p.state === 'standing' && !this.incidents.at(p.id)) out.push({ id: `prop:${p.id}`, x: p.x, y: p.kind === 'signal' || p.kind === 'lamp' ? 2.5 : 1.6, z: p.z, r: isBig(p) ? 2.2 : 1 });
     for (const t of MAP.toys) if (!t.gift || this.gifts.has(t.gift)) out.push({ id: t.id, x: t.x, y: t.y, z: t.z, r: t.r });
     this.facilities.helis.forEach((h, i) => { if (h.mode !== 'home') out.push({ id: `heli:${i}`, x: h.x, y: h.y + 0.7, z: h.z, r: 1.6 }); });
+    for (const t of this.railway?.trains ?? []) for (const o of t.spec.cars) { const p = t.pose(o); if (!this.hidden(p)) out.push({ id: `rail:${t.id}`, x: p.x, y: p.y + 0.9, z: p.z, r: 1.6 }); }
+    this.railway?.cars.forEach((c, n) => { if (c.state !== 'home') out.push({ id: `work:${n}`, x: c.x, y: c.y + 0.8, z: c.z, r: 1.4 }); });
+    this.ropeway?.gondolas.forEach((g, n) => out.push({ id: `gondola:${n}`, x: g.x, y: g.y - 1.1, z: g.z, r: 1.3 }));
     if (this.train) for (const o of [0, 4.4]) { const t = this.train.sample(o); out.push({ id: 'train', x: t.x, y: 0.9, z: t.z, r: 1.9 }); }
     for (const p of this.people.list) if (p.state !== 'down' && p.state !== 'hide') out.push({ id: `person:${p.id}`, x: p.x, y: p.y + 0.8, z: p.z, r: 0.75 });
-    return out;
+    return MAP.ground ? out.map((t) => (/^(rail|work|gondola|heli|boss|car):?/.test(t.id) ? t : { ...t, y: t.y + groundY(t.x, t.z) })) : out;
   }
 
   tap(id: string) {
@@ -1107,8 +1182,17 @@ export class ToyTownSim {
       case 'person': { const p = this.people.get(Number(key)); if (p) this.tapPerson(p); break; }
       case 'prop': this.tapProp(key); break;
       case 'heli': this.sfx('helicopter', 1, 0.6); { const h = this.facilities.helis[Number(key)]; if (h) this.fx('star', h.x, h.y, h.z, 4); } break;
+      case 'rail': { const t = this.railway?.trains[Number(key)]; if (t) this.tapRail(t); break; }
+      case 'work': { const c = this.railway?.cars[Number(key)]; if (c) this.tapRail(c); break; }
+      case 'gondola': { const g = this.ropeway?.gondolas[Number(key)]; if (g) { g.hop = 1; this.sfx('bell', 1.4, 0.5); this.emit({ type: 'fx', kind: 'heart', x: g.x, y: g.y, z: g.z, n: 3 }); } break; }
       case 'train': if (!this.train) break; this.train.hop = 1; this.sfx('train'); { const t = this.train.sample(0); this.fx('puff', t.x, 2.2, t.z, 5); } break;
     }
+  }
+  private tapRail(o: Train | RailCar) {
+    const p = 'kind' in o && 'loop' in o ? o.pose(0) : o;
+    o.hop = 1;
+    this.sfx('train', o.spec.pitch);
+    for (const kind of ['puff', 'note'] as const) this.emit({ type: 'fx', kind, x: p.x, y: p.y + 2.2, z: p.z, n: 3 });
   }
   private tapPlane(a: Aircraft) {
     a.hop = 1; a.spin = 1;
@@ -1174,6 +1258,8 @@ export class ToyTownSim {
       levels: Object.fromEntries(this.facilities.list.map((f) => [f.def.id, f.level])), halted: this.facilities.list.filter((f) => f.halted).map((f) => f.def.id),
       standing: this.people.list.filter((p) => p.state !== 'down').length,
       incidents: this.incidents.list.map((i) => ({ id: i.id, kind: i.kind, state: i.state, progress: i.progress, unit: i.unit, people: i.people })),
+      rail: this.railway && { open: this.railway.field.open, gates: this.railway.closing, trains: this.railway.trains.map((t) => ({ at: t.at, sec: t.at === null ? t.sec : null, dir: t.dir, speed: Math.round(t.speed * 10) / 10 })), cars: this.railway.cars.map((c) => ({ kind: c.kind, state: c.state, sec: c.sec })) },
+      ropeway: this.ropeway && { open: this.ropeway.open, moving: this.ropeway.moving, k: Math.round(this.ropeway.k * 100) / 100 },
       air: this.air && { runway: this.air.runway, lander: this.air.lander, open: this.air.field.runway, taxi: this.air.field.taxi, planes: this.air.planes.map((a) => ({ id: a.id, kind: a.kind, state: a.state, stand: a.stand, y: Math.round(a.y * 10) / 10 })) },
       queue: this.dispatch.queue.map((i) => i.id), units: this.facilities.units.map((u) => ({ id: u.id, state: u.state })),
     };

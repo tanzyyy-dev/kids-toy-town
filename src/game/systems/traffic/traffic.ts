@@ -1,5 +1,6 @@
 import { BALANCE } from '../../config/balance';
-import { nodeDef, TRAY, type NodeId } from '../../config/layout';
+import { groundY, nodeDef, TRAY, type NodeId } from '../../config/layout';
+import { MAP } from '../../maps';
 import type { IncidentKind } from '../../maps/types';
 import { VEHICLE_SPECS, type VehicleKind, type VehicleRole } from '../../config/vehicles';
 import { clamp, clamp01, damp, dampAngle, wrapAngle, type Rng } from '../../../utils/math';
@@ -40,6 +41,8 @@ export interface Vehicle {
   cruise: number;
   x: number; y: number; z: number;
   heading: number;
+  /** 坂での、車体のかたむき。正なら上り */
+  pitch: number;
   /** 見た目だけの動き */
   fixX: number; fixZ: number;
   nudge: number;
@@ -70,7 +73,11 @@ export interface Vehicle {
   workAt: { x: number; z: number; kind: IncidentKind } | null;
 }
 
-export interface Obstacle { x: number; z: number; radius: number; ignoreId: number | null }
+export interface Obstacle { x: number; z: number; radius: number; ignoreId: number | null; /** ふだんの車だけが待つ。働く車は、わきを通る */ civil?: boolean }
+/** 踏切。shut のあいだ、車は線路の手前で待つ */
+export interface Crossing { x: number; z: number; road: 'x' | 'z'; shut: boolean }
+/** 踏切のまんなかから、車が止まる線まで */
+const STOP_LINE = 2.3;
 
 const WAIT_LIMIT = 0.02;
 
@@ -82,6 +89,7 @@ export class TrafficSystem {
   private readonly inside = new Map<NodeId, Map<number, { from: NodeId; to: NodeId }>>();
   private readonly poiUsers = new Map<string, number>();
   obstacles: Obstacle[] = [];
+  crossings: Crossing[] = [];
   /** 道路を横切っている人 */
   walkers: readonly { x: number; z: number }[] = [];
   /** 渋滞の事件で、一般車が進めなくなっている交差点 */
@@ -97,7 +105,7 @@ export class TrafficSystem {
     const v: Vehicle = {
       id: this.nextId++, kind, role, color, legs: [], prev: null, s: 0, speed: 0,
       cruise: this.rng.in(BALANCE.traffic.cruise) * (kind === 'bus' || kind === 'dump' ? 0.85 : 1),
-      x: 0, y: 0, z: 0, heading: 0, fixX: 0, fixZ: 0, nudge: 0, hop: 0, wobble: 0, wheel: 0, steer: 0, appear: 1, blink: 0,
+      x: 0, y: 0, z: 0, heading: 0, pitch: 0, fixX: 0, fixZ: 0, nudge: 0, hop: 0, wobble: 0, wheel: 0, steer: 0, appear: 1, blink: 0,
       waitT: 0, stuck: 0, ghost: 0, boost: 0, priority: false, parked: false, hidden: false, chased: false,
       onArrive: null, currentPoi: null, frozen: false, scripted: false, workAt: null,
     };
@@ -121,7 +129,7 @@ export class TrafficSystem {
     if (preferred) order.unshift(LANES.get(preferred)!);
     const spot = order.map((l) => ({ l, p: l.path.sample(l.path.length * 0.45) }))
       .find(({ p }) => this.vehicles.every((o) => o.hidden || Math.hypot(o.x - p.x, o.z - p.z) > 3.6)
-        && this.obstacles.every((o) => Math.hypot(o.x - p.x, o.z - p.z) > o.radius + 2)) ?? { l: order[0]! };
+        && !this.onCrossing(p) && this.obstacles.every((o) => Math.hypot(o.x - p.x, o.z - p.z) > o.radius + 2)) ?? { l: order[0]! };
     const v = this.create(kind, 'civil', color);
     v.legs = [this.laneLeg(spot.l.id)];
     v.s = spot.l.path.length * 0.45;
@@ -137,7 +145,7 @@ export class TrafficSystem {
     v.x = poi.stop[0]; v.z = poi.stop[1];
     v.heading = poi.stopHeading + (poi.exit === 'turntable' ? Math.PI : 0);
     v.parked = true; v.currentPoi = poiId; v.onArrive = null; v.prev = null;
-    v.nudge = v.fixX = v.fixZ = v.y = 0;
+    v.nudge = v.fixX = v.fixZ = v.pitch = 0; v.y = groundY(v.x, v.z);
   }
 
   /** 車庫から出て、指定した車線の位置まで走る */
@@ -187,8 +195,8 @@ export class TrafficSystem {
   placeOn(v: Vehicle, path: Path, s: number, ds: number) {
     const L = path.length, half = VEHICLE_SPECS[v.kind].length * 0.32, at = (d: number) => path.sample((((s + d) % L) + L) % L);
     const a = at(half), b = at(-half);
-    v.x = (a.x + b.x) / 2; v.z = (a.z + b.z) / 2; v.y = 0;
-    v.heading = Math.atan2(a.x - b.x, a.z - b.z);
+    v.x = (a.x + b.x) / 2; v.z = (a.z + b.z) / 2;
+    v.heading = Math.atan2(a.x - b.x, a.z - b.z); this.level(v, half);
     v.wheel += ds / 0.3; v.speed = 2; v.nudge = v.steer = 0;
   }
 
@@ -307,8 +315,10 @@ export class TrafficSystem {
       if (o.ignoreId === v.id) continue;
       const dx = o.x - v.x, dz = o.z - v.z;
       const f = dx * fwd.x + dz * fwd.z, l = Math.abs(dx * fwd.z - dz * fwd.x);
-      if (f > 0 && l < o.radius * 0.8) max = Math.min(max, this.limit(f - o.radius - len / 2 - 0.5));
+      if (o.civil && (v.role !== 'civil' || v.priority)) continue;
+      if (f > 0 && l < (o.civil ? o.radius + 0.5 : o.radius * 0.8)) max = Math.min(max, this.limit(f - o.radius - len / 2 - (o.civil ? 0.2 : 0.5)));
     }
+    for (const c of this.crossings) max = Math.min(max, this.atCrossing(v, c, fwd, len));
     if (v.ghost > 0) return max;
     if (v.role === 'civil') for (const o of this.walkers) {
       const dx = o.x - v.x, dz = o.z - v.z, f = dx * fwd.x + dz * fwd.z;
@@ -330,6 +340,29 @@ export class TrafficSystem {
     return max;
   }
 
+  /** 車庫から出てくる道の先が、すぐ踏切か */
+  exits(v: Vehicle): Crossing | null {
+    const leg = v.legs[0];
+    if (leg?.kind !== 'poi' || v.legs[1]?.kind !== 'lane' || !this.crossings.length) return null;
+    const e = leg.path.sample(leg.path.length), h = dirOf(e.heading);
+    return this.crossings.find((c) => { const f = (c.x - e.x) * h.x + (c.z - e.z) * h.z; return f > -2 && f < STOP_LINE + 1.8 && Math.hypot(c.x - e.x, c.z - e.z) < 5; }) ?? null;
+  }
+  /** 踏切の線路の上にいるか */
+  onCrossing(v: { x: number; z: number }, r = 2.6) { return this.crossings.some((c) => Math.hypot(v.x - c.x, v.z - c.z) < r + (c.road === 'x' ? 0.4 : 0)); }
+  /** 遮断機が下りているとき、または渡った先がつまっているときは、線の手前で待つ */
+  private atCrossing(v: Vehicle, c: Crossing, fwd: { x: number; z: number }, len: number): number {
+    const x = c.road === 'x', dx = c.x - v.x, dz = c.z - v.z, f = x ? dx * fwd.x : dz * fwd.z;
+    if (Math.abs(x ? dz : dx) > 2 || Math.abs(x ? fwd.x : fwd.z) < 0.8 || f < 0 || f > 12) return Infinity;
+    const toLine = f - STOP_LINE - len / 2;
+    // もう線路にかかっている車は、そのまま渡りきる
+    if (toLine < -0.5) return Infinity;
+    const full = () => this.vehicles.some((o) => {
+      if (o === v || o.hidden || o.parked || o.frozen || o.speed > 0.6 || (v.priority && !o.priority) || Math.cos(o.heading - v.heading) < 0.2) return false;
+      const ahead = x ? (o.x - c.x) * fwd.x : (o.z - c.z) * fwd.z;
+      return Math.abs(x ? o.z - v.z : o.x - v.x) < 1.2 && ahead > -STOP_LINE && ahead < 1.9 + len + VEHICLE_SPECS[o.kind].length / 2;
+    });
+    return c.shut || (toLine < 2 && full()) ? this.limit(Math.max(0, toLine)) : Infinity;
+  }
   private mergeClear(v: Vehicle, leg: Leg) {
     const end = leg.path.sample(leg.path.length);
     return !this.vehicles.some((o) => o !== v && !o.hidden && !o.parked && !o.frozen && o.legs[0]?.kind !== 'wait' && Math.hypot(o.x - end.x, o.z - end.z) < 4.2)
@@ -385,13 +418,16 @@ export class TrafficSystem {
       return;
     }
 
+    // 車庫を出てすぐ踏切のとき、遮断機が上がるまで車庫で待つ
+    if (leg.kind === 'poi' && v.s < leg.path.length * 0.5 && v.legs[1]?.kind === 'lane' && this.exits(v)?.shut) { v.speed = 0; return; }
     const target = this.allowedSpeed(v, leg);
     const T = BALANCE.traffic;
     v.speed = target > v.speed ? Math.min(target, v.speed + T.accel * dt) : Math.max(target, v.speed - T.brake * 2 * dt);
 
+    const shut = v.speed < 0.08 && this.crossings.some((c) => c.shut && Math.hypot(c.x - v.x, c.z - v.z) < 9);
     const atRed = leg.kind === 'lane' && leg.path.length - v.s < 3 && v.legs[1]?.kind === 'turn';
     const nearAnimal = this.obstacles.some((o) => Math.hypot(o.x - v.x, o.z - v.z) < o.radius + 5);
-    if (v.speed < 0.08) v.stuck += dt; else v.stuck = 0;
+    if (v.speed < 0.08) v.stuck += shut ? 0 : dt; else v.stuck = 0;
     if (nearAnimal && v.stuck > 2.5 && v.role === 'civil' && this.rng.chance(dt * 0.12)) { v.hop = 1; this.onHonk(v); }
     if (v.stuck > T.stuckAfter && !nearAnimal) { v.ghost = atRed ? 1.2 : 2.2; v.stuck = 0; }
 
@@ -426,7 +462,12 @@ export class TrafficSystem {
       // 区間の境目で向きが飛ばないように、少しだけならす
       v.heading = dampAngle(v.heading, h, 18, dt);
     } else v.heading = h;
-    v.y = elevation(v.x);
+    this.level(v, half);
+  }
+  /** 坂では、前と後ろの車輪の高さに合わせる */
+  private level(v: Vehicle, half: number) {
+    const s = Math.sin(v.heading) * half, c = Math.cos(v.heading) * half, a = landY(v.x + s, v.z + c), b = landY(v.x - s, v.z - c);
+    v.y = MAP.ground ? (a + b) / 2 : elevation(v.x); v.pitch = MAP.ground ? Math.atan2(a - b, half * 2) : 0;
   }
 
   private sampleTrack(v: Vehicle, s: number) {
@@ -462,6 +503,8 @@ export class TrafficSystem {
   }
 }
 
+/** その場所の、地面の高さ。台のはしと坂を合わせる */
+export const landY = (x: number, z: number) => elevation(x) + groundY(x, z);
 /** トレイの外（テーブルの上）から街へ、ぴょんと上がる高さ */
 export function elevation(x: number): number {
   const d = TRAY.halfX - Math.abs(x); // 正ならトレイの上

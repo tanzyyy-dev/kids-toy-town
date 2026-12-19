@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { groundY } from '../config/layout';
 import { MAP } from '../maps';
 import { blobMaterial, plastic } from '../models/materials';
 import { peopleParts } from '../models/people';
@@ -80,8 +81,8 @@ export function PeopleLayer() {
     all.forEach((p, i) => {
       pose(p, sim.time, o);
       // いたずら者は、小さな画面でも見つけやすいように大きくする
-      const guest = i >= sim.people.list.length, big = guest ? 1.5 : 1;
-      R.compose(P.set(p.x, p.y + 0.1 + (o.y - o.crouch + (p.hop > 0 && guest ? 0.2 : 0)) * big, p.z), Q.setFromEuler(E.set(o.pitch, p.heading, o.roll)), S.set(big, big, big));
+      const guest = i >= sim.people.list.length, big = guest ? 1.5 : 1, floor = groundY(p.x, p.z);
+      R.compose(P.set(p.x, floor + p.y + 0.1 + (o.y - o.crouch + (p.hop > 0 && guest ? 0.2 : 0)) * big, p.z), Q.setFromEuler(E.set(o.pitch, p.heading, o.roll)), S.set(big, big, big));
       const hip = 0.55, L = o.lean, sx = Math.sin(L), cx = Math.cos(L);
       // 上半身は、腰を軸に前へかたむく
       const up = (y: number, z = 0): [number, number] => [hip + (y - hip) * cx - z * sx, (y - hip) * sx + z * cx];
@@ -94,7 +95,7 @@ export function PeopleLayer() {
       for (const [d, a] of [[0.14, o.legL], [-0.14, o.legR]] as const) { const bend = a - o.crouch * 2; put('leg', p.pants, d, hip, 0, bend); put('shoe', '#5a5568', d, hip, 0, bend); }
       if (o.tool) put(o.tool, '#ffffff', o.tool === 'hammer' || o.tool === 'torch' ? -0.27 : 0, ay, az, o.armR, 0, o.tool === 'hammer' || o.tool === 'torch' ? -o.outR : 0);
       const k = guest ? 1.5 : p.state === 'down' ? 1.5 : 1 - Math.min(0.4, o.y * 0.6);
-      blobs.current?.setMatrixAt(i, M.compose(P.set(p.x, p.y > 0.5 || p.act === 'float' ? -9 : 0.135 + Math.min(0, p.y), p.z), Q.identity(), S.set(k, 1, k)));
+      blobs.current?.setMatrixAt(i, M.compose(P.set(p.x, p.y > 0.5 || p.act === 'float' ? -9 : floor + 0.135 + Math.min(0, p.y), p.z), Q.identity(), S.set(k, 1, k)));
     });
     for (const k of PARTS) { const im = refs.current[k]; if (!im) continue; im.count = n[k]; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
     if (blobs.current) { blobs.current.count = all.length; blobs.current.instanceMatrix.needsUpdate = true; }

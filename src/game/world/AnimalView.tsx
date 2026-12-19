@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { groundY } from '../config/layout';
 import { animalModel, nosePos, toyModel } from '../models/animals';
 import { blobMaterial, plastic } from '../models/materials';
 import { ROAD_Y } from '../models/scenery';
@@ -32,7 +33,7 @@ function Rig({ kind }: { kind: AnimalKind }) {
     const bounce = s.love * Math.abs(Math.sin(t * 9)) * 0.55 + play * Math.abs(Math.sin(t * 6)) * 0.3;
     const g = a.gait * 1.5;
     const step = Math.abs(Math.sin(g)) * 0.12 * s.walk * (cat ? 1 : 1.9);
-    root.current.position.set(a.x, a.y + ROAD_Y + bounce + step, a.z);
+    root.current.position.set(a.x, a.y + groundY(a.x, a.z) + ROAD_Y + bounce + step, a.z);
     root.current.rotation.y = a.heading + (cat ? 0 : s.love * Math.sin(t * 9) * 0.25);
     // ごろんと横になる
     const lie = a.lie;
@@ -77,7 +78,7 @@ function Rig({ kind }: { kind: AnimalKind }) {
       seg.rotation.x = i === 0 ? (cat ? 0.75 - lie * 0.6 : 0.9) : cat ? 0.12 + Math.sin(t * 1.6 - i * 0.7) * 0.14 : 0.42;
     });
     const k = 1 - Math.min(0.4, bounce * 0.4);
-    blob.current!.position.set(a.x, a.y + ROAD_Y + 0.016, a.z);
+    blob.current!.position.set(a.x, a.y + groundY(a.x, a.z) + ROAD_Y + 0.016, a.z);
     blob.current!.rotation.y = a.heading;
     blob.current!.scale.set((4 + lie * 1.2) * k, 1, 6.2 * k);
   });
@@ -121,7 +122,7 @@ function Toy() {
     m.visible = t.visible;
     if (!t.visible) return;
     m.geometry = toyModel(t.kind);
-    m.position.set(t.x, t.y + ROAD_Y, t.z);
+    m.position.set(t.x, t.y + groundY(t.x, t.z) + ROAD_Y, t.z);
     m.rotation.set(t.t * 3, sim.time, t.t * 2);
   });
   return <mesh ref={ref} visible={false} material={plastic} geometry={toyModel('cat')} castShadow />;

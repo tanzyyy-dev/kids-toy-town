@@ -8,6 +8,7 @@ import { houseModel } from '../../models/buildings';
 import { Kit, roundRect } from '../../models/kit';
 import { grove, partyBoxes, saplings, stall } from '../../models/jobs';
 import { plastic } from '../../models/materials';
+import { gateModel } from '../../models/railway';
 import { treeModel } from '../../models/scenery';
 import { car, mesh } from '../../models/still';
 import type { Facility } from '../../systems/facilities/facilities';
@@ -17,7 +18,7 @@ import { useSim } from '../../world/context';
 import type { MapView } from '../../world/mapView';
 import { BossView } from './BossView';
 import { DUCKS, RAIL } from './layout';
-import { castleModel, facilityModel, ferrisModel, fountainModel, gasModel, gateModel, groundModel, playBase, stationPlatform, swingModel, towerCraneModel, trainModel } from './models';
+import { castleModel, facilityModel, ferrisModel, fountainModel, gasModel, groundModel, playBase, stationPlatform, swingModel, towerCraneModel, trainModel } from './models';
 
 type V3 = [number, number, number];
 

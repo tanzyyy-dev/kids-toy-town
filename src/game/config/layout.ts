@@ -15,3 +15,6 @@ export const nodeDef = (id: NodeId): NodeDef => {
   if (!n) throw new Error(`no node ${id}`);
   return n;
 };
+
+/** 地面の高さ。坂のないマップでは、いつも0 */
+export const groundY = (x: number, z: number) => MAP.ground?.(x, z) ?? 0;

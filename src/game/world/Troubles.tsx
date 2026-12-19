@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { groundY } from '../config/layout';
 import { MAP } from '../maps';
 import { flameGeometry, markerModel, roadCrack } from '../models/facilities';
 import { plastic } from '../models/materials';
@@ -30,7 +31,7 @@ function Flames() {
     for (const p of sim.props.props.values()) {
       if (p.flame < 0.02 || n > 54) continue;
       // ゆらゆら、ろうそくのように揺れる。点滅はさせない
-      const base = VIEW.props?.[p.kind]?.flame ?? ROOF, fit = base < ROOF ? 0.62 : 1;
+      const roof = VIEW.props?.[p.kind]?.flame ?? ROOF, fit = roof < ROOF ? 0.62 : 1, base = roof + groundY(p.x, p.z);
       [[0, 0, 1.75], [0.95, 0.5, 1.2], [-0.9, 0.5, 1.3]].forEach(([dx, dz, size], i) => {
         const w = sim.time * 4 + i * 2 + p.x, k = p.flame * size! * fit * (1 + Math.sin(w) * 0.1);
         for (const [scale, color, front] of [[1, '#ff8a3d', 0], [0.6, '#ffd84a', 1.2]] as const) {
@@ -49,7 +50,7 @@ function Cracks() {
   const sim = useSim();
   const refs = useRef<(THREE.Mesh | null)[]>([]);
   useFrame(() => sim.cracks.forEach((c, i) => { const m = refs.current[i]; if (m) { m.visible = c > 0.02; m.scale.setScalar(0.35 + c * 0.85); } }));
-  return <>{MAP.roadSpots.map(([x, z], i) => <mesh key={i} ref={(m) => { refs.current[i] = m; }} geometry={roadCrack()} material={plastic} position={[x, 0.125, z]} rotation={[0, i * 1.3, 0]} receiveShadow visible={false} />)}</>;
+  return <>{MAP.roadSpots.map(([x, z], i) => { const own = VIEW.crack?.(i); return <mesh key={i} ref={(m) => { refs.current[i] = m; }} geometry={own ?? roadCrack()} material={plastic} position={[x, (own ? 0.05 : 0.125) + groundY(x, z), z]} rotation={[0, own ? 0 : i * 1.3, 0]} castShadow={!!own} receiveShadow visible={false} />; })}</>;
 }
 
 /** 進み具合の輪。描く三角形の数を変えて、ぐるっとたまっていく */
@@ -76,7 +77,7 @@ function Markers() {
     const dt = Math.min(raw, 0.1), t = sim.time, g = sim.goal(), d = camera.getWorldDirection(T.d);
     // 平行投影なので、カメラのほうへ寄せても画面の位置は変わらない。建物に隠れなくなる
     const front = (o: THREE.Object3D, x: number, y: number, z: number, by = 24) => { o.position.set(x, y, z).addScaledVector(d, -by); o.quaternion.copy(camera.quaternion); };
-    const top = (i: Incident) => (TOP[i.def.on] ?? (i.def.burns ? (VIEW.props?.[sim.props.get(i.target)?.kind ?? 'house']?.flame ?? ROOF) + 2 : i.kind === 'tree' ? 2 : i.y + 2.8));
+    const top = (i: Incident) => groundY(i.x, i.z) + (TOP[i.def.on] ?? (i.def.burns ? (VIEW.props?.[sim.props.get(i.target)?.kind ?? 'house']?.flame ?? ROOF) + 2 : i.kind === 'tree' ? 2 : i.y + 2.8));
     const list = sim.incidents.list, quiet = sim.phase === 'BOSS_INVASION' || sim.phase === 'SESSION_END_INVASION' || sim.phase === 'COOLDOWN';
     const open = quiet ? [] : list.filter((i) => i.state !== 'working' && !(i.state === 'open' && sim.phase === 'BOSS_BATTLE'))
       .sort((a, b) => Number(b.id === g?.id) - Number(a.id === g?.id) || Number(a.state === 'open') - Number(b.state === 'open') || a.def.priority - b.def.priority || a.id.localeCompare(b.id, 'en', { numeric: true })).slice(0, SHOW);
@@ -111,7 +112,7 @@ function Markers() {
     hand.current!.visible = T.h > 0.03 && !!at;
     if (!at) return;
     const size = build ? 4.4 : WIDE.includes(sim.incidents.all.get(at.id)?.def.on ?? 'person') ? 2.3 : 1.15;
-    halo.current!.position.set(at.x, 0.2, at.z);
+    halo.current!.position.set(at.x, 0.2 + groundY(at.x, at.z), at.z);
     halo.current!.children.forEach((c, i) => { const u = (t * 0.7 + i * 0.5) % 1; c.scale.setScalar(size * (0.8 + u * 0.55)); haloMats[i]!.opacity = (1 - u) * 0.9; });
     const y = build ? at.y + 3.4 : top(sim.incidents.all.get(at.id)!) + 0.85;
     if (build) { front(up.current!, at.x, y + Math.abs(Math.sin(t * 3.2)) * 0.5, at.z, 30); up.current!.scale.setScalar(1.7); }

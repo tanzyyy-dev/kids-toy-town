@@ -9,6 +9,8 @@ import type { ShipKind } from '../config/vehicles';
 export interface PropLook {
   half: number;
   geo: (variant: number) => THREE.BufferGeometry;
+  /** こわれているあいだの形。なければ、かたむくだけ */
+  broken?: (variant: number) => THREE.BufferGeometry;
   /** 立っているときの高さ。なければ地面 */
   y?: number;
   /** 倒れきったときの角度（ラジアン）。なければ、ぱたんと横になる */
@@ -33,6 +35,8 @@ export interface MapView {
   signs: Record<string, SignIcon>;
   /** 共通の家・店・木・信号のほかに、このマップで使うもの */
   props?: Partial<Record<PropKind, PropLook>>;
+  /** 道路のひびと、ちがう形にする場所（線路など）。なければ、道路のひび */
+  crack?: (spot: number) => THREE.BufferGeometry | null;
   /** 「おてつだい」の、始める前に置いてあるものと、できあがったもの */
   jobs: Partial<Record<IncidentKind, { before: () => THREE.BufferGeometry; after: () => THREE.BufferGeometry }>>;
   /** 施設に付く、動く飾り。rest は、施設の絵に使う止まった形 */
@@ -47,6 +51,7 @@ const VIEWS: Record<string, () => Promise<{ default: MapView }>> = {
   kotokoto: () => import('../maps/kotokoto/view'),
   minato: () => import('../maps/minato/view'),
   sora: () => import('../maps/sora/view'),
+  yama: () => import('../maps/yama/view'),
 };
 export const loadView = async (id: string) => (await VIEWS[id]!()).default;
 /** いま描いているマップの見た目。画面を作る直前に入れ替える */

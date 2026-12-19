@@ -359,6 +359,26 @@ function build(kind: VehicleKind, color: string): VehicleModel {
       parts.sign = { geo: b.build(), pivot: [0, 1.3, -0.3] }; parts.beaconL = { geo: beacon(C.orange), pivot: [0, 1.32, 0.32] };
       break;
     }
+    case 'jeep': {
+      // 山道もへっちゃらな、大きなタイヤの救助車
+      o = { w: 1.44, len: 2.7, front: 0.84, rear: -0.82, r: 0.4 };
+      chassis(k, o); k.box(1.42, 0.54, 2.7, C.white, [0, 0.74, 0], 0.16).box(1.46, 0.16, 2.5, C.pink, [0, 0.74, 0], 0.05); cabin(k, 1.26, 0.6, 1.66, -0.3, 0.98, C.white); face(k, o, 0.78, C.dark);
+      for (const s of [1, -1]) for (const z of [0.84, -0.82]) k.box(0.2, 0.14, 1, C.dark, [s * 0.7, 0.92, z], 0.06); k.box(0.7, 0.2, 0.24, C.metal, [0, 0.5, 1.4], 0.05).cyl(0.14, 0.14, 0.5, C.yellow, [0, 0.64, 1.42], { rot: [0, 0, PI / 2] });
+      // 屋根には、たんかとロープ
+      k.box(1.2, 0.06, 1.5, C.dark, [0, 1.72, -0.34], 0.02).box(0.46, 0.12, 1.4, C.orange, [0.28, 1.82, -0.34], 0.05).torus(0.2, 0.07, C.yellow, [-0.3, 1.82, -0.5], { rot: [PI / 2, 0, 0] }).cyl(0.34, 0.34, 0.2, C.tire, [0, 0.98, -1.42], { rot: [PI / 2, 0, 0] }).cyl(0.18, 0.18, 0.22, C.pink, [0, 0.98, -1.43], { rot: [PI / 2, 0, 0] });
+      parts.beaconL = { geo: beacon(C.red), pivot: [0.36, 1.7, 0.4] }; parts.beaconR = { geo: beacon(C.blue), pivot: [-0.36, 1.7, 0.4] };
+      break;
+    }
+    case 'forestfire': {
+      // 大きなタイヤと水のタンクの、山の消防車
+      o = { w: 1.46, len: 3, front: 0.96, rear: -0.92, r: 0.42 };
+      chassis(k, o); k.box(1.44, 0.5, 3, C.red, [0, 0.76, 0], 0.15).box(1.48, 0.12, 2.8, C.yellow, [0, 0.82, 0], 0.04); cabin(k, 1.3, 0.6, 0.96, 0.82, 1, C.red); face(k, o, 0.8, C.dark);
+      k.cyl(0.56, 0.56, 1.5, C.red, [0, 1.36, -0.56], { rot: [PI / 2, 0, 0], seg: 22, scale: [1.12, 1, 1] }); for (const z of [0.04, -0.56, -1.16]) k.torus(0.57, 0.05, C.white, [0, 1.36, z], { scale: [1.12, 1, 1] }); k.box(0.5, 0.06, 1.4, C.dark, [0, 1.94, -0.56], 0.02);
+      for (const s of [1, -1]) { for (const z of [0.96, -0.92]) k.box(0.2, 0.14, 1.04, C.dark, [s * 0.72, 0.96, z], 0.06); k.torus(0.2, 0.07, C.yellow, [s * 0.7, 1.06, 0.1], { rot: [0, PI / 2, 0] }); }
+      parts.cannon = { geo: new Kit().cyl(0.16, 0.2, 0.2, C.dark, [0, 0.06, 0]).cyl(0.07, 0.11, 0.9, C.yellow, [0, 0.26, 0.4], { rot: [PI / 2 - 0.12, 0, 0] }).torus(0.1, 0.035, C.white, [0, 0.31, 0.84]).build(), pivot: [0, 1.96, -0.2] };
+      parts.beaconL = { geo: beacon(C.blue), pivot: [0.38, 1.72, 0.84] }; parts.beaconR = { geo: beacon(C.blue), pivot: [-0.38, 1.72, 0.84] };
+      break;
+    }
     case 'sweeper': {
       // くるくるブラシで、滑走路の落とし物をきれいにする
       o = { w: 1.42, len: 2.8, front: 0.88, rear: -0.8, r: 0.32 };
@@ -370,7 +390,7 @@ function build(kind: VehicleKind, color: string): VehicleModel {
     default: {
       // パレードの山車
       o = { w: 1.5, len: 2.8, front: 0.84, rear: -0.84 };
-      const c = { floatStar: C.blue, floatCake: C.pink, floatDrum: C.red, floatBalloon: C.purple, floatPlane: '#4dabf7' }[kind as 'floatStar'];
+      const c = { floatStar: C.blue, floatCake: C.pink, floatDrum: C.red, floatBalloon: C.purple, floatPlane: '#4dabf7', floatTrain: '#3f8fe0' }[kind as 'floatStar'];
       chassis(k, o);
       k.box(1.5, 0.5, 2.8, c, [0, 0.58, 0], 0.2).box(1.56, 0.12, 2.6, C.white, [0, 0.5, 0], 0.05).box(1.3, 0.14, 2.4, C.yellow, [0, 0.88, 0], 0.06);
       for (let i = 0; i < 7; i++) for (const s of [1, -1]) k.ball(0.11, [C.yellow, C.white, C.green][i % 3]!, [s * 0.75, 0.74, -1.14 + i * 0.38], { lo: true });
@@ -382,6 +402,11 @@ function build(kind: VehicleKind, color: string): VehicleModel {
         for (const s of [1, -1]) for (const z of [1, -1]) top.ball(0.07, C.dark, [s * 0.16, 1.16, z * 0.24], { lo: true });
         for (const z of [0.25, -0.25]) top.torus(0.12, 0.03, C.red, [0, 1.04, z], { arc: PI, rot: [0, 0, PI] });
         top.cyl(0.1, 0.14, 0.5, C.white, [0, 0.25, 0]);
+      } else if (kind === 'floatTrain') {
+        // 山をこえていく、金色の機関車
+        top.cyl(0.02, 0.86, 0.9, C.green, [0, 0.46, -0.5], { seg: 7 }).cyl(0.01, 0.32, 0.34, C.white, [0, 0.76, -0.5], { seg: 7 }).box(0.6, 0.16, 1.3, C.dark, [0, 0.28, 0.4], 0.05);
+        top.cyl(0.3, 0.3, 0.8, C.yellow, [0, 0.7, 0.62], { rot: [PI / 2, 0, 0], seg: 20 }).box(0.66, 0.74, 0.5, C.red, [0, 0.78, 0.02], 0.1).box(0.78, 0.1, 0.64, C.white, [0, 1.18, 0.02], 0.04).cyl(0.13, 0.08, 0.34, C.dark, [0, 1.12, 0.84]).ball(0.26, C.white, [0.05, 1.42, 0.8]).ball(0.19, C.white, [-0.12, 1.66, 0.7]).cyl(0.11, 0.11, 0.08, C.light, [0, 0.76, 1.04], { rot: [PI / 2, 0, 0], glow: 'always' });
+        for (const s of [1, -1]) { for (const z of [0.1, 0.5, 0.86]) top.cyl(0.17, 0.17, 0.1, C.red, [s * 0.34, 0.3, z], { rot: [0, 0, PI / 2] }); top.box(0.04, 0.3, 0.26, C.glassDark, [s * 0.33, 0.9, 0.02], 0.02, { glow: 'night' }); }
       } else if (kind === 'floatPlane') {
         // 雲の上を飛ぶ、大きなおもちゃの飛行機
         for (const [x, z, r] of [[0.3, 0.6, 0.34], [-0.34, 0.4, 0.38], [0.3, -0.4, 0.4], [-0.26, -0.7, 0.32], [0, 0, 0.42]] as const) top.ball(r, C.white, [x, 0.24, z], { scale: [1, 0.7, 1] });

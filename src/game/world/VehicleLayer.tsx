@@ -114,7 +114,7 @@ export function VehicleLayer() {
       const bob = v.speed > 0.3 ? Math.sin(sim.time * 13 + v.id) * 0.012 : 0;
       const lx = Math.cos(v.heading) * v.nudge, lz = -Math.sin(v.heading) * v.nudge;
       r.root.position.set(v.x + lx, v.y + ROAD_Y + hop + drop + bob, v.z + lz);
-      r.root.rotation.set(0, v.heading + v.nudge * 0.12, Math.sin(v.wobble * 18) * v.wobble * 0.14 - v.steer * Math.min(v.speed, 3) * 0.035);
+      r.root.rotation.set(-v.pitch, v.heading + v.nudge * 0.12, Math.sin(v.wobble * 18) * v.wobble * 0.14 - v.steer * Math.min(v.speed, 3) * 0.035, 'YXZ');
       r.root.scale.set(1 / Math.sqrt(squash), squash, 1 / Math.sqrt(squash));
       r.root.visible = !v.hidden;
       animate(v, r, sim, dt);
@@ -126,7 +126,7 @@ export function VehicleLayer() {
         W.setMatrixAt(wi++, tmp.w.multiplyMatrices(r.root.matrix, tmp.m));
       });
       const k = 1 - Math.min(0.5, drop * 0.06 + hop * 0.4);
-      tmp.e.set(0, v.heading, 0);
+      tmp.e.set(-v.pitch, v.heading, 0);
       tmp.m.compose(tmp.p.set(v.x + lx, v.y + ROAD_Y + 0.012, v.z + lz), tmp.q.setFromEuler(tmp.e), tmp.s.set(2.25 * k, 1, (VEHICLE_SPECS[v.kind].length + 0.9) * k));
       B.setMatrixAt(bi++, tmp.m);
     }

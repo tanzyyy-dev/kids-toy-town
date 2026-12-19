@@ -9,6 +9,7 @@ import { wheelGeometry } from '../models/vehicles';
 import type { Aircraft } from '../systems/air/aircraft';
 import { clamp01, damp, dampAngle, smooth } from '../../utils/math';
 import { useSim } from './context';
+import { Spots } from './Spots';
 import { view } from './Stage';
 
 /** 空港のあるマップで使う、飛行機・駐機場の世話・ひこうき雲・滑走路の落とし物 */
@@ -138,19 +139,6 @@ function Ramp({ a }: { a: Aircraft }) {
   );
 }
 
-/** 落とし物・荷物・小鳥など、地面の決まった場所に現れるもの */
-function Spots({ models }: { models: Partial<Record<IncidentKind, THREE.BufferGeometry>> }) {
-  const sim = useSim(), refs = useRef<(THREE.Mesh | null)[]>([]), first = Object.values(models)[0]!;
-  useFrame(() => sim.floats.forEach((f, n) => {
-    const m = refs.current[n], at = sim.spots[n]!, geo = f.kind && models[f.kind];
-    if (!m) return;
-    m.visible = !!geo && f.k > 0.02;
-    if (!geo || !m.visible) return;
-    const live = f.kind === 'flock', t = sim.time * 3 + n;
-    m.geometry = geo; m.position.set(at[0], Y + (live ? Math.max(0, S(t * 2)) * 0.16 : 0), at[1]); m.rotation.y = n * 1.7 + (live ? S(t * 0.4) * 0.5 : 0); m.scale.setScalar(Math.max(0.02, smooth(f.k)) * (live ? 1.15 : 1));
-  }));
-  return <>{sim.floats.map((_, i) => <mesh key={i} ref={(m) => { refs.current[i] = m; }} geometry={first} {...SOLID} visible={false} />)}</>;
-}
 
 /** デバッグ用：飛行機のいまの道と、滑走路の予約（赤）・駐機場の予約（黄） */
 function Routes() {
@@ -170,5 +158,5 @@ function Routes() {
 
 export function AirLayer({ spots }: { spots: Partial<Record<IncidentKind, THREE.BufferGeometry>> }) {
   const sim = useSim(), trail = useMemo(() => new Trail(), []);
-  return <><Planes trail={trail} /><TrailView trail={trail} />{sim.air!.civil.map((a) => <Ramp key={a.id} a={a} />)}<Spots models={spots} />{__DEBUG_TOOLS__ && MAP.air && <Routes />}</>;
+  return <><Planes trail={trail} /><TrailView trail={trail} />{sim.air!.civil.map((a) => <Ramp key={a.id} a={a} />)}<Spots models={spots} live={['flock']} />{__DEBUG_TOOLS__ && MAP.air && <Routes />}</>;
 }

@@ -73,7 +73,7 @@ export const sora: MapDef = {
     welcome: { on: 'job', icon: 'party', facility: 'fire', humanWork: 60, maxPeople: 3, reward: 30, act: 'bucket', priority: 0 },
   },
   boss: {
-    id: 'sorapoppo', name: 'ソラポッポ', voice: 'bigbird', step: 'flap', medium: 'air', speed: 3, radius: 3.1,
+    id: 'sorapoppo', name: 'ソラポッポ', voice: 'bigbird', step: 'flap', little: 'chirp', medium: 'air', speed: 3, radius: 3.1,
     enter: [34, -26], center: [0, RUNWAY], exit: [-36, -22], stand: [0, RUNWAY], rally: 's', circle: [[10, -8], [-9, -5]],
     battle: { passive: 62, minTime: 24, perSolved: 0.06, perCheer: 0.03, waves: [2, 9, 16], raids: [['fire', 'rescue', 'plane', 'luggage'], ['rooftop', 'control', 'rescue', 'road'], ['stuck', 'plane', 'rescue', 'building']] },
   },

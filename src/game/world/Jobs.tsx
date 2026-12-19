@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useRef } from 'react';
 import type * as THREE from 'three';
+import { groundY } from '../config/layout';
 import { MAP } from '../maps';
 import { SOLID } from './Common';
 import { useSim } from './context';
@@ -10,7 +11,7 @@ import { VIEW } from './mapView';
 export function Jobs() {
   const sim = useSim(), before = useRef<(THREE.Mesh | null)[]>([]), after = useRef<(THREE.Mesh | null)[]>([]);
   useFrame(() => sim.jobs.forEach((j, n) => {
-    const [x, z] = MAP.jobs[n]!.at, sea = !!sim.sea?.inWater(x, z), y = sea ? MAP.sea!.y + Math.sin(sim.time * 1.6) * 0.06 : 0.1;
+    const [x, z] = MAP.jobs[n]!.at, sea = !!sim.sea?.inWater(x, z), y = sea ? MAP.sea!.y + Math.sin(sim.time * 1.6) * 0.06 : 0.1 + groundY(x, z);
     ([[before.current[n], j.before], [after.current[n], j.after]] as const).forEach(([m, k]) => {
       if (!m) return;
       m.visible = k > 0.02; m.position.set(x, y, z); m.scale.setScalar(Math.max(0.02, k));

@@ -1,7 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { TREES } from '../config/layout';
+import { groundY, TREES } from '../config/layout';
 import { clockHand, clockModel, houseModel, lampModel, shopModel, SIGNAL_LAMPS, signalModel, signModel } from '../models/buildings';
 import { plastic } from '../models/materials';
 import { treeModel } from '../models/scenery';
@@ -38,7 +38,7 @@ export function propMatrix(p: Prop, sway: number, scale: number, out: THREE.Matr
   tmp.e.set(fx, 0, fz).multiplyScalar(angle >= 0 ? k.half : -k.half);
   tmp.re.copy(tmp.e).applyQuaternion(tmp.q);
   const lift = p.state === 'repairing' ? Math.sin(clamp01((p.raise - 0.1) / 0.8) * Math.PI) * 0.7 : 0;
-  tmp.p.set(p.x, (k.y ?? 0.06) + lift - Math.max(0, t) * (k.sink ?? 0), p.z).add(tmp.e).sub(tmp.re);
+  tmp.p.set(p.x, (k.y ?? 0.06 + groundY(p.x, p.z)) + lift - Math.max(0, t) * (k.sink ?? 0), p.z).add(tmp.e).sub(tmp.re);
   tmp.q.multiply(tmp.h.setFromAxisAngle(UP, p.heading));
   const sq = 1 + Math.sin(p.wiggle * 12) * p.wiggle * 0.06;
   out.compose(tmp.p, tmp.q, tmp.s.set(scale, scale * sq, scale));
@@ -78,6 +78,7 @@ export function PropLayer() {
       const k = lookOf(p.kind)!, still = p.state === 'standing' && p.wiggle === 0 && !k.afloat;
       if (still && settled.current.has(p.id)) return;
       if (still) settled.current.add(p.id); else settled.current.delete(p.id);
+      if (k.broken) mesh.geometry = p.state === 'fallen' || (p.state === 'falling' && p.t > 0.4) || (p.state === 'repairing' && p.raise < 0.5) ? k.broken(p.variant ?? 0) : k.geo(p.variant ?? 0);
       propMatrix(p, k.afloat ? Math.sin(sim.time * 1.5 + p.x) * 0.05 : 0, 1, mesh.matrix, k);
       if (k.afloat) mesh.matrix.elements[13]! += Math.sin(sim.time * 1.2 + p.z) * 0.05;
       mesh.matrixWorldNeedsUpdate = true;

@@ -3,6 +3,8 @@ import { MAP, perMap } from '../../maps';
 import type { Helicopter } from '../facilities/helicopter';
 import { ringPath } from '../traffic/roadGraph';
 import type { AirSystem } from '../air/air';
+import type { RailwaySystem } from '../rail/railway';
+import type { RopewaySystem } from '../rail/ropeway';
 import type { SeaSystem } from '../sea/sea';
 import type { TrafficSystem, Vehicle } from '../traffic/traffic';
 
@@ -18,7 +20,7 @@ export class Parade {
   private readonly floats: Vehicle[];
   finished = false;
 
-  constructor(private readonly traffic: TrafficSystem, service: readonly Vehicle[], private readonly helis: readonly Helicopter[], private readonly sea: SeaSystem | null = null, private readonly air: AirSystem | null = null) {
+  constructor(private readonly traffic: TrafficSystem, service: readonly Vehicle[], private readonly helis: readonly Helicopter[], private readonly sea: SeaSystem | null = null, private readonly air: AirSystem | null = null, private readonly railway: RailwaySystem | null = null, private readonly ropeway: RopewaySystem | null = null) {
     this.floats = MAP.paradeFloats.map((k) => traffic.create(k, 'parade'));
     // 山車のあいだに、働く車をはさむ
     const line: Vehicle[] = [], per = Math.ceil(service.length / this.floats.length) || 1;
@@ -28,12 +30,15 @@ export class Parade {
     this.start = this.s = ring.length * 0.18;
     for (const h of helis) h.scripted = true;
     sea?.startParade();
-    air?.startShow(ring.length / BALANCE.parade.speed);
+    air?.startShow((ring.length * this.laps) / BALANCE.parade.speed);
+    railway?.startParade();
+    if (ropeway) ropeway.festive = true;
     this.place(0);
   }
+  private readonly laps = MAP.paradeLaps ?? 1;
   get lead() { return this.line[0]!; }
   get vehicles(): readonly Vehicle[] { return this.line; }
-  get progress() { return (this.s - this.start) / ring.length; }
+  get progress() { return (this.s - this.start) / (ring.length * this.laps); }
 
   private place(ds: number) {
     this.line.forEach((v, i) => this.traffic.placeOn(v, ring, this.s - i * BALANCE.parade.spacing, ds));
@@ -51,7 +56,7 @@ export class Parade {
     this.sea?.moveParade(this.progress);
     if (this.progress >= 1 || this.t > BALANCE.parade.maxTime) this.finished = true;
   }
-  end() { for (const f of this.floats) this.traffic.remove(f); for (const v of this.line) v.scripted = false; for (const h of this.helis) h.scripted = false; this.sea?.endParade(); this.air?.endShow(); }
+  end() { for (const f of this.floats) this.traffic.remove(f); for (const v of this.line) v.scripted = false; for (const h of this.helis) h.scripted = false; this.sea?.endParade(); this.air?.endShow(); this.railway?.endParade(); this.ropeway?.reset(); }
 }
 /** 沿道の人の立ち位置。輪の外がわに、等間隔で */
 export function roadside(n: number): { x: number; z: number; heading: number }[] {

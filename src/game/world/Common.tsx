@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { groundY } from '../config/layout';
 import { blobMaterial, nightUniform, plastic } from '../models/materials';
 import { tableToys } from '../models/scenery';
 import { useSim } from './context';
@@ -31,7 +32,7 @@ function LampPools() {
     mat.opacity = nightUniform.value * 0.75;
     lamps.forEach((p, i) => {
       const s = p.state === 'standing' ? 1 : 0.001;
-      im.setMatrixAt(i, m4.makeScale(s, 1, s).setPosition(p.x + Math.sin(p.heading) * 0.8, 0.15, p.z + Math.cos(p.heading) * 0.8));
+      im.setMatrixAt(i, m4.makeScale(s, 1, s).setPosition(p.x + Math.sin(p.heading) * 0.8, 0.15 + groundY(p.x, p.z), p.z + Math.cos(p.heading) * 0.8));
     });
     im.instanceMatrix.needsUpdate = true;
   });

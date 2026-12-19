@@ -1,10 +1,11 @@
 import { kotokoto } from './kotokoto';
 import { minato } from './minato';
 import { sora } from './sora';
+import { yama } from './yama';
 import type { MapDef } from './types';
 
 /** 遊べるマップの一覧。この順番で、マップ選択に並ぶ。足し方は docs/MAP_DEVELOPMENT.md */
-export const MAPS: Record<string, MapDef> = { kotokoto, minato, sora };
+export const MAPS: Record<string, MapDef> = { kotokoto, minato, sora, yama };
 export const DEFAULT_MAP = 'kotokoto';
 
 /**

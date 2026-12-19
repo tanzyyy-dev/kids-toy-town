@@ -3,6 +3,7 @@ import { C } from '../../config/palette';
 import { EDGES, NODE_TRIM, nodeDef, ROAD_HALF, TRAY } from '../../config/layout';
 import { door, shrub, windowUnit } from '../../models/buildings';
 import { apron, type Draw, flag, heart, PAD, star } from '../../models/facilities';
+import { coach, steamer } from '../../models/railway';
 import { Kit, once, roundRect, type Opt } from '../../models/kit';
 import { ROAD_Y } from '../../models/scenery';
 import { RAIL_PATH } from '../../systems/traffic/train';
@@ -99,11 +100,6 @@ export const groundModel = () => once('ground', () => {
   k.slab(rect(16.3, -9.2, 18.5, -2.3, 0.1), 0.03, C.sand, 0.04, { rough: 0.9 });
   return k.build();
 });
-
-export const gateModel = () => once('gate', () => ({
-  post: new Kit().cyl(0.16, 0.2, 0.2, C.dark, [0, 0.1, 0]).cyl(0.08, 0.08, 1.7, C.yellow, [0, 0.95, 0]).box(0.6, 0.16, 0.08, C.yellow, [0, 1.7, 0], 0.03, { rot: [0, 0, 0.7] }).box(0.6, 0.16, 0.08, C.dark, [0, 1.7, 0], 0.03, { rot: [0, 0, -0.7] }).build(),
-  arm: (() => { const k = new Kit(); for (let i = 0; i < 6; i++) k.box(0.11, 0.11, 0.34, i % 2 ? C.white : C.red, [0, 0, 0.17 + i * 0.34], 0.03); return k.build(); })(),
-}));
 
 /** ガソリンスタンド。中心は給油レーンのすぐ北側 */
 export const gasModel = () => once('gas', () => {
@@ -224,28 +220,7 @@ export const stationPlatform = () => once('platform', () => {
 export type { Opt };
 
 /** 電車（先頭車と客車） */
-export const trainModel = () => once('train', () => {
-  const loco = new Kit();
-  const base = (k: Kit, len: number, c: string) => {
-    k.box(1.24, 0.24, len, C.dark, [0, 0.42, 0], 0.08, { rough: 0.7 }).box(1.3, 0.3, len, c, [0, 0.66, 0], 0.12);
-    k.box(0.2, 0.12, 0.5, C.dark, [0, 0.44, len / 2 + 0.1], 0.04);
-  };
-  base(loco, 2.7, '#2f9e6b');
-  loco.cyl(0.5, 0.5, 1.5, '#37b57c', [0, 1.16, 0.42], { rot: [PI / 2, 0, 0], seg: 24 }).torus(0.5, 0.05, C.yellow, [0, 1.16, 1.12]).torus(0.5, 0.05, C.yellow, [0, 1.16, 0.3]);
-  loco.ball(0.46, C.dark, [0, 1.16, 1.15], { scale: [1, 1, 0.3] }).cyl(0.17, 0.17, 0.12, C.light, [0, 1.22, 1.3], { rot: [PI / 2, 0, 0], glow: 'always' });
-  loco.cyl(0.2, 0.13, 0.5, C.dark, [0, 1.82, 0.85]).torus(0.2, 0.05, C.yellow, [0, 2.06, 0.85], { rot: [PI / 2, 0, 0] }).ball(0.2, C.yellow, [0, 1.66, 0.3]);
-  loco.box(1.22, 1, 0.9, '#2f9e6b', [0, 1.28, -0.84], 0.14).box(1.36, 0.14, 1.1, C.red, [0, 1.86, -0.84], 0.07);
-  for (const s of [1, -1]) loco.box(0.04, 0.44, 0.5, C.glassDark, [s * 0.61, 1.42, -0.84], 0.02, { glow: 'night', rough: 0.12 });
-  loco.box(1.1, 0.2, 0.14, C.red, [0, 0.42, 1.4], 0.06);
-  const car = (c: string) => {
-    const k = new Kit();
-    base(k, 2.3, c);
-    k.box(1.26, 1, 2.26, c, [0, 1.16, 0], 0.18).box(1.3, 0.18, 2.3, C.white, [0, 1.7, 0], 0.09).box(1.28, 0.1, 2.2, C.white, [0, 0.9, 0], 0.04);
-    for (const s of [1, -1]) for (const z of [-0.72, 0, 0.72]) k.box(0.05, 0.44, 0.48, C.glassDark, [s * 0.625, 1.28, z], 0.02, { glow: 'night', rough: 0.12 });
-    return k.build();
-  };
-  return { cars: [loco.build(), car(C.yellow), car(C.pink), car(C.blue)] };
-});
+export const trainModel = () => once('train', () => ({ cars: [steamer('#2f9e6b', '#37b57c', C.red), coach(C.yellow), coach(C.pink), coach(C.blue)].map((k) => k.build()) }));
 
 // ───────── 施設 ─────────
 const fire: Draw = (k, lv) => {

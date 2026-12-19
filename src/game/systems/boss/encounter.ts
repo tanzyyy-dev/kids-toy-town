@@ -31,7 +31,7 @@ export class Encounter {
     this.boss = new Boss(def);
     this.boss.onStep = () => hooks.step(this.boss);
     const [cx, cz] = def.center;
-    this.way = [...(def.circle ?? []), [cx + (def.enter[0] - cx) * 0.24, cz + (def.enter[1] - cz) * 0.24]];
+    this.way = [...(def.circle ?? []), def.roarAt ?? [cx + (def.enter[0] - cx) * 0.24, cz + (def.enter[1] - cz) * 0.24]];
     this.boss.walkTo(...this.way.shift()!);
   }
 

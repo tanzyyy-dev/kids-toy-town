@@ -3,6 +3,7 @@ import { facilityDef } from '../game/maps';
 import { MAP } from '../game/maps';
 import { lotModel } from '../game/models/facilities';
 import { car, mesh } from '../game/models/still';
+import { railCarModel } from '../game/models/railway';
 import { heliModel } from '../game/models/vehicles';
 import { VIEW } from '../game/world/mapView';
 
@@ -16,6 +17,8 @@ function facility(id: string, level: number) {
 function arrival(id: string, level: number) {
   const l = facilityDef(id).levels[level - 1]!;
   if (l.heli) { const h = heliModel(l.heli.color), g = new THREE.Group(); g.add(mesh(h.body), mesh(h.rotor, [0, 1.88, 0]), mesh(h.tail, [0.1, 1.4, -1.95])); return g; }
+  const rail = l.rails?.[l.rails.length - 1];
+  if (rail) { const m = railCarModel(rail.kind), P = m.parts, g = new THREE.Group(), add = (n: keyof typeof P, to: THREE.Object3D) => { const p = P[n]; if (!p) return to; const o = mesh(p.geo, p.at); to.add(o); return o; }; g.add(mesh(m.body)); add('lamp', g); add('lift', g); if (P.turret) { const b = add('boom', add('turret', g)); b.rotation.x = -0.5; const h = add('hook', b); h.rotation.x = 0.5; h.scale.y = 0.6; } return g; }
   const ship = l.ships?.[l.ships.length - 1];
   return ship ? VIEW.ship!(ship.kind) : car(l.units[l.units.length - 1]!.kind);
 }

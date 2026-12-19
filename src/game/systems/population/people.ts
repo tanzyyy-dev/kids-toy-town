@@ -35,6 +35,8 @@ export class PeopleSystem {
   /** 平和なときは、ぶらぶら散歩する */
   stroll = true;
   onListChange: () => void = () => {};
+  /** そこへ踏み出さずに待つか（閉まっている踏切） */
+  wait: (x: number, z: number, nx: number, nz: number) => boolean = () => false;
   private nextId = 0;
 
   constructor(defs: readonly PersonDef[], private readonly rng: Rng) { for (const d of defs) this.add(d); }
@@ -85,7 +87,8 @@ export class PeopleSystem {
       .sort((a, b) => far(a) - far(b));
   }
   /** 現場の、歩道がわの立ち位置 */
-  static spot(x: number, z: number, reach: number, slot: number): Pt {
+  static spot(x: number, z: number, reach: number, slot: number, stand?: readonly [number, number]): Pt {
+    if (stand) return { x: stand[0] + (slot === 1 ? 0.7 : 0), z: stand[1] + (slot === 2 ? 0.8 : 0) };
     const w = nearestWalk(x, z), d = Math.hypot(w.x - x, w.z - z) || 1;
     const ux = (w.x - x) / d, uz = (w.z - z) / d, side = slot === 0 ? 0 : slot % 2 ? 1 : -1;
     // 海の上など、近づけない場所。いちばん近い道の上に並んで立つ
@@ -126,6 +129,8 @@ export class PeopleSystem {
 
   private move(p: Person, dt: number) {
     let left = p.speed * dt;
+    const to = p.path[0], far = to ? Math.hypot(to.x - p.x, to.z - p.z) : 0;
+    if (to && far > 0.1 && this.wait(p.x, p.z, p.x + ((to.x - p.x) / far) * 0.3, p.z + ((to.z - p.z) / far) * 0.3)) { p.heading = dampAngle(p.heading, Math.atan2(to.x - p.x, to.z - p.z), 12, dt); return; }
     p.gait += left * 3.4;
     while (left > 0 && p.path.length) {
       const n = p.path[0]!, dx = n.x - p.x, dz = n.z - p.z, d = Math.hypot(dx, dz);

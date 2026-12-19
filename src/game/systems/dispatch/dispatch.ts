@@ -1,10 +1,11 @@
 import { BALANCE } from '../../config/balance';
 import { MAP } from '../../maps';
 import type { Rng } from '../../../utils/math';
-import type { FacilitySystem, Unit } from '../facilities/facilities';
+import { FacilitySystem, type Unit } from '../facilities/facilities';
 import type { Incident, IncidentSystem } from '../incidents/incidents';
 import { PeopleSystem, type Person } from '../population/people';
 import { isBig, isSmall, type Prop } from '../repair/props';
+import type { RailwaySystem } from '../rail/railway';
 import type { SeaSystem } from '../sea/sea';
 import { findRoute, getPoi, laneId, LANES, neighbors, type LaneId } from '../traffic/roadGraph';
 import type { TrafficSystem } from '../traffic/traffic';
@@ -59,7 +60,7 @@ export function nearestLane(x: number, z: number, from?: { lane: LaneId; at: num
 export class DispatchSystem {
   constructor(
     private readonly incidents: IncidentSystem, private readonly facilities: FacilitySystem, private readonly people: PeopleSystem,
-    private readonly traffic: TrafficSystem, private readonly rng: Rng, private readonly hooks: DispatchHooks, private readonly sea: SeaSystem | null = null,
+    private readonly traffic: TrafficSystem, private readonly rng: Rng, private readonly hooks: DispatchHooks, private readonly sea: SeaSystem | null = null, private readonly railway: RailwaySystem | null = null,
   ) {}
   private turn = 0;
   /** 海の上の現場か。人は岸から、車は行けない */
@@ -80,6 +81,7 @@ export class DispatchSystem {
   canServe(u: Unit, i: Incident) {
     if (u.heli) return true;
     if (u.ship) return !!this.sea?.canReach(i.x, i.z);
+    if (u.rail) return !!this.railway?.canReach(u.rail, i);
     // 海のあるマップには、道路が届かない桟橋や防波堤がある
     return !this.sea || (!this.wet(i) && nearestLane(i.x, i.z).d < ROAD_REACH);
   }
@@ -112,10 +114,10 @@ export class DispatchSystem {
     i.people = team.map((p) => p.id);
     i.unit = null;
     i.duration = i.def.humanWork * BALANCE.facilities.workRate[0]! / (1 + (team.length - 1) * BALANCE.dispatch.helperBonus) * (this.small(i) ? 0.6 : 1);
-    const reach = this.reach(i);
+    const reach = this.reach(i), stand = this.hooks.prop(i)?.stand;
     team.forEach((p, n) => {
       p.task = i.id;
-      this.people.walkTo(p, PeopleSystem.spot(i.x, i.z, reach, n), true, () => { if (p.task === i.id) this.people.work(p, i.def.act, i); });
+      this.people.walkTo(p, PeopleSystem.spot(i.x, i.z, reach, n, stand), true, () => { if (p.task === i.id) this.people.work(p, i.def.act, i); });
     });
     this.incidents.set(i, 'going');
   }
@@ -131,6 +133,7 @@ export class DispatchSystem {
     this.hooks.onDepart(u);
     if (u.heli) { u.heli.fly(i, () => { u.arrived = true; }); return; }
     if (u.ship) { u.ship.workAt = null; this.sea!.dispatch(u.ship, i, () => { u.arrived = true; }); return; }
+    if (u.rail) { this.railway!.dispatch(u.rail, i, () => { u.arrived = true; }); return; }
     const v = u.v!, poi = getPoi(u.poi), avoid = this.hooks.avoid();
     const t = nearestLane(i.x, i.z, fromHere ? { lane: u.lane as LaneId, at: u.at } : { lane: poi.laneId, at: poi.rejoinAt }, avoid), arrive = () => { u.arrived = true; v.speed = 0; };
     v.priority = true; v.workAt = null;
@@ -143,8 +146,9 @@ export class DispatchSystem {
   private team(i: Incident) { return i.people.flatMap((id) => this.people.get(id) ?? []); }
 
   private canStart(i: Incident): boolean {
-    if (i.t > BALANCE.dispatch.travelTimeout) return true;
     const u = this.unitOf(i);
+    // 線路の作業車は、列車が通りすぎるのを待つことがあるので、長めに見る
+    if (i.t > BALANCE.dispatch.travelTimeout * (u?.rail ? 2.5 : 1)) return true;
     if (u) return u.arrived || (!!u.ship && i.t > 2 && u.ship.speed < 0.3 && Math.hypot(u.ship.x - i.x, u.ship.z - i.z) < 6) || (!!u.v && i.t > 2 && u.v.speed < 0.4 && Math.hypot(u.v.x - i.x, u.v.z - i.z) < 6.5);
     const team = this.team(i);
     // 途中で転んだりして、だれもいなくなったら、列に戻す
@@ -154,13 +158,13 @@ export class DispatchSystem {
   private start(i: Incident) {
     this.incidents.set(i, 'working');
     const u = this.unitOf(i);
-    if (u) { u.state = 'work'; u.t = 0; if (u.v) u.v.workAt = { x: i.x, z: i.z, kind: i.kind }; if (u.ship) u.ship.workAt = { x: i.x, z: i.z }; }
+    if (u) { u.state = 'work'; u.t = 0; if (u.v) u.v.workAt = { x: i.x, z: i.z, kind: i.kind }; const o = u.ship ?? u.rail; if (o) o.workAt = { x: i.x, z: i.z }; }
     this.hooks.onStart(i);
   }
   private finish(i: Incident) {
     const u = this.unitOf(i);
     for (const p of this.team(i)) if (p.task === i.id) this.people.free(p);
-    if (u) { u.incident = null; u.state = 'work'; if (u.v) u.v.workAt = null; if (u.ship) u.ship.workAt = null; }
+    if (u) { u.incident = null; u.state = 'work'; const o = FacilitySystem.body(u); if (o) o.workAt = null; }
     this.incidents.remove(i);
     this.hooks.onSolved(i, u);
   }
@@ -168,7 +172,7 @@ export class DispatchSystem {
   cancel(i: Incident) {
     const u = this.unitOf(i);
     for (const p of this.team(i)) if (p.task === i.id) { p.task = null; this.people.set(p, 'idle'); p.path = []; p.then = null; }
-    if (u) { u.incident = null; u.state = 'work'; if (u.v) u.v.workAt = null; if (u.ship) u.ship.workAt = null; }
+    if (u) { u.incident = null; u.state = 'work'; const o = FacilitySystem.body(u); if (o) o.workAt = null; }
     this.incidents.remove(i);
   }
 
@@ -182,6 +186,7 @@ export class DispatchSystem {
     u.state = 'back'; u.t = 0;
     if (u.heli) { u.heli.goHome(); return; }
     if (u.ship) { this.sea!.goHome(u.ship, () => { u.state = 'home'; }); return; }
+    if (u.rail) { this.railway!.goHome(u.rail, () => { u.state = 'home'; }); return; }
     u.v!.priority = false;
     this.traffic.returnTo(u.v!, u.lane as LaneId, u.at, u.poi, () => { u.state = 'home'; u.v!.priority = false; });
   }
@@ -196,6 +201,7 @@ export class DispatchSystem {
     u.state = 'patrol'; u.t = 0;
     if (u.heli) { u.heli.tour(); return u; }
     if (u.ship) { const [x, z] = this.rng.pick(this.sea!.def.rally); this.cruise(u, { x, z }); u.ship.priority = false; return u; }
+    if (u.rail) { if (!this.railway!.tour(u.rail, this.rng.next(), () => { u.state = 'home'; })) u.state = 'home'; return u; }
     const lanes = [...LANES.values()].filter((l) => !l.outside), l = this.rng.pick(lanes), at = l.path.length * 0.6;
     u.lane = l.id; u.at = at;
     this.traffic.dispatch(u.v!, l.id, at, () => { if (u.state === 'patrol') this.sendHome(u); }, this.hooks.avoid());

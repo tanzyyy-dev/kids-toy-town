@@ -3,7 +3,8 @@ export type VehicleKind =
   | 'fire' | 'ladder' | 'ambulance' | 'dump' | 'excavator' | 'crane' | 'patrol' | 'bike'
   | 'forklift' | 'trailer'
   | 'airfire' | 'rescuetruck' | 'planetug' | 'lifttruck' | 'roller' | 'followme' | 'sweeper'
-  | 'floatStar' | 'floatCake' | 'floatDrum' | 'floatBalloon' | 'floatPlane';
+  | 'jeep' | 'forestfire'
+  | 'floatStar' | 'floatCake' | 'floatDrum' | 'floatBalloon' | 'floatPlane' | 'floatTrain';
 /** civil: ふだんの車 / service: 施設の車 / parade: 山車 */
 export type VehicleRole = 'civil' | 'service' | 'parade';
 
@@ -16,8 +17,9 @@ export const VEHICLE_SPECS: Record<VehicleKind, { length: number; pitch: number 
   ambulance: { length: 2.8, pitch: 1.05 }, excavator: { length: 2.8, pitch: 0.8 }, patrol: { length: 2.5, pitch: 1.1 }, bike: { length: 1.7, pitch: 1.4 }, crane: { length: 3.1, pitch: 0.72 },
   forklift: { length: 2.3, pitch: 1.15 }, trailer: { length: 3.6, pitch: 0.7 },
   airfire: { length: 3.7, pitch: 0.7 }, rescuetruck: { length: 3.4, pitch: 0.9 }, planetug: { length: 2.4, pitch: 0.95 }, lifttruck: { length: 3, pitch: 0.85 }, roller: { length: 2.9, pitch: 0.65 }, followme: { length: 2.4, pitch: 1.25 }, sweeper: { length: 2.8, pitch: 1 },
+  jeep: { length: 2.7, pitch: 1.05 }, forestfire: { length: 3, pitch: 0.9 },
   floatStar: { length: 2.8, pitch: 1.1 }, floatCake: { length: 2.8, pitch: 1 },
-  floatDrum: { length: 2.8, pitch: 0.9 }, floatBalloon: { length: 2.8, pitch: 1.2 }, floatPlane: { length: 2.8, pitch: 1.15 },
+  floatDrum: { length: 2.8, pitch: 0.9 }, floatBalloon: { length: 2.8, pitch: 1.2 }, floatPlane: { length: 2.8, pitch: 1.15 }, floatTrain: { length: 2.8, pitch: 0.85 },
 };
 
 /** 船。長さと幅は、すれ違いと岸壁との間合いに使う */
@@ -40,3 +42,12 @@ export const AIRCRAFT_SPECS: Record<AircraftKind, { length: number; span: number
   prop: { length: 3.4, span: 3.8, speed: 7.4, pitch: 1.2, size: 'S' }, freighter: { length: 4.9, span: 4.2, speed: 7.8, pitch: 0.75, size: 'L' },
   stunt: { length: 2.4, span: 2.4, speed: 13, pitch: 1.45, size: 'S' },
 };
+
+/** 列車。cars は、先頭車のまんなかから、それぞれの車両のまんなかまでの距離 */
+export type TrainKind = 'passenger' | 'freight';
+export const TRAIN_SPECS: Record<TrainKind, { cars: readonly number[]; speed: number; pitch: number }> = {
+  passenger: { cars: [0, 3.05, 5.75, 8.45], speed: 3.5, pitch: 1 }, freight: { cars: [0, 3.05, 5.75, 8.45], speed: 3.1, pitch: 0.82 },
+};
+/** 線路の作業車 */
+export type RailKind = 'inspector' | 'repaircar' | 'railcrane';
+export const RAIL_SPECS: Record<RailKind, { length: number; pitch: number }> = { inspector: { length: 2, pitch: 1.25 }, repaircar: { length: 2.7, pitch: 1 }, railcrane: { length: 3.1, pitch: 0.8 } };

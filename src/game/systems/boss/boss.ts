@@ -1,6 +1,6 @@
 import type { BossDef } from '../../maps/types';
 import { clamp, damp, dampAngle, smooth, wrapAngle } from '../../../utils/math';
-import { elevation } from '../traffic/traffic';
+import { landY } from '../traffic/traffic';
 
 export type BossAct = 'idle' | 'walk' | 'roar' | 'stomp' | 'laugh' | 'dizzy' | 'surrender' | 'bow';
 /** こちらを向くときの向き。横画面と縦画面のカメラの中間 */
@@ -30,7 +30,7 @@ export class Boss {
   }
   /** 陸のボスは台の高さに合わせる。海のボスは、登場と退場のとき水にもぐる */
   private height() {
-    if (this.def.medium === 'land') return elevation(this.x);
+    if (this.def.medium === 'land') return landY(this.x, this.z);
     if (this.def.medium === 'air') return SKY * smooth((Math.hypot(this.def.center[0] - this.x, this.def.center[1] - this.z) - 1.5) / 11);
     const near = (p: readonly [number, number]) => Math.hypot(p[0] - this.x, p[1] - this.z), d = Math.min(near(this.def.enter), near(this.def.exit));
     return DEEP * (1 - smooth(d / 3.5));
