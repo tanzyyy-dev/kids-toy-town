@@ -102,6 +102,7 @@ export class BuildSiteSim {
 
   /** 完成作品のインタラクティブなギミック状態 */
   gimmick = {
+    // 城
     gateOpen: false,
     gateAngle: 0,
     drawbridgeDown: true,
@@ -114,6 +115,33 @@ export class BuildSiteSim {
     flagBoost: 0,
     grandGateOpen: false,
     grandGateAngle: 0,
+    // 船
+    shipHornPulse: 0,
+    shipFlagsBoost: 0,
+    shipSteamBoost: 0,
+    shipLightsPulse: 0,
+    shipPoolBoost: 0,
+    shipParadeOn: false,
+    shipParadeT: 0,
+    // 宇宙
+    rocketCountdown: 0,
+    rocketSteamBoost: 0,
+    gantryOpen: false,
+    gantryAngle: 0,
+    controlLightsPulse: 0,
+    dishBoost: 0,
+    roverBoost: 0,
+    roverT: 0,
+    // 恐竜
+    dinoBabyPulse: 0,
+    dinoGateOpen: false,
+    dinoGateAngle: 0,
+    dinoBigPulse: 0,
+    dinoPondPulse: 0,
+    dinoLongneckPulse: 0,
+    waterfallBoost: 0,
+    dinoTramOn: true,
+    dinoTramT: 0,
   };
 
   truck: TruckState;
@@ -125,9 +153,11 @@ export class BuildSiteSim {
   private craneTarget = { yaw: 0, reach: 3, hookY: 5, rotY: 0 };
   private lastAnnouncedPct = 0;
   private arrivedOnce = false;
+  private readonly liftHeight: number;
 
   constructor(readonly def: BuildWorkDef, readonly bridge: BuildBridge) {
     const s = def.site;
+    this.liftHeight = s.theme === 'space' ? 12.2 : LIFT_HEIGHT;
     this.truck = { visible: false, x: s.truckEnter[0], z: s.truckEnter[1], heading: Math.PI / 2, cargo: [], phase: 'away', t: 0 };
     const initAngle = Math.atan2(s.unloadAt[0] - s.craneAt[0], s.unloadAt[1] - s.craneAt[1]);
     this.crane = { yaw: initAngle, reach: 4.5, hookY: 5.2, blockId: null, blockRotY: 0 };
@@ -204,6 +234,93 @@ export class BuildSiteSim {
         for (const w of this.workers) w.cheer = 1;
         this.emit({ type: 'fx', kind: 'confetti', x: ox, y: 2.5, z: oz + 6.2, n: 24 });
         break;
+      // みなとタウン：豪華客船
+      case 'ship-horn':
+        this.gimmick.shipHornPulse = 1;
+        this.gimmick.shipSteamBoost = Math.max(this.gimmick.shipSteamBoost, 0.7);
+        this.emit({ type: 'fx', kind: 'puff', x: ox, y: 5.5, z: oz - 0.5, n: 10 });
+        break;
+      case 'ship-flags':
+        this.gimmick.shipFlagsBoost = 1;
+        this.emit({ type: 'fx', kind: 'star', x: ox, y: 5.8, z: oz, n: 8 });
+        break;
+      case 'ship-steam':
+        this.gimmick.shipSteamBoost = 1;
+        this.emit({ type: 'fx', kind: 'puff', x: ox - 1.2, y: 6.4, z: oz - 0.4, n: 10 });
+        this.emit({ type: 'fx', kind: 'puff', x: ox + 1.2, y: 6.4, z: oz - 0.4, n: 10 });
+        break;
+      case 'ship-lights':
+        this.gimmick.shipLightsPulse = 1;
+        this.emit({ type: 'fx', kind: 'star', x: ox, y: 3.4, z: oz + 2.2, n: 10 });
+        break;
+      case 'ship-pool':
+        this.gimmick.shipPoolBoost = 1;
+        this.emit({ type: 'fx', kind: 'water', x: ox, y: 3.6, z: oz + 0.8, n: 16 });
+        break;
+      case 'ship-parade':
+        this.gimmick.shipParadeOn = !this.gimmick.shipParadeOn;
+        for (const w of this.workers) w.cheer = 1;
+        this.emit({ type: 'fx', kind: 'confetti', x: ox, y: 4.5, z: oz, n: 22 });
+        break;
+      // そらタウン：ロケットと宇宙基地
+      case 'rocket-countdown':
+        this.gimmick.rocketCountdown = 1;
+        this.gimmick.rocketSteamBoost = 1;
+        this.emit({ type: 'fx', kind: 'puff', x: ox - 2.2, y: 1.2, z: oz, n: 14 });
+        this.emit({ type: 'fx', kind: 'star', x: ox - 2.2, y: 9.2, z: oz, n: 10 });
+        break;
+      case 'rocket-steam':
+        this.gimmick.rocketSteamBoost = 1;
+        this.emit({ type: 'fx', kind: 'puff', x: ox - 2.2, y: 1.0, z: oz + 1.0, n: 12 });
+        break;
+      case 'gantry-arm':
+        this.gimmick.gantryOpen = !this.gimmick.gantryOpen;
+        this.emit({ type: 'fx', kind: 'star', x: ox + 0.5, y: 5.0, z: oz, n: 8 });
+        break;
+      case 'control-lights':
+        this.gimmick.controlLightsPulse = 1;
+        this.emit({ type: 'fx', kind: 'star', x: ox + 3.2, y: 2.8, z: oz + 2.4, n: 10 });
+        break;
+      case 'radar-dish':
+        this.gimmick.dishBoost = 1;
+        this.emit({ type: 'fx', kind: 'star', x: ox + 3.8, y: 4.4, z: oz - 3.0, n: 10 });
+        break;
+      case 'mars-rover':
+        this.gimmick.roverBoost = 1;
+        for (const w of this.workers) w.cheer = 0.8;
+        this.emit({ type: 'fx', kind: 'confetti', x: ox - 1.5, y: 1.6, z: oz + 4.4, n: 12 });
+        break;
+      // やまタウン：恐竜パーク
+      case 'dino-baby':
+        this.gimmick.dinoBabyPulse = 1;
+        this.emit({ type: 'fx', kind: 'star', x: ox - 1.5, y: 2.2, z: oz + 0.2, n: 8 });
+        break;
+      case 'park-gate':
+        this.gimmick.dinoGateOpen = !this.gimmick.dinoGateOpen;
+        this.emit({ type: 'fx', kind: 'star', x: ox, y: 2.4, z: oz + 4.4, n: 8 });
+        break;
+      case 'dino-big':
+        this.gimmick.dinoBigPulse = 1;
+        this.emit({ type: 'fx', kind: 'star', x: ox + 2.0, y: 3.4, z: oz - 0.6, n: 10 });
+        break;
+      case 'dino-pond':
+        this.gimmick.dinoPondPulse = 1;
+        this.emit({ type: 'fx', kind: 'water', x: ox - 2.6, y: 1.0, z: oz + 2.6, n: 14 });
+        break;
+      case 'dino-longneck':
+        this.gimmick.dinoLongneckPulse = 1;
+        for (const w of this.workers) w.cheer = 1;
+        this.emit({ type: 'fx', kind: 'confetti', x: ox, y: 6.2, z: oz - 1.8, n: 14 });
+        break;
+      case 'waterfall':
+        this.gimmick.waterfallBoost = 1;
+        this.emit({ type: 'fx', kind: 'water', x: ox - 4.2, y: 3.0, z: oz - 3.6, n: 18 });
+        break;
+      case 'tour-tram':
+        this.gimmick.dinoTramOn = !this.gimmick.dinoTramOn;
+        for (const w of this.workers) w.cheer = 0.8;
+        this.emit({ type: 'fx', kind: 'star', x: ox, y: 1.6, z: oz + 5.8, n: 10 });
+        break;
     }
     return true;
   }
@@ -218,6 +335,9 @@ export class BuildSiteSim {
     this.emit({ type: 'fx', kind: 'confetti', x: ox, y: 5.5, z: oz, n: s.celebration.confetti });
     if (s.celebration.fireworks) {
       this.gimmick.paradeOn = true;
+      this.gimmick.shipParadeOn = true;
+      this.gimmick.rocketCountdown = 1;
+      this.gimmick.dinoTramOn = true;
       this.emit({ type: 'sfx', name: 'fanfare', volume: 0.7 });
       this.emit({ type: 'sfx', name: 'firework', volume: 0.65 });
       this.emit({ type: 'fx', kind: 'firework', x: ox - 3.5, y: 8.5, z: oz - 2.0, n: 28 });
@@ -296,6 +416,29 @@ export class BuildSiteSim {
     gm.fountainBoost = Math.max(0, gm.fountainBoost - dt * 0.4);
     gm.friendsT += dt;
     if (gm.paradeOn) gm.paradeT += dt;
+    // 船
+    gm.shipHornPulse = Math.max(0, gm.shipHornPulse - dt * 0.5);
+    gm.shipFlagsBoost = Math.max(0, gm.shipFlagsBoost - dt * 0.45);
+    gm.shipSteamBoost = Math.max(0, gm.shipSteamBoost - dt * 0.35);
+    gm.shipLightsPulse = Math.max(0, gm.shipLightsPulse - dt * 0.55);
+    gm.shipPoolBoost = Math.max(0, gm.shipPoolBoost - dt * 0.4);
+    if (gm.shipParadeOn) gm.shipParadeT += dt;
+    // 宇宙
+    gm.rocketCountdown = Math.max(0, gm.rocketCountdown - dt * 0.25);
+    gm.rocketSteamBoost = Math.max(0, gm.rocketSteamBoost - dt * 0.32);
+    gm.gantryAngle = damp(gm.gantryAngle, gm.gantryOpen ? 0.95 : 0, 4, dt);
+    gm.controlLightsPulse = Math.max(0, gm.controlLightsPulse - dt * 0.5);
+    gm.dishBoost = Math.max(0, gm.dishBoost - dt * 0.35);
+    gm.roverBoost = Math.max(0, gm.roverBoost - dt * 0.35);
+    gm.roverT += dt * (1 + gm.roverBoost * 1.4);
+    // 恐竜
+    gm.dinoBabyPulse = Math.max(0, gm.dinoBabyPulse - dt * 0.55);
+    gm.dinoGateAngle = damp(gm.dinoGateAngle, gm.dinoGateOpen ? 1.2 : 0, 5, dt);
+    gm.dinoBigPulse = Math.max(0, gm.dinoBigPulse - dt * 0.45);
+    gm.dinoPondPulse = Math.max(0, gm.dinoPondPulse - dt * 0.5);
+    gm.dinoLongneckPulse = Math.max(0, gm.dinoLongneckPulse - dt * 0.4);
+    gm.waterfallBoost = Math.max(0, gm.waterfallBoost - dt * 0.38);
+    if (gm.dinoTramOn) gm.dinoTramT += dt;
 
     // 作業員の動き
     for (const w of this.workers) {
@@ -419,7 +562,7 @@ export class BuildSiteSim {
           this.crane.blockId = this.activeId;
           this.crane.blockRotY = 0;
           this.craneStart = { yaw: this.crane.yaw, reach: this.crane.reach, hookY: this.crane.hookY, rotY: 0 };
-          this.craneTarget = { yaw: this.crane.yaw, reach: this.crane.reach, hookY: LIFT_HEIGHT, rotY: 0 };
+          this.craneTarget = { yaw: this.crane.yaw, reach: this.crane.reach, hookY: this.liftHeight, rotY: 0 };
           this.state = 'crane_lift';
           this.stateT = 0;
           this.emit({ type: 'sfx', name: 'winch', rate: 1.05, volume: 0.25 });
@@ -433,13 +576,13 @@ export class BuildSiteSim {
         if (!b) { this.activeId = null; this.crane.blockId = null; this.state = 'idle'; this.stateT = 0; return 0; }
         const u = clamp01(this.stateT / LIFT_SEC);
         const e = 1 - (1 - u) * (1 - u);
-        const liftY = Math.max(LIFT_HEIGHT, b.pos[1] + 2.4);
+        const liftY = Math.max(this.liftHeight, b.pos[1] + 2.4);
         this.crane.hookY = lerp(this.craneStart.hookY, liftY, e);
         if (this.stateT >= LIFT_SEC) {
           const rem = this.stateT - LIFT_SEC;
           const tx = s.origin[0] + b.pos[0], tz = s.origin[1] + b.pos[2];
           this.craneStart = { yaw: this.crane.yaw, reach: this.crane.reach, hookY: this.crane.hookY, rotY: 0 };
-          this.craneTarget = { yaw: this.angleTo(tx, tz), reach: this.distTo(tx, tz), hookY: Math.max(LIFT_HEIGHT, b.pos[1] + 2.2), rotY: b.rotY };
+          this.craneTarget = { yaw: this.angleTo(tx, tz), reach: this.distTo(tx, tz), hookY: Math.max(this.liftHeight, b.pos[1] + 2.2), rotY: b.rotY };
           this.state = 'crane_swing';
           this.stateT = 0;
           return rem;

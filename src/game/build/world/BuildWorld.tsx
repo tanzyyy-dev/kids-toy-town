@@ -21,6 +21,7 @@ import {
   miniFloatGeo,
   unownedLotGeo,
 } from './blockModels';
+import { DinoGimmicks, ShipGimmicks, SpaceGimmicks } from './themeGimmicks';
 
 const SHAPES: readonly BlockShape[] = ['brick', 'slab', 'arch', 'cone', 'turret', 'battlement'];
 const SOLID = { material: plastic, castShadow: true, receiveShadow: true } as const;
@@ -100,7 +101,9 @@ function PlacedBlocks({ sim, def, getSave }: { sim: BuildSiteSim; def: BuildWork
 
 /** 搬入トラック・荷降ろしパレット上のブロック・タワークレーン（移動中ブロック含む） */
 function CraneAndTruck({ sim, def }: { sim: BuildSiteSim; def: BuildWorkDef }) {
-  const craneM = useMemo(buildSiteCraneModel, []);
+  const mastH = def.site.theme === 'space' ? 13.2 : 10.6;
+  const craneTopY = mastH + 0.8;
+  const craneM = useMemo(() => buildSiteCraneModel(mastH), [mastH]);
   const truckM = useMemo(buildTruckModel, []);
   const wheelGeo = useMemo(wheelGeometry, []);
   const jibRef = useRef<THREE.Group>(null);
@@ -118,7 +121,6 @@ function CraneAndTruck({ sim, def }: { sim: BuildSiteSim; def: BuildWorkDef }) {
   const cargoMats = useMemo(() => Array.from({ length: 10 }, () => new THREE.MeshStandardMaterial({ roughness: 0.42 })), []);
   const palletMats = useMemo(() => Array.from({ length: 10 }, () => new THREE.MeshStandardMaterial({ roughness: 0.42 })), []);
 
-  const craneTopY = 11.4;
   useFrame(() => {
     const c = sim.crane;
     if (jibRef.current) jibRef.current.rotation.y = c.yaw;
@@ -189,7 +191,7 @@ function CraneAndTruck({ sim, def }: { sim: BuildSiteSim; def: BuildWorkDef }) {
     <>
       <group position={[kx, 0.08, kz]}>
         <mesh geometry={craneM.mast} {...SOLID} />
-        <group ref={jibRef} position={[0, 10.95, 0]}>
+        <group ref={jibRef} position={[0, mastH + 0.35, 0]}>
           <mesh geometry={craneM.jib} {...SOLID} />
           <group ref={trolleyRef}>
             <mesh geometry={craneM.trolley} {...SOLID} />
@@ -450,22 +452,27 @@ export function BuildWorld({
   const rootRef = useRef<THREE.Group>(null);
   const wasOwned = useRef(owned);
   const slideX = useRef(0);
+  const slideZ = useRef(0);
+  const isNorth = def.site.offset[1] < -20;
 
-  // 用地を新しく購入したとき、横からスライドしてカチッと接続する
+  // 用地を新しく購入したとき、隣の方向からスライドしてカチッと接続する
   useEffect(() => {
     if (!wasOwned.current && owned) {
-      slideX.current = 18;
+      if (isNorth) slideZ.current = -18;
+      else slideX.current = 18;
     }
     wasOwned.current = owned;
-  }, [owned]);
+  }, [owned, isNorth]);
 
   useFrame((_, raw) => {
     const dt = Math.min(raw, 0.1);
     if (owned) sim.update(dt);
     if (rootRef.current) {
       slideX.current = damp(slideX.current, 0, 5.5, dt);
-      const snapBounce = slideX.current > 0.08 ? Math.sin(slideX.current * 0.5) * 0.08 : 0;
-      rootRef.current.position.set(def.site.offset[0] + slideX.current, snapBounce, def.site.offset[1]);
+      slideZ.current = damp(slideZ.current, 0, 5.5, dt);
+      const slide = Math.abs(slideX.current) + Math.abs(slideZ.current);
+      const snapBounce = slide > 0.08 ? Math.sin(slide * 0.5) * 0.08 : 0;
+      rootRef.current.position.set(def.site.offset[0] + slideX.current, snapBounce, def.site.offset[1] + slideZ.current);
     }
   }, -1);
 
@@ -477,7 +484,15 @@ export function BuildWorld({
         <>
           <mesh geometry={groundGeo} material={plastic} receiveShadow />
           <PlacedBlocks sim={sim} def={def} getSave={getSave} />
-          <CastleGimmicks sim={sim} def={def} getSave={getSave} />
+          {def.site.theme === 'ship' ? (
+            <ShipGimmicks sim={sim} def={def} getSave={getSave} />
+          ) : def.site.theme === 'space' ? (
+            <SpaceGimmicks sim={sim} def={def} getSave={getSave} />
+          ) : def.site.theme === 'dino' ? (
+            <DinoGimmicks sim={sim} def={def} getSave={getSave} />
+          ) : (
+            <CastleGimmicks sim={sim} def={def} getSave={getSave} />
+          )}
           <CraneAndTruck sim={sim} def={def} />
           <Workers sim={sim} />
           <BuildParticles sim={sim} />

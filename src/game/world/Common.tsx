@@ -41,6 +41,7 @@ function LampPools() {
 }
 /** 地面と、机の上のおもちゃ。街灯の明かり */
 export function Ground({ geo }: { geo: THREE.BufferGeometry }) {
-  const hasEastBuild = !!view.buildDef;
-  return <><mesh geometry={geo} material={plastic} receiveShadow /><mesh geometry={tableToys(hasEastBuild)} material={plastic} /><LampPools /></>;
+  const bDef = view.buildDef;
+  const extDir = !bDef ? 'none' : bDef.site.offset[1] < -20 ? 'north' : 'east';
+  return <><mesh geometry={geo} material={plastic} receiveShadow /><mesh geometry={tableToys(extDir)} material={plastic} /><LampPools /></>;
 }

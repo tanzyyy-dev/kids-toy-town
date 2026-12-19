@@ -74,44 +74,178 @@ export const blockGeometry = (shape: BlockShape): THREE.BufferGeometry =>
     return k.build();
   });
 
-/** 建築エリアの地面ジオラマ（丸いトレイ・芝生・搬入道路・荷降ろしパレット・木・花） */
+/** 建築エリアの地面ジオラマ（テーマ別の丸いトレイ・搬入道路・荷降ろしパレット・装飾） */
 export const buildSiteGroundModel = (site: BuildSiteLayout) =>
-  once(`bsite-ground:${site.tray.halfX}:${site.tray.halfZ}`, () => {
+  once(`bsite-ground:${site.theme}:${site.tray.halfX}:${site.tray.halfZ}:${site.offset[0]}:${site.offset[1]}`, () => {
     const k = new Kit();
     const { halfX: X, halfZ: Z, tableY } = site.tray;
+    const isNorth = site.offset[1] < -20;
+
+    // テーマ別の土台と帯の色
+    const bandColor =
+      site.theme === 'ship' ? '#4ab3d8' :
+      site.theme === 'space' ? '#587eb5' :
+      site.theme === 'dino' ? '#63b36d' :
+      '#ffab66';
+    const baseGrass =
+      site.theme === 'ship' ? '#d5d9e0' :
+      site.theme === 'space' ? '#95cf7b' :
+      site.theme === 'dino' ? '#79c25f' :
+      '#87cf6b';
+
     // おもちゃの白いトレイ
-    k.slab(roundRect(X * 2 + 0.9, Z * 2 + 0.9, 3.2), 0.5, '#ffab66', tableY, { bevel: 0.16 });
+    k.slab(roundRect(X * 2 + 0.9, Z * 2 + 0.9, 3.2), 0.5, bandColor, tableY, { bevel: 0.16 });
     k.slab(roundRect(X * 2 + 1.5, Z * 2 + 1.5, 3.5), 0.62, C.tray, tableY + 0.42, { bevel: 0.2 });
-    k.slab(roundRect(X * 2, Z * 2, 2.8), 0.16, '#87cf6b', -0.1, { rough: 0.86 });
-
-    // 中央の建築マット（淡い砂色の土台プレート）
-    k.slab(roundRect(15.6, 15.6, 1.8, site.origin[0], site.origin[1] + 0.5), 0.08, '#efe3c6', 0.04, { rough: 0.9 });
-    // マットのふち（ブロック基礎の枠）
-    for (let i = -3; i <= 3; i++) {
-      k.cube(0.32, 0.09, 0.32, '#ffd24a', [i * 2.1, 0.09, -6.95]);
-      k.cube(0.32, 0.09, 0.32, '#ffd24a', [i * 2.1, 0.09, 7.95]);
-    }
-
-    // 西側の搬入道路
-    k.slab(roundRect(10.6, 4.2, 0.8, -11.4, 6.2), 0.07, C.roadEdge, 0.03, { rough: 0.8 });
-    k.slab(roundRect(10.4, 3.4, 0.6, -11.4, 6.2), 0.08, C.road, 0.04, { rough: 0.82 });
-    for (let x = -15.4; x <= -7.6; x += 1.6) k.flat(0.75, 0.14, C.mark, x, 0.125, 6.2);
-
-    // トラック出入口のおもちゃの車庫ゲート（隣接タウンの線路と重ならない位置）
-    k.box(2.0, 2.4, 4.8, '#ffcf3a', [-15.5, 1.2, 6.4], 0.14)
-      .box(2.15, 0.45, 5.1, '#ff8a65', [-15.5, 2.45, 6.4], 0.12)
-      .box(0.5, 1.65, 3.4, '#4a5164', [-14.72, 0.82, 6.4], 0.04);
+    k.slab(roundRect(X * 2, Z * 2, 2.8), 0.16, baseGrass, -0.1, { rough: 0.86 });
 
     // 親タウンの土台とカチッとつながるジョイント橋プレート
-    for (const jz of [-5.8, 0, 5.8]) {
-      k.box(2.6, 0.56, 2.2, C.tray, [-17.4, -0.45, jz], 0.14)
-        .box(2.6, 0.34, 2.0, '#ffab66', [-17.4, -0.86, jz], 0.1)
-        .cyl(0.32, 0.32, 0.18, '#ffd24a', [-17.4, -0.08, jz - 0.5], { seg: 12 })
-        .cyl(0.32, 0.32, 0.18, '#ffd24a', [-17.4, -0.08, jz + 0.5], { seg: 12 });
+    if (isNorth) {
+      for (const jx of [-6.0, 0, 6.0]) {
+        k.box(2.2, 0.56, 2.6, C.tray, [jx, -0.45, Z + 0.9], 0.14)
+          .box(2.0, 0.34, 2.6, bandColor, [jx, -0.86, Z + 0.9], 0.1)
+          .cyl(0.32, 0.32, 0.18, '#ffd24a', [jx - 0.5, -0.08, Z + 0.9], { seg: 12 })
+          .cyl(0.32, 0.32, 0.18, '#ffd24a', [jx + 0.5, -0.08, Z + 0.9], { seg: 12 });
+      }
+    } else {
+      for (const jz of [-5.8, 0, 5.8]) {
+        k.box(2.6, 0.56, 2.2, C.tray, [-17.4, -0.45, jz], 0.14)
+          .box(2.6, 0.34, 2.0, bandColor, [-17.4, -0.86, jz], 0.1)
+          .cyl(0.32, 0.32, 0.18, '#ffd24a', [-17.4, -0.08, jz - 0.5], { seg: 12 })
+          .cyl(0.32, 0.32, 0.18, '#ffd24a', [-17.4, -0.08, jz + 0.5], { seg: 12 });
+      }
     }
 
-    // 荷降ろし場（パレット＆安全コーン）
+    // テーマ別の中央エリア造形
+    const [ox, oz] = site.origin;
+    if (site.theme === 'ship') {
+      // 港の海盆と造船ドック（海面は -0.42、岸壁のふちが囲む）
+      k.slab(roundRect(22.0, 12.2, 2.2, ox, oz + 1.0), 0.18, '#53bce6', -0.42, { rough: 0.18 });
+      // 北側の岸壁（コンクリート床と安全しましま）
+      k.slab(roundRect(28.0, 8.2, 1.4, 0, -9.8), 0.14, '#c7ceda', -0.02, { rough: 0.85 });
+      for (let i = -8; i <= 8; i++) {
+        k.flat(0.65, 0.24, i % 2 === 0 ? C.yellow : C.dark, i * 1.15, 0.125, oz - 5.1);
+      }
+      // 岸壁のボラード（係留柱）
+      for (const bx of [-7.5, -3.5, 3.5, 7.5]) {
+        k.cyl(0.22, 0.26, 0.5, C.dark, [bx, 0.26, oz - 5.4], { seg: 10 })
+          .cyl(0.28, 0.28, 0.14, C.yellow, [bx, 0.52, oz - 5.4], { seg: 10 });
+      }
+      // 南の波よけ縁と小さな灯浮標
+      k.box(22.2, 0.38, 1.1, C.white, [ox, 0.02, oz + 7.2], 0.18);
+      k.cyl(0.28, 0.32, 0.65, C.red, [ox - 9.8, 0.15, oz + 5.8], { seg: 10 })
+        .ball(0.16, '#fff3a0', [ox - 9.8, 0.58, oz + 5.8], { glow: 'always', lo: true });
+      k.cyl(0.28, 0.32, 0.65, C.green, [ox + 9.8, 0.15, oz + 5.8], { seg: 10 })
+        .ball(0.16, '#a0ffbd', [ox + 9.8, 0.58, oz + 5.8], { glow: 'always', lo: true });
+      // 海に浮かぶかわいい波もよう
+      for (const [wx, wz, len] of [[-7.2, 3.4, 2.2], [6.8, 4.1, 2.6], [-4.5, 5.8, 1.8], [3.2, 5.9, 2.0], [9.0, 2.2, 1.5]] as const) {
+        k.flat(len, 0.14, '#a6e4fa', ox + wx, -0.22, oz + wz);
+      }
+      // 桟橋・渡り板（北岸から船の側へ）
+      k.box(1.9, 0.24, 2.6, '#d99c61', [ox - 2.6, 0.18, oz - 4.2], 0.05);
+      for (let i = 0; i < 4; i++) k.box(1.92, 0.06, 0.16, '#b57b43', [ox - 2.6, 0.32, oz - 5.1 + i * 0.6], 0.02);
+    } else if (site.theme === 'space') {
+      // 宇宙開発のコンクリートエプロン
+      k.slab(roundRect(24.0, 18.8, 2.0, ox, oz + 0.2), 0.1, '#d8dde6', 0.02, { rough: 0.82 });
+      // 発射台の円形マット（警告リングつき）
+      k.cyl(4.8, 5.1, 0.14, '#aeb6c4', [ox - 2.2, 0.12, oz - 0.5], { seg: 28 });
+      k.torus(4.4, 0.16, C.yellow, [ox - 2.2, 0.22, oz - 0.5], { rot: [PI / 2, 0, 0] });
+      // 管制エリアの舗装目地
+      for (let x = -8; x <= 10; x += 3) k.flat(0.06, 17.2, '#b9c0cc', ox + x, 0.125, oz + 0.2);
+      for (let z = -6; z <= 8; z += 3.5) k.flat(22.4, 0.06, '#b9c0cc', ox, 0.125, oz + z);
+      // 周辺の誘導灯（やさしい光）
+      for (const [lx, lz] of [[-10.5, -8.2], [10.5, -8.2], [-10.5, 8.6], [10.5, 8.6]] as const) {
+        k.cyl(0.14, 0.18, 0.45, C.dark, [lx, 0.22, lz], { seg: 10 })
+          .ball(0.18, '#7cc4ff', [lx, 0.54, lz], { glow: 'always', lo: true });
+      }
+      // 小さな植栽（角の緑）
+      for (const [bx, bz, s] of [[-13.2, -10.8, 0.95], [13.2, -10.8, 0.9], [13.6, 10.6, 0.85]] as const) {
+        k.cyl(0.16 * s, 0.22 * s, 0.8 * s, C.brown, [bx, 0.4 * s, bz], { seg: 10 })
+          .ball(0.75 * s, C.leafA, [bx, 1.1 * s, bz], { rough: 0.82 });
+      }
+    } else if (site.theme === 'dino') {
+      // 恐竜パークの土の散策広場と緑の丘
+      k.slab(roundRect(21.6, 17.6, 2.4, ox, oz + 0.4), 0.08, '#d9e6a8', 0.03, { rough: 0.9 });
+      k.slab(roundRect(14.8, 12.6, 2.0, ox, oz + 0.2), 0.09, '#e7d6b2', 0.04, { rough: 0.92 });
+      // やさしい青い池（左下）
+      k.slab(roundRect(4.6, 3.8, 1.4, ox - 2.6, oz + 2.6), 0.12, '#62c8f0', 0.02, { rough: 0.16 });
+      k.torus(1.8, 0.22, '#c8b28e', [ox - 2.6, 0.1, oz + 2.6], { rot: [PI / 2, 0, 0], scale: [1.25, 1.0, 0.55] });
+      // 北西の小さな岩の段丘（滝の下受け）
+      k.cyl(2.2, 2.8, 1.1, '#a9998a', [ox - 5.2, 0.55, oz - 4.8], { seg: 12 });
+      k.cyl(1.4, 1.9, 1.4, '#b8a898', [ox - 5.8, 1.2, oz - 5.4], { seg: 10 });
+      // まわりの丸い木・しだの株・花
+      const trees: readonly (readonly [number, number, number, string])[] = [
+        [11.8, -9.8, 1.15, C.leafA], [13.5, -6.5, 0.95, '#6ed374'], [12.4, -1.8, 0.9, C.leafB],
+        [12.6, 7.6, 1.0, C.leafA], [10.4, 11.4, 0.85, '#6ed374'],
+        [-12.8, -8.8, 1.1, C.leafA], [-11.5, -10.6, 0.9, '#6ed374'],
+        [6.5, -11.5, 1.0, C.leafA], [-3.2, -11.8, 0.9, '#6ed374'],
+      ];
+      for (const [bx, bz, s, col] of trees) {
+        k.cyl(0.2 * s, 0.26 * s, 1.05 * s, C.brown, [bx, 0.5 * s, bz], { seg: 10 })
+          .ball(0.9 * s, col, [bx, 1.35 * s, bz], { rough: 0.82 })
+          .ball(0.55 * s, '#8be080', [bx + 0.35 * s, 1.6 * s, bz - 0.2 * s], { lo: true, rough: 0.82 });
+      }
+      // 園内の木の柵（外周東）
+      for (let i = 0; i < 6; i++) {
+        const fx = 11.0;
+        const fz = -5 + i * 2.0;
+        k.box(0.22, 0.72, 0.22, '#a9714a', [fx, 0.36, fz], 0.04);
+        if (i < 5) k.box(0.12, 0.16, 2.0, '#c98d5b', [fx, 0.48, fz + 1.0], 0.03);
+      }
+    } else {
+      // castle（既存ことことタウンのまま維持）
+      k.slab(roundRect(15.6, 15.6, 1.8, ox, oz + 0.5), 0.08, '#efe3c6', 0.04, { rough: 0.9 });
+      for (let i = -3; i <= 3; i++) {
+        k.cube(0.32, 0.09, 0.32, '#ffd24a', [i * 2.1, 0.09, -6.95]);
+        k.cube(0.32, 0.09, 0.32, '#ffd24a', [i * 2.1, 0.09, 7.95]);
+      }
+      const bushes: readonly (readonly [number, number, number, string])[] = [
+        [11.8, -9.8, 1.15, C.leafA], [13.5, -6.5, 0.95, '#6ed374'], [12.4, -1.8, 0.9, C.leafB],
+        [12.6, 7.6, 1.0, C.leafA], [10.4, 11.4, 0.85, '#6ed374'],
+        [-12.8, -8.8, 1.1, C.leafA], [-11.5, -10.6, 0.9, '#6ed374'],
+        [-13.5, 11.2, 0.95, C.leafB], [6.5, -11.5, 1.0, C.leafA], [-3.2, -11.8, 0.9, '#6ed374'],
+      ];
+      for (const [bx, bz, s, col] of bushes) {
+        k.cyl(0.18 * s, 0.24 * s, 0.95 * s, C.brown, [bx, 0.45 * s, bz], { seg: 10 })
+          .ball(0.85 * s, col, [bx, 1.25 * s, bz], { rough: 0.82 })
+          .ball(0.55 * s, '#8be080', [bx + 0.35 * s, 1.5 * s, bz - 0.2 * s], { lo: true, rough: 0.82 });
+      }
+      const flowers: readonly (readonly [number, number])[] = [
+        [9.5, 9.8], [10.2, 9.2], [9.8, 10.6], [-9.2, 11.0], [-8.4, 11.5], [9.8, -7.8], [-9.8, -7.6],
+      ];
+      const fCols = [C.pink, C.yellow, C.white, '#a9def5'];
+      flowers.forEach(([fx, fz], i) => {
+        k.ball(0.14, fCols[i % fCols.length]!, [fx, 0.14, fz], { lo: true });
+        k.ball(0.06, C.yellow, [fx, 0.24, fz], { lo: true });
+      });
+      for (let i = 0; i < 6; i++) {
+        const fx = 10.5;
+        const fz = -5 + i * 2.0;
+        k.box(0.18, 0.65, 0.18, C.white, [fx, 0.32, fz], 0.04);
+        if (i < 5) k.box(0.1, 0.14, 2.0, i % 2 === 0 ? C.red : C.yellow, [fx, 0.45, fz + 1.0], 0.03);
+      }
+    }
+
+    // 搬入道路と車庫ゲート（荷降ろし場〜トラック出入口を結ぶ）
     const [ux, uz] = site.unloadAt;
+    const [tx, tz] = site.truckEnter;
+    const roadCx = (ux + tx) / 2;
+    const roadCz = (uz + tz) / 2;
+    const roadW = Math.abs(ux - tx) + 3.2;
+    const roadD = Math.abs(uz - tz) + 3.6;
+    k.slab(roundRect(roadW, roadD, 0.7, roadCx, roadCz), 0.07, C.roadEdge, 0.03, { rough: 0.8 });
+    k.slab(roundRect(roadW - 0.3, roadD - 0.7, 0.55, roadCx, roadCz), 0.08, C.road, 0.04, { rough: 0.82 });
+    const horiz = Math.abs(ux - tx) >= Math.abs(uz - tz);
+    if (horiz) {
+      const x0 = Math.min(ux, tx) + 0.8, x1 = Math.max(ux, tx) - 0.8;
+      for (let x = x0; x <= x1; x += 1.6) k.flat(0.75, 0.14, C.mark, x, 0.125, roadCz);
+    }
+    const gx = tx + (tx < 0 ? 0.2 : -0.2);
+    const gz = tz;
+    k.box(2.0, 2.4, 4.8, '#ffcf3a', [gx, 1.2, gz], 0.14)
+      .box(2.15, 0.45, 5.1, '#ff8a65', [gx, 2.45, gz], 0.12)
+      .box(0.5, 1.65, 3.4, '#4a5164', [gx + (tx < 0 ? 0.78 : -0.78), 0.82, gz], 0.04);
+
+    // 荷降ろし場（パレット＆安全コーン）
     k.slab(roundRect(3.4, 3.2, 0.4, ux, uz), 0.09, '#f0d8a8', 0.04, { rough: 0.85 });
     k.box(2.5, 0.16, 2.3, '#d99c61', [ux, 0.14, uz], 0.04);
     for (const s of [-0.9, 0, 0.9]) k.box(2.5, 0.06, 0.18, '#b57b43', [ux, 0.25, uz + s], 0.02);
@@ -130,55 +264,25 @@ export const buildSiteGroundModel = (site: BuildSiteLayout) =>
       }
     }
 
-    // まわりの丸い木と花だん（視界をじゃましない外周）
-    const bushes: readonly (readonly [number, number, number, string])[] = [
-      [11.8, -9.8, 1.15, C.leafA], [13.5, -6.5, 0.95, '#6ed374'], [12.4, -1.8, 0.9, C.leafB],
-      [12.6, 7.6, 1.0, C.leafA], [10.4, 11.4, 0.85, '#6ed374'],
-      [-12.8, -8.8, 1.1, C.leafA], [-11.5, -10.6, 0.9, '#6ed374'],
-      [-13.5, 11.2, 0.95, C.leafB], [6.5, -11.5, 1.0, C.leafA], [-3.2, -11.8, 0.9, '#6ed374'],
-    ];
-    for (const [bx, bz, s, col] of bushes) {
-      k.cyl(0.18 * s, 0.24 * s, 0.95 * s, C.brown, [bx, 0.45 * s, bz], { seg: 10 })
-        .ball(0.85 * s, col, [bx, 1.25 * s, bz], { rough: 0.82 })
-        .ball(0.55 * s, '#8be080', [bx + 0.35 * s, 1.5 * s, bz - 0.2 * s], { lo: true, rough: 0.82 });
-    }
-    const flowers: readonly (readonly [number, number])[] = [
-      [9.5, 9.8], [10.2, 9.2], [9.8, 10.6], [-9.2, 11.0], [-8.4, 11.5], [9.8, -7.8], [-9.8, -7.6],
-    ];
-    const fCols = [C.pink, C.yellow, C.white, '#a9def5'];
-    flowers.forEach(([fx, fz], i) => {
-      k.ball(0.14, fCols[i % fCols.length]!, [fx, 0.14, fz], { lo: true });
-      k.ball(0.06, C.yellow, [fx, 0.24, fz], { lo: true });
-    });
-
-    // 待機ブロック置き場のフェンス（カラフルなおもちゃの柵）
-    for (let i = 0; i < 6; i++) {
-      const fx = 10.5;
-      const fz = -5 + i * 2.0;
-      k.box(0.18, 0.65, 0.18, C.white, [fx, 0.32, fz], 0.04);
-      if (i < 5) k.box(0.1, 0.14, 2.0, i % 2 === 0 ? C.red : C.yellow, [fx, 0.45, fz + 1.0], 0.03);
-    }
-
     return k.build();
   });
 
 /** 建築現場の大きなタワークレーン（旋回・トロリー・フックが動く） */
-export const buildSiteCraneModel = () =>
-  once('bsite-crane', () => {
+export const buildSiteCraneModel = (mastH = 10.6) =>
+  once(`bsite-crane:${mastH}`, () => {
     const mast = new Kit();
-    // 支柱（y=0..10.6）
     for (const sx of [-0.46, 0.46]) {
       for (const sz of [-0.46, 0.46]) {
-        mast.box(0.16, 10.6, 0.16, C.yellow, [sx, 5.3, sz], 0.03);
+        mast.box(0.16, mastH, 0.16, C.yellow, [sx, mastH / 2, sz], 0.03);
       }
     }
-    for (let y = 0.8; y < 10.6; y += 1.2) {
+    for (let y = 0.8; y < mastH; y += 1.2) {
       mast.box(1.06, 0.12, 0.12, C.orange, [0, y, 0.46], 0.02)
         .box(1.06, 0.12, 0.12, C.orange, [0, y, -0.46], 0.02)
         .box(0.12, 0.12, 1.06, C.orange, [0.46, y, 0], 0.02)
         .box(0.12, 0.12, 1.06, C.orange, [-0.46, y, 0], 0.02);
     }
-    mast.box(1.3, 0.36, 1.3, C.dark, [0, 10.75, 0], 0.08);
+    mast.box(1.3, 0.36, 1.3, C.dark, [0, mastH + 0.15, 0], 0.08);
 
     // 旋回するアーム (+z 向きに伸びる長さ 17)
     const jib = new Kit();
@@ -296,14 +400,21 @@ export const miniFloatGeo = (color: string) =>
 
 /** 用地購入前の拡張予定プレート（ネタバレなし・隣の土地を増やせることがひと目で分かる） */
 export const unownedLotGeo = (site: BuildSiteLayout) =>
-  once(`bsite-unowned:${site.tray.halfX}:${site.tray.halfZ}`, () => {
+  once(`bsite-unowned:${site.theme}:${site.tray.halfX}:${site.tray.halfZ}:${site.offset[1] < -20 ? 'n' : 'e'}`, () => {
     const k = new Kit();
     const { halfX: X, halfZ: Z, tableY } = site.tray;
+    const isNorth = site.offset[1] < -20;
     k.slab(roundRect(X * 2 + 0.4, Z * 2 + 0.4, 3.0), 0.38, '#dce9f2', tableY + 0.12, { bevel: 0.14 });
     k.slab(roundRect(X * 2 - 0.6, Z * 2 - 0.6, 2.5), 0.14, '#e6f2e2', -0.08, { rough: 0.9 });
     // ジョイント部分
-    for (const jz of [-5.8, 0, 5.8]) {
-      k.box(2.4, 0.4, 1.8, '#dce9f2', [-17.4, -0.5, jz], 0.1);
+    if (isNorth) {
+      for (const jx of [-6.0, 0, 6.0]) {
+        k.box(1.8, 0.4, 2.4, '#dce9f2', [jx, -0.5, Z + 0.9], 0.1);
+      }
+    } else {
+      for (const jz of [-5.8, 0, 5.8]) {
+        k.box(2.4, 0.4, 1.8, '#dce9f2', [-17.4, -0.5, jz], 0.1);
+      }
     }
     // 中央の大きな「＋」ブロック目印
     k.cyl(3.2, 3.4, 0.24, '#fffdf6', [0, 0.14, 0], { seg: 28 });

@@ -1,5 +1,6 @@
 import type { BuildWorkDef } from './types';
 import { kotokotoCastle } from './works/kotokotoCastle';
+import { minatoShip } from './works/minatoShip';
 
 /**
  * 登録されている建築作品の一覧。
@@ -8,6 +9,7 @@ import { kotokotoCastle } from './works/kotokotoCastle';
  */
 export const BUILD_WORKS: Record<string, BuildWorkDef> = {
   [kotokotoCastle.id]: kotokotoCastle,
+  [minatoShip.id]: minatoShip,
 };
 
 export const getBuildWork = (id: string): BuildWorkDef | undefined => BUILD_WORKS[id];

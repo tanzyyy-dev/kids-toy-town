@@ -54,8 +54,13 @@ export interface BuildStageDef {
   celebration: CelebrationDef;
 }
 
+/** 建築エリアの地面とギミックのテーマ */
+export type BuildTheme = 'castle' | 'ship' | 'space' | 'dino';
+
 export interface BuildSiteLayout {
   tray: { halfX: number; halfZ: number; tableY: number };
+  /** 地面・車庫・ジョイント・ギミックの見た目テーマ */
+  theme: BuildTheme;
   /** 親タウンのワールド座標系での建築エリア中心オフセット [x, z] */
   offset: readonly [number, number];
   /** 作品を置く中心（建築エリアのローカル座標） */

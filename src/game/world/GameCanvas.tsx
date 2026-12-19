@@ -190,7 +190,7 @@ export function GameCanvas({
         <CameraRig />
         <Driver onQuality={setQuality} />
         <Touch onTouch={onTouch} build={build} />
-        <Lights shadows={quality < 2} hasBuild={!!build} />
+        <Lights shadows={quality < 2} buildDef={build?.def ?? null} />
         <VIEW.Scene /><Facilities /><PropLayer /><Jobs /><VehicleLayer /><PeopleLayer /><AnimalView /><VIEW.Boss /><Troubles /><Particles />
         {build && <BuildWorld sim={build.sim} def={build.def} owned={build.owned} getSave={build.getSave} />}
         <Ready onReady={onReady} />

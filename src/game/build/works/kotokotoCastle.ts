@@ -432,6 +432,7 @@ export const kotokotoCastle: BuildWorkDef = {
   stages: STAGES,
   site: {
     tray: { halfX: 16.5, halfZ: 14.5, tableY: -1.15 },
+    theme: 'castle',
     // ことことタウン（halfX=23）の右隣にぴったり接続するワールド座標オフセット
     offset: [41.2, 0],
     origin: [0, 0],

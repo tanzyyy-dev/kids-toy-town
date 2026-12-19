@@ -48,7 +48,7 @@ function nightness(p: number) {
   return smooth((p - 0.6) / 0.12) * (1 - smooth((p - 0.84) / 0.12));
 }
 
-export function Lights({ shadows, hasBuild }: { shadows: boolean; hasBuild?: boolean }) {
+export function Lights({ shadows, buildDef }: { shadows: boolean; buildDef?: BuildWorkDef | null }) {
   const sim = useSim();
   const sun = useRef<THREE.DirectionalLight>(null), sky = useRef<THREE.HemisphereLight>(null);
   const scene = useThree((s) => s.scene);
@@ -57,28 +57,48 @@ export function Lights({ shadows, hasBuild }: { shadows: boolean; hasBuild?: boo
     bgDay: new THREE.Color('#c9ebf7'), bgDusk: new THREE.Color('#ffd5bd'), bgNight: new THREE.Color('#7486c4'), dust: new THREE.Color('#d8cdc4'), battle: new THREE.Color('#cdbbe8'), party: new THREE.Color('#ffd9c2'), bg: new THREE.Color('#c9ebf7'),
   }), []);
   const table = useRef<THREE.Mesh>(null);
+  const bKey = buildDef ? `${buildDef.site.offset[0]}:${buildDef.site.offset[1]}:${buildDef.site.tray.halfX}:${buildDef.site.tray.halfZ}` : 'none';
+  const bounds = useMemo(() => {
+    let minX = -TRAY.halfX, maxX = TRAY.halfX, minZ = -TRAY.halfZ, maxZ = TRAY.halfZ;
+    if (buildDef) {
+      const [ox, oz] = buildDef.site.offset;
+      const b = buildDef.site.tray;
+      minX = Math.min(minX, ox - b.halfX);
+      maxX = Math.max(maxX, ox + b.halfX);
+      minZ = Math.min(minZ, oz - b.halfZ);
+      maxZ = Math.max(maxZ, oz + b.halfZ);
+    }
+    const cx = (minX + maxX) / 2;
+    const cz = (minZ + maxZ) / 2;
+    const pw = Math.max(160, (maxX - minX) * 2.8);
+    const pd = Math.max(160, (maxZ - minZ) * 2.8);
+    const shHalfX = Math.max(27, (maxX - minX) / 2 + 12);
+    const shHalfZ = Math.max(24, (maxZ - minZ) / 2 + 12);
+    return { cx, cz, pw, pd, shHalfX, shHalfZ };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bKey]);
   const floor = useMemo(() => {
     const cv = document.createElement('canvas');
     cv.width = cv.height = 512;
     const g = cv.getContext('2d')!;
     g.fillStyle = '#fff'; g.fillRect(0, 0, 512, 512);
-    // トレイの影（拡張建築エリアがあるときは隣にもう1枚ぶんの影を落とす）
-    const cx = hasBuild ? 18 : 0;
-    const sx = hasBuild ? 512 / 240 : 512 / 160;
-    const sz = hasBuild ? 512 / 180 : 512 / 160;
+    const { cx, cz, pw, pd } = bounds;
+    const sx = 512 / pw;
+    const sz = 512 / pd;
     const px = (v: number) => 256 + (v - cx) * sx;
-    const pz = (v: number) => 256 + v * sz;
+    const pz = (v: number) => 256 + (v - cz) * sz;
     g.filter = 'blur(9px)'; g.fillStyle = 'rgba(40,90,120,.42)';
     g.beginPath(); g.roundRect(px(-TRAY.halfX - 1.4), pz(-TRAY.halfZ - 1.2), (TRAY.halfX * 2 + 2.8) * sx, (TRAY.halfZ * 2 + 3.2) * sz, 12); g.fill();
-    if (hasBuild && view.buildDef) {
-      const [ox, oz] = view.buildDef.site.offset;
-      const b = view.buildDef.site.tray;
+    if (buildDef) {
+      const [ox, oz] = buildDef.site.offset;
+      const b = buildDef.site.tray;
       g.beginPath(); g.roundRect(px(ox - b.halfX - 1.2), pz(oz - b.halfZ - 1.0), (b.halfX * 2 + 2.4) * sx, (b.halfZ * 2 + 2.6) * sz, 12); g.fill();
     }
     g.filter = 'none';
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     return new THREE.MeshBasicMaterial({ map: t, toneMapped: false });
-  }, [hasBuild]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bKey, bounds]);
   const look = useRef({ n: 0, dust: 0, battle: 0, party: 0, peace: 0 });
   useFrame((_, raw) => {
     // 昼と夜がめぐるのは、平和になってから。パレードは夕暮れの明かりの中を進む
@@ -103,15 +123,23 @@ export function Lights({ shadows, hasBuild }: { shadows: boolean; hasBuild?: boo
     (scene.background as THREE.Color | null)?.copy(c.bg);
   });
   useEffect(() => { scene.background = new THREE.Color('#c9ebf7'); }, [scene]);
+  useEffect(() => {
+    if (sun.current) {
+      if (!sun.current.target.parent) scene.add(sun.current.target);
+      sun.current.target.position.set(bounds.cx, 0, bounds.cz);
+      sun.current.target.updateMatrixWorld();
+      sun.current.shadow.camera.updateProjectionMatrix();
+    }
+  }, [bounds, scene]);
   return (
     <>
       <hemisphereLight ref={sky} args={['#eaf7ff', '#f3d9b5', 1.05]} />
       <directionalLight
-        ref={sun} position={hasBuild ? [8, 34, 24] : [-13, 30, 19]} castShadow={shadows} intensity={2.5}
+        ref={sun} position={buildDef ? [bounds.cx - 10, 38, bounds.cz + 24] : [-13, 30, 19]} castShadow={shadows} intensity={2.5}
         shadow-mapSize={[2048, 2048]} shadow-bias={-0.0006} shadow-normalBias={0.04} shadow-radius={3.5}
-        shadow-camera-left={hasBuild ? -52 : -27} shadow-camera-right={hasBuild ? 48 : 27}
-        shadow-camera-top={hasBuild ? 30 : 24} shadow-camera-bottom={hasBuild ? -30 : -24}
-        shadow-camera-near={5} shadow-camera-far={95}
+        shadow-camera-left={-bounds.shHalfX} shadow-camera-right={bounds.shHalfX}
+        shadow-camera-top={bounds.shHalfZ} shadow-camera-bottom={-bounds.shHalfZ}
+        shadow-camera-near={5} shadow-camera-far={115}
       />
       {/* 写り込み用の照明。外部のHDR画像は使わない */}
       <Environment resolution={64} frames={1}>
@@ -120,7 +148,7 @@ export function Lights({ shadows, hasBuild }: { shadows: boolean; hasBuild?: boo
         <Lightformer form="rect" intensity={2} color="#fff0dc" position={[-7, 4, 5]} rotation={[0, -0.9, 0]} scale={[4, 6, 1]} />
         <Lightformer form="rect" intensity={1.1} color="#ffd9c4" position={[7, 1, -3]} rotation={[0, 1.2, 0]} scale={[5, 4, 1]} />
       </Environment>
-      <mesh ref={table} rotation={[-Math.PI / 2, 0, 0]} position={[hasBuild ? 18 : 0, TRAY.tableY - 0.02, 0]} material={floor}><planeGeometry args={[hasBuild ? 240 : 160, 180]} /></mesh>
+      <mesh ref={table} rotation={[-Math.PI / 2, 0, 0]} position={[bounds.cx, TRAY.tableY - 0.02, bounds.cz]} material={floor}><planeGeometry args={[bounds.pw, bounds.pd]} /></mesh>
     </>
   );
 }
@@ -152,19 +180,20 @@ export function CameraRig() {
 
     // 表示モードごとのワールド境界ボックス [x0, x1, z0, z1, topY, baseCx, baseCz]
     let x0: number, x1: number, z0: number, z1: number, topY: number, baseCx: number, baseCz: number;
+    const tallTop = bDef?.site.theme === 'space' ? 13.8 : 10.6;
     if (mode === 'build' && bDef) {
       const [ox, oz] = bDef.site.offset;
       const hx = lerp(11.8, bDef.site.tray.halfX + 0.8, wide);
       const hz = lerp(11.0, bDef.site.tray.halfZ + 0.8, wide);
-      x0 = ox - hx; x1 = ox + hx; z0 = oz - hz; z1 = oz + hz; topY = 10.6;
+      x0 = ox - hx; x1 = ox + hx; z0 = oz - hz; z1 = oz + hz; topY = tallTop;
       baseCx = ox; baseCz = oz + 0.4;
     } else if (mode === 'all' && bDef) {
       const [ox, oz] = bDef.site.offset;
-      x0 = -TRAY.halfX - 0.8;
-      x1 = ox + bDef.site.tray.halfX + 0.8;
+      x0 = Math.min(-TRAY.halfX, ox - bDef.site.tray.halfX) - 0.8;
+      x1 = Math.max(TRAY.halfX, ox + bDef.site.tray.halfX) + 0.8;
       z0 = Math.min(-TRAY.halfZ, oz - bDef.site.tray.halfZ) - 0.8;
       z1 = Math.max(TRAY.halfZ, oz + bDef.site.tray.halfZ) + 0.8;
-      topY = 10.2;
+      topY = bDef.site.theme === 'space' ? 13.0 : 10.2;
       baseCx = (x0 + x1) / 2;
       baseCz = (z0 + z1) / 2;
     } else {
@@ -228,11 +257,13 @@ export function setZoom(z: number) {
 export function pan(dx: number, dz: number) { view.panX += dx; view.panZ += dz; clampPan(); }
 function clampPan() {
   const bDef = view.buildDef;
-  const maxX = bDef ? bDef.site.offset[0] + bDef.site.tray.halfX : TRAY.halfX;
-  const minX = -TRAY.halfX;
-  const spanX = (maxX - minX) / 2;
+  const minX = bDef ? Math.min(-TRAY.halfX, bDef.site.offset[0] - bDef.site.tray.halfX) : -TRAY.halfX;
+  const maxX = bDef ? Math.max(TRAY.halfX, bDef.site.offset[0] + bDef.site.tray.halfX) : TRAY.halfX;
+  const minZ = bDef ? Math.min(-TRAY.halfZ, bDef.site.offset[1] - bDef.site.tray.halfZ) : -TRAY.halfZ;
   const maxZ = bDef ? Math.max(TRAY.halfZ, bDef.site.offset[1] + bDef.site.tray.halfZ) : TRAY.halfZ;
+  const spanX = (maxX - minX) / 2;
+  const spanZ = (maxZ - minZ) / 2;
   const lim = Math.max(0.45, 1 - 1 / (view.zoom + 0.45));
   view.panX = clamp(view.panX, -spanX * lim * 1.15, spanX * lim * 1.15);
-  view.panZ = clamp(view.panZ, -maxZ * lim * 1.2, maxZ * lim * 1.2);
+  view.panZ = clamp(view.panZ, -spanZ * lim * 1.2, spanZ * lim * 1.2);
 }
