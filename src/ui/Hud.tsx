@@ -5,7 +5,7 @@ import type { MarkerIcon } from '../game/maps/types';
 import type { Goal, ToyTownSim } from '../game/sim';
 import { useGame } from '../game/state/store';
 import { toScreen } from '../game/world/Stage';
-import { Anchor, Boss, Cheer, Coin, Drop, Gear, Help, House, MapIcon, Paw, Signal, Speaker, Wrench } from './icons';
+import { Anchor, Bag, Boss, Cheer, Coin, Drop, Gear, Help, House, MapIcon, Paw, Plane, Signal, Speaker, Tower, Wrench } from './icons';
 
 /** コインの数字を、ぱらぱらとめくるように増減させる */
 export function useCounting(value: number) {
@@ -65,7 +65,7 @@ function FlyingCoins({ sim, to }: { sim: ToyTownSim; to: React.RefObject<HTMLDiv
 }
 
 const GOAL: Record<Goal['type'], string> = { rescue: 'たすける', repair: 'なおす', build: 'たてる', boss: 'おいかえす', cheer: 'おうえん' };
-const KIND: Partial<Record<MarkerIcon, () => React.ReactElement>> = { water: Drop, paw: Paw, traffic: Signal, anchor: Anchor };
+const KIND: Partial<Record<MarkerIcon, () => React.ReactElement>> = { water: Drop, paw: Paw, traffic: Signal, anchor: Anchor, plane: Plane, tower: Tower, bag: Bag };
 function GoalIcon({ g }: { g: Goal }) {
   if (g.type === 'rescue') return <Help />;
   if (g.type === 'build') return <House />;

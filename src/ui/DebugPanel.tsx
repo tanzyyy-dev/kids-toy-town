@@ -33,6 +33,7 @@ export default function DebugPanel({ sim, onMap }: { sim: ToyTownSim; onMap: () 
     <aside className="debug" data-testid="debug">
       {B('TOP', onMap)}{Object.values(MAPS).map((m) => B(`→${m.id}`, () => (window as unknown as { __go(id: string): void }).__go(m.id)))}
       {Object.values(MAPS).map((m) => B(`reset ${m.id}`, () => { useGame.getState().mutate((s) => ({ ...s, maps: { ...s.maps, [m.id]: defaultMapSave() } })); if (m.id === MAP.id) location.reload(); }))}
+      {sim.air && B(`空路:${view.routes ? 'on' : 'off'}`, () => { view.routes = !view.routes; })}{sim.air && B('航空ショー', () => { maxAll(); sim.debugPhase('VICTORY_PARADE'); })}{sim.air && B('避難', () => sim.air!.evacuate())}{sim.air && B('避難おわり', () => sim.air!.calmDown())}
       {sim.sea && B(`航路:${view.routes ? 'on' : 'off'}`, () => { view.routes = !view.routes; })}
       {(['INTRO', 'BOSS_INVASION', 'DEVASTATED'] as const).map((p) => B(p, () => sim.debugPhase(p)))}
       {(['BOSS_READY', 'BOSS_BATTLE', 'VICTORY_PARADE', 'PEACEFUL'] as const).map((p) => B(p, () => { maxAll(); sim.debugPhase(p); }))}
@@ -44,7 +45,7 @@ export default function DebugPanel({ sim, onMap }: { sim: ToyTownSim; onMap: () 
       {[1, 2, 4, 8].map((n) => B(`x${n}`, () => { sim.speed = n; }))}
       {[null, 0.66, 0.8].map((d) => B(`day:${d}`, () => { view.fixedDay = d; }))}
       {B('reset save', () => { localStorage.removeItem(SAVE_KEY); location.reload(); })}
-      <pre>{`${MAP.id} 続き:${Object.entries(useGame.getState().save.maps).map(([k, m]) => `${k}=${m.phase}/${Object.values(m.facilities).reduce((a, n) => a + n, 0)}`).join(' ')}\n${resources()}\n${s.phase} boss:${JSON.stringify(s.boss)}\nqueue:${s.queue.length} goal:${s.goal?.type ?? '-'}\n${s.incidents.slice(0, 10).map((i) => `${i.id} ${i.state} ${i.progress.toFixed(1)} ${i.unit ?? i.people}`).join('\n')}\n${(sim.sea?.ships ?? []).map((v) => `${v.kind} ${v.state}${v.priority ? '!' : ''} ${v.speed.toFixed(1)}`).join(' / ')}`}</pre>
+      <pre>{`${MAP.id} 続き:${Object.entries(useGame.getState().save.maps).map(([k, m]) => `${k}=${m.phase}/${Object.values(m.facilities).reduce((a, n) => a + n, 0)}`).join(' ')}\n${resources()}\n${s.phase} boss:${JSON.stringify(s.boss)}\nqueue:${s.queue.length} goal:${s.goal?.type ?? '-'}\n${s.incidents.slice(0, 10).map((i) => `${i.id} ${i.state} ${i.progress.toFixed(1)} ${i.unit ?? i.people}`).join('\n')}\n${(sim.sea?.ships ?? []).map((v) => `${v.kind} ${v.state}${v.priority ? '!' : ''} ${v.speed.toFixed(1)}`).join(' / ')}${sim.air ? `滑走路:${sim.air.runway ?? (sim.air.field.runway ? 'あき' : 'とじ')} 着陸:${sim.air.lander ?? '-'}\n${sim.air.planes.map((a) => `${a.id}${a.kind} ${a.state} 駐${a.stand ?? '-'} ${a.y.toFixed(1)}m${a.broken ? ' 故障' : ''}`).join('\n')}` : ''}`}</pre>
     </aside>
   );
 }

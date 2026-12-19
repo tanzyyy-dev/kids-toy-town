@@ -60,7 +60,7 @@ export function Top({ onPick, busy }: { onPick: (id: string) => void; busy: bool
       <div className="hud top-right">{status.kind === 'play' && <SessionClock left={status.left / BALANCE.session.play} warning={status.warning} />}<SoundButton /><SettingsButton /></div>
       <h1 className="logo" aria-label="ことことタウン">{TITLE.map((c, i) => <span key={i} aria-hidden style={{ background: TILES[i], rotate: `${[-4, 3, -2, 4, -3, 2, -4][i]}deg` }}>{c}</span>)}</h1>
       <p className="ask">{status.kind === 'over' ? 'おはよう！ ' : ''}きょうは どこで あそぶ？</p>
-      <div className="shelf">
+      <div className="shelf" style={{ '--n': Object.keys(MAPS).length } as React.CSSProperties}>
         {Object.values(MAPS).map((d) => {
           const a = mapArt(d.id);
           return (
