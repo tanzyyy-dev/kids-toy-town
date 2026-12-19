@@ -7,8 +7,10 @@ export const nightUniform = { value: 0 };
  * 街じゅうで共有する、つやのあるプラスチック。
  * 色は頂点カラー、つやと発光は aFx 属性（x: 発光の種類, y: 粗さ）から読む。
  */
-export const plastic = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0, envMapIntensity: 0.75 });
-plastic.onBeforeCompile = (s) => {
+const shiny = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0, envMapIntensity: 0.75 });
+export const plastic = shiny();
+type Shader = Parameters<THREE.Material['onBeforeCompile']>[0];
+const patch = (s: Shader) => {
   s.uniforms.uNight = nightUniform;
   s.vertexShader = s.vertexShader
     .replace('#include <common>', '#include <common>\nattribute vec2 aFx;\nvarying vec2 vFx;')
@@ -23,6 +25,17 @@ plastic.onBeforeCompile = (s) => {
       totalEmissiveRadiance += vec3(1.0, 0.78, 0.38) * isWindow * uNight * 0.95;
     `);
 };
+plastic.onBeforeCompile = patch;
+
+/** ボスの体だけの材質。攻撃が当たったとき、ふわっと明るくする（ほかの物まで光らせないために分ける） */
+export const bossGlow = { value: 0 };
+export const bossPlastic = shiny();
+bossPlastic.onBeforeCompile = (s) => {
+  patch(s);
+  s.uniforms.uHit = bossGlow;
+  s.fragmentShader = s.fragmentShader.replace('uniform float uNight;', 'uniform float uNight;\nuniform float uHit;').replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, vec3(1.0, 0.93, 0.72), uHit);\n#include <opaque_fragment>');
+};
+bossPlastic.customProgramCacheKey = () => 'boss';
 
 /** 紙ふぶきや星。色はインスタンスカラーだけで決まる */
 export const particleMaterial = new THREE.MeshStandardMaterial({ roughness: 0.5, emissiveIntensity: 0.25, emissive: '#ffffff' });
@@ -43,4 +56,4 @@ export const blobMaterial = () => (blob ??= new THREE.MeshBasicMaterial({
   color: '#24424a', alphaMap: blobTexture(), transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
 }));
 /** 共有の材質から、消えた画面とのつながりを切る。材質そのものは、次の画面でもそのまま使える */
-export function releaseMaterials() { plastic.dispose(); particleMaterial.dispose(); blob?.alphaMap?.dispose(); blob?.dispose(); blob = null; }
+export function releaseMaterials() { plastic.dispose(); bossPlastic.dispose(); particleMaterial.dispose(); blob?.alphaMap?.dispose(); blob?.dispose(); blob = null; }

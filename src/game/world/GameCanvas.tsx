@@ -8,6 +8,7 @@ import { annex } from '../config/layout';
 import { BuildWorld } from '../build/world/BuildWorld';
 import type { ToyTownSim } from '../sim';
 import { AnimalView } from './AnimalView';
+import { BattleLayer } from './BattleLayer';
 import { SimContext, useSim } from './context';
 import { Facilities } from './Facilities';
 import { Jobs } from './Jobs';
@@ -192,7 +193,7 @@ export function GameCanvas({
     annex.area = s ? { x0: s.offset[0] - s.tray.halfX - 2.1, x1: s.offset[0] + s.tray.halfX, z0: s.offset[1] - s.tray.halfZ, z1: s.offset[1] + s.tray.halfZ } : null;
   }, [build?.def]);
   useEffect(() => {
-    return () => { annex.area = null; view.buildDef = null; view.anchor = null; view.glide = null; view.panX = 0; view.panZ = 0; view.zoom = 1; };
+    return () => { annex.area = null; view.buildDef = null; view.anchor = null; view.glide = null; view.auto = false; view.panX = 0; view.panZ = 0; view.zoom = 1; };
   }, []);
   return (
     <Canvas
@@ -205,7 +206,7 @@ export function GameCanvas({
         <Driver onQuality={setQuality} />
         <Touch onTouch={onTouch} build={build} />
         <Lights shadows={quality < 2} buildDef={build?.def ?? null} />
-        <VIEW.Scene /><Facilities /><PropLayer /><Jobs /><VehicleLayer /><PeopleLayer /><AnimalView /><VIEW.Boss /><Troubles /><Particles />
+        <VIEW.Scene /><Facilities /><PropLayer /><Jobs /><VehicleLayer /><PeopleLayer /><AnimalView /><VIEW.Boss /><BattleLayer /><Troubles /><Particles />
         {build && <BuildWorld sim={build.sim} def={build.def} owned={build.owned} getSave={build.getSave} />}
         <Ready onReady={onReady} />
       </SimContext.Provider>

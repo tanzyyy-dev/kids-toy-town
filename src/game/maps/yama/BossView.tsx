@@ -3,18 +3,20 @@ import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { clamp01, damp, lerp, smooth } from '../../../utils/math';
 import { groundY } from '../../config/layout';
-import { blobMaterial, plastic } from '../../models/materials';
+import { blobMaterial, bossPlastic, plastic } from '../../models/materials';
 import { ROAD_Y } from '../../models/scenery';
 import { useSim } from '../../world/context';
+import { reactBoss } from '../../world/battleMood';
 import { gorillaModel, kidModel } from './boss';
 
 type V3 = [number, number, number];
-const P = { material: plastic, castShadow: true } as const, S = Math.sin;
+const B = { material: bossPlastic, castShadow: true } as const, P = { material: plastic, castShadow: true } as const, S = Math.sin;
 
 /** ヤマゴロン。ゆっさゆっさ歩いて、胸をぽこぽこたたく */
 export function BossView() {
   const sim = useSim(), m = gorillaModel(), r = useRef<Record<string, THREE.Object3D | null>>({}), blob = useRef<THREE.Mesh>(null);
   const set = (n: string) => (o: THREE.Object3D | null) => { r.current[n] = o; };
+  const memo = useRef<{ weak?: number }>({});
   const st = useRef({ walk: 0, roar: 0, laugh: 0, bow: 0, flag: 0, dizzy: 0, stomp: 0, pitch: 0 });
   const blobGeo = useMemo(() => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), []);
   useFrame((_, raw) => {
@@ -32,12 +34,13 @@ export function BossView() {
     s.pitch = damp(s.pitch, Math.max(-0.3, Math.min(0.42, rise * 0.14)) * s.walk, 4, dt);
     const g = b.gait, beat = b.t * 2.2 * Math.PI, hop = s.stomp * Math.abs(S(beat)) * 0.7 + s.laugh * Math.abs(S(t * 11)) * 0.16 + s.walk * Math.abs(S(g)) * 0.22;
     root.position.set(b.x, b.y + ROAD_Y + hop, b.z); root.rotation.y = b.heading;
+    const oops = reactBoss(sim, root, memo.current, dt);
     const body = o.body!, breath = S(t * 2.2) * 0.012, squash = s.stomp * Math.max(0, -S(beat * 2)) * 0.05;
     // 歩くときは、大きな腕を地面につくように前かがみ。胸をたたくときは、ぐっとそる
     body.scale.set(1 + squash - breath, 1 - squash + breath, 1 + squash - breath);
     body.rotation.set(s.walk * 0.2 + s.pitch - s.roar * 0.16 + s.bow * 0.42, S(g) * 0.12 * s.walk, S(g) * 0.1 * s.walk + S(t * 11) * 0.035 * s.laugh + S(t * 3.2) * 0.13 * s.dizzy);
     o.head!.rotation.set(-s.walk * 0.14 - s.roar * 0.24 + s.bow * 0.3 + S(g * 2) * 0.03 * s.walk, S(t * 0.9) * 0.14 * (1 - s.roar), S(t * 3.2 + 0.6) * 0.2 * s.dizzy - S(g) * 0.05 * s.walk + S(t * 9) * 0.05 * s.laugh);
-    const mouth = s.roar > 0.35 || s.laugh > 0.4, happy = s.laugh > 0.4 || s.bow > 0.5, dizzy = s.dizzy > 0.5, blink = S(t * 1.3) > 0.992;
+    const mouth = oops || s.roar > 0.35 || s.laugh > 0.4, happy = !oops && (s.laugh > 0.4 || s.bow > 0.5), dizzy = s.dizzy > 0.5, blink = S(t * 1.3) > 0.992;
     o.open!.visible = mouth; o.smile!.visible = !mouth;
     o.dizzy!.visible = dizzy; o.happy!.visible = !dizzy && (happy || blink); o.eyes!.visible = !dizzy && !o.happy!.visible;
     const swing = S(g) * 0.55 * s.walk;
@@ -55,14 +58,14 @@ export function BossView() {
     <>
       <group ref={set('root')} visible={false}>
         <group ref={set('body')} position={m.pos.body as V3}>
-          <mesh geometry={m.body} {...P} receiveShadow />
+          <mesh geometry={m.body} {...B} receiveShadow />
           <group ref={set('head')} position={m.pos.head as V3}>
-            <mesh geometry={m.head} {...P} /><mesh ref={set('eyes')} geometry={m.eyes} material={plastic} /><mesh ref={set('happy')} geometry={m.happy} material={plastic} visible={false} /><mesh ref={set('dizzy')} geometry={m.dizzy} material={plastic} visible={false} />
+            <mesh geometry={m.head} {...B} /><mesh ref={set('eyes')} geometry={m.eyes} material={plastic} /><mesh ref={set('happy')} geometry={m.happy} material={plastic} visible={false} /><mesh ref={set('dizzy')} geometry={m.dizzy} material={plastic} visible={false} />
             <mesh ref={set('smile')} geometry={m.smile} material={plastic} /><mesh ref={set('open')} geometry={m.open} material={plastic} visible={false} />
           </group>
-          <group ref={set('armL')} position={m.pos.armL as V3}><mesh geometry={m.arm} {...P} /><mesh ref={set('flag')} geometry={m.flag} material={plastic} position={[0, -2.1, 0.1]} rotation={[Math.PI, 0, 0]} /></group>
-          <mesh ref={set('armR')} geometry={m.arm} position={m.pos.armR as V3} {...P} />
-          <mesh ref={set('legL')} geometry={m.leg} position={m.pos.legL as V3} {...P} /><mesh ref={set('legR')} geometry={m.leg} position={m.pos.legR as V3} {...P} />
+          <group ref={set('armL')} position={m.pos.armL as V3}><mesh geometry={m.arm} {...B} /><mesh ref={set('flag')} geometry={m.flag} material={plastic} position={[0, -2.1, 0.1]} rotation={[Math.PI, 0, 0]} /></group>
+          <mesh ref={set('armR')} geometry={m.arm} position={m.pos.armR as V3} {...B} />
+          <mesh ref={set('legL')} geometry={m.leg} position={m.pos.legL as V3} {...B} /><mesh ref={set('legR')} geometry={m.leg} position={m.pos.legR as V3} {...B} />
         </group>
       </group>
       <mesh ref={blob} geometry={blobGeo} material={blobMaterial()} renderOrder={1} visible={false} />

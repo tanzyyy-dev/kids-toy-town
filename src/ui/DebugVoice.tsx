@@ -19,7 +19,7 @@ export default function DebugVoice() {
       <B id="voice-play" on={() => voice.say(id, any)}>試聴</B>
       <B id="voice-stop" on={() => voice.clear()}>停止</B>
       <B id="voice-toggle" on={() => setSound({ voice: sound.voice ? 0 : 0.9 })}>VOICE {sound.voice ? 'ON' : 'OFF'}</B>
-      <B id="voice-low-high" on={() => { voice.clear(); voice.say('common/thanks', any); later('common/win'); }}>低→高（割りこむ）</B>
+      <B id="voice-low-high" on={() => { voice.clear(); voice.say('common/thanks', any); later('common/battle-win'); }}>低→高（割りこむ）</B>
       <B id="voice-high-mid" on={() => { voice.clear(); voice.say('common/end', any); later('common/built'); }}>高→中（あとで鳴る）</B>
       <B id="voice-high-low" on={() => { voice.clear(); voice.say('common/end', any); later('common/coin'); }}>高→低（鳴らない）</B>
       <pre data-testid="debug-voice-state">{`声: ${voice.now?.id ?? '-'}${st.voice ? '' : voice.now ? '（読みこみ中）' : ''}\n待ち: ${voice.queue.map((q) => q.id).join(', ') || '-'}\n場面: ${voice.scene ?? '-'} / 音楽の大きさ ${Math.round(st.duck * 100)}%${audio.canSpeak ? '' : '\n（いまは声を出せません：画面を押す・消音・こえ0）'}`}</pre>

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { audio, voice } from '../audio/engine';
+import { BATTLE_SFX } from '../audio/names';
 import { TownVoice } from '../audio/townVoice';
 import { worksForMap } from '../game/build';
 import { isBuildUnlocked, workSaveOf } from '../game/build/logic';
@@ -9,7 +10,7 @@ import { facilityDef, MAP } from '../game/maps';
 import type { Goal, ToyTownSim } from '../game/sim';
 import { useGame } from '../game/state/store';
 import { GameCanvas, type GameCanvasBuild } from '../game/world/GameCanvas';
-import { cameraDistTo, glideToTown, lookingAtTown, panToWorld, projectPoint, setCamMode } from '../game/world/Stage';
+import { battleCamera, cameraDistTo, glideToTown, lookingAtTown, panToWorld, projectPoint, setCamMode } from '../game/world/Stage';
 import { BuildPanel } from '../ui/BuildPanel';
 import { BuildWorldSign } from '../ui/BuildWorldSign';
 import { Hud } from '../ui/Hud';
@@ -82,6 +83,8 @@ export default function Town({ sim, covered, onEnd, onStale, onMap, onReady: rea
 
   /** 目標ボタンを押したとき、対象が画面外ならそっと視界に入れる */
   const onGoalFocus = useCallback((g: Goal) => {
+    // 攻撃のたびにカメラを動かさない。必殺技だけは、ボスが見えていなければ見せる
+    if (g.type === 'attack' || g.type === 'boss') return;
     const p = projectPoint(g.x, 1, g.z);
     if (!p || !p.inView) panToWorld(g.x, g.z, 1.0);
   }, []);
@@ -124,6 +127,9 @@ export default function Town({ sim, covered, onEnd, onStale, onMap, onReady: rea
 
   useEffect(() => {
     audio.enter(buildDef ? [...MAP.sfx, ...buildDef.sfx] : MAP.sfx, MAP.id);
+    // 戦いの音は、再戦が近づいてから読む。はじめて入るときを重くしない
+    const arm = (p: ToyTownSim['phase']) => { if (p === 'BOSS_READY' || p === 'BOSS_BATTLE') audio.more(BATTLE_SFX); };
+    arm(sim.phase);
     audio.setTrack(MAP.bgm[sim.mood]);
     const guide = new TownVoice(sim, MAP.voice, (id, o) => voice.say(id, o), () => voice.forget());
     guide.opened();
@@ -131,17 +137,20 @@ export default function Town({ sim, covered, onEnd, onStale, onMap, onReady: rea
     const off = sim.on((e) => {
       guide.event(e);
       if (e.type === 'sfx') audio.play(e.name, e.rate, e.volume);
+      else if (e.type === 'news' && e.news.what === 'finale') battleCamera('finale');
       else if (e.type === 'mood') audio.setTrack(MAP.bgm[e.mood]);
       else if (e.type === 'wipe') setWipe((n) => n + 1);
       else if (e.type === 'facility') useGame.getState().openFacility(e.id);
       else if (e.type === 'phase') {
-        setPhase(e.phase);
+        setPhase(e.phase); arm(e.phase);
         if (isBossPhase(e.phase)) {
           closePanels();
           setShowBuildPanel(false);
         }
         // 建築エリアを見ていたら、1回だけ街へカメラを向ける。あとは自由に動かせる
         if (e.phase === 'BOSS_INVASION') glideToTown();
+        if (e.phase === 'BOSS_BATTLE') battleCamera('start');
+        if (e.phase === 'VICTORY_PARADE') battleCamera('end');
         if (e.phase === 'SESSION_END_INVASION') {
           stopBuild();
           setCamMode('town');

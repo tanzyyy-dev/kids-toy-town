@@ -33,6 +33,7 @@ export default function DebugTown({ sim, show }: { sim: ToyTownSim; show: boolea
       <Box name="ボス・フェーズ">
         {(['INTRO', 'BOSS_INVASION', 'DEVASTATED'] as const).map((p) => <B key={p} id={p} on={() => sim.debugPhase(p)}>{p}</B>)}
         {(['BOSS_READY', 'BOSS_BATTLE', 'VICTORY_PARADE', 'PEACEFUL'] as const).map((p) => <B key={p} id={p} on={() => { maxAll(); sim.debugPhase(p); }}>{p}</B>)}
+        {sim.battle && ([['attack', '攻撃'], ['counter', 'ボスの反撃'], ['ready', '必殺技の準備完了'], ['special', '必殺技']] as const).map(([k, n]) => <B key={k} id={`battle-${k}`} on={() => sim.debugBattle(k)}>{n}</B>)}
         <B on={() => { maxAll(); sim.debugPhase('PEACEFUL'); useGame.getState().patchMap({ back: true }); sim.back = true; }}>休憩明けの再襲来</B>
       </Box>
       <Box name="事件・イベント">

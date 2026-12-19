@@ -1,18 +1,20 @@
 import { useFrame } from '@react-three/fiber';
 import { useRef } from 'react';
 import type * as THREE from 'three';
-import { plastic } from '../../models/materials';
+import { bossPlastic, plastic } from '../../models/materials';
 import { clamp01, damp, dampAngle, smooth, wrapAngle } from '../../../utils/math';
 import { useSim } from '../../world/context';
+import { reactBoss } from '../../world/battleMood';
 import { birdModel, chickModel } from './bird';
 
-const P = { material: plastic, castShadow: true } as const;
+const B = { material: bossPlastic, castShadow: true } as const, P = { material: plastic, castShadow: true } as const;
 const S = Math.sin, mix = (a: number, b: number, k: number) => a + (b - a) * k;
 
 /** 大きな鳥のソラポッポ。空ではばたき、滑走路におりて、首をかしげる */
 export function BossView() {
   const sim = useSim(), m = birdModel(), r = useRef<Record<string, THREE.Object3D | null>>({});
   const set = (n: string) => (o: THREE.Object3D | null) => { r.current[n] = o; };
+  const memo = useRef<{ weak?: number }>({});
   const st = useRef({ fly: 1, walk: 0, roar: 0, laugh: 0, bow: 0, flag: 0, dizzy: 0, stomp: 0, idle: 0, flap: 0, bank: 0, last: 0 });
   useFrame((_, raw) => {
     const e = sim.encounter, b = e?.boss, o = r.current, root = o.root;
@@ -29,13 +31,14 @@ export function BossView() {
     const glide = s.fly * smooth((S(t * 0.9) - 0.1) / 0.5) * smooth((b.y - 6) / 3); s.flap += dt * mix(mix(7, 2.2, glide), 11, Math.max(s.stomp, s.laugh * 0.6));
     const beat = S(s.flap), quake = Math.abs(S(b.t * 2.2 * Math.PI)), hop = s.stomp * quake * 0.9 + s.laugh * Math.abs(S(t * 10)) * 0.28 + s.walk * Math.abs(S(b.gait * 1.5)) * 0.2 + s.fly * (-beat * 0.2 * (1 - glide));
     root.position.set(b.x, b.y + 0.1 + hop, b.z); root.rotation.set(0, b.heading, 0);
+    const oops = reactBoss(sim, root, memo.current, dt);
     const tip = o.tip!; tip.rotation.set(s.fly * 0.52 + s.bow * 0.44 - s.roar * 0.14, 0, s.bank + s.walk * S(b.gait * 1.5) * 0.1 + S(t * 3) * 0.1 * s.dizzy, 'YXZ');
     const sq = s.stomp * (quake - 0.5) * 0.12 + S(t * 2.1) * 0.014 * (1 - s.fly); o.body!.scale.set(1 - sq * 0.6, 1 + sq, 1 - sq * 0.6);
     // 不思議そうに、首をかしげる
     const curious = s.idle * smooth((S(t * 1.1) + 0.2) / 0.6) * (S(t * 0.55) > 0 ? 1 : -1);
     o.head!.rotation.set(-s.fly * 0.44 - s.roar * 0.3 + s.bow * 0.3, dampAngle(o.head!.rotation.y, S(t * 0.8) * 0.24 * (1 - s.roar) * (1 - s.fly), 6, dt), curious * 0.36 + S(t * 3.2) * 0.2 * s.dizzy + S(t * 11) * 0.06 * s.laugh); o.head!.position.y = 3.5 + s.roar * 0.16;
-    const open = clamp01(s.roar + s.laugh * (0.5 + 0.5 * Math.abs(S(t * 10))) + s.stomp * 0.4); o.up!.rotation.x = -open * 0.34; o.low!.rotation.x = open * 0.6; o.tongue!.visible = open > 0.2;
-    const cheer = s.laugh > 0.4 || s.bow > 0.5, dizzy = s.dizzy > 0.5, blink = S(t * 1.3) > 0.992; o.dizzy!.visible = dizzy; o.happy!.visible = !dizzy && (cheer || blink); o.eyes!.visible = !dizzy && !o.happy!.visible;
+    const open = clamp01((oops ? 0.9 : 0) + s.roar + s.laugh * (0.5 + 0.5 * Math.abs(S(t * 10))) + s.stomp * 0.4); o.up!.rotation.x = -open * 0.34; o.low!.rotation.x = open * 0.6; o.tongue!.visible = open > 0.2;
+    const cheer = !oops && (s.laugh > 0.4 || s.bow > 0.5), dizzy = s.dizzy > 0.5, blink = S(t * 1.3) > 0.992; o.dizzy!.visible = dizzy; o.happy!.visible = !dizzy && (cheer || blink); o.eyes!.visible = !dizzy && !o.happy!.visible;
     // つばさ。とじる／ばさばさ／広げる／ばんざい
     const up = Math.max(s.roar * 0.9, s.stomp, s.laugh * 0.7, s.flag), wave = (k: number) => S(s.flap + k);
     for (const d of [1, -1]) {
@@ -50,20 +53,20 @@ export function BossView() {
   return (
     <group ref={set('root')} visible={false}>
       <group ref={set('tip')}>
-        <mesh ref={set('body')} geometry={m.body} {...P} receiveShadow />
-        <group position={[0, 3.3, 0.06]}><mesh geometry={m.scarf} {...P} /><group ref={set('tail')} position={[-0.8, 0, -1]}><mesh geometry={m.tail} {...P} /></group></group>
+        <mesh ref={set('body')} geometry={m.body} {...B} receiveShadow />
+        <group position={[0, 3.3, 0.06]}><mesh geometry={m.scarf} {...B} /><group ref={set('tail')} position={[-0.8, 0, -1]}><mesh geometry={m.tail} {...B} /></group></group>
         <group ref={set('head')} position={[0, 3.5, 0.22]}>
-          <mesh geometry={m.head} {...P} receiveShadow /><mesh ref={set('eyes')} geometry={m.eyes} material={plastic} /><mesh ref={set('happy')} geometry={m.happy} material={plastic} visible={false} /><mesh ref={set('dizzy')} geometry={m.dizzy} material={plastic} visible={false} />
-          <group position={[0, 0.44, 1.4]}><mesh ref={set('up')} geometry={m.up} {...P} /><mesh ref={set('low')} geometry={m.low} {...P} /><mesh ref={set('tongue')} geometry={m.tongue} material={plastic} visible={false} /></group>
+          <mesh geometry={m.head} {...B} receiveShadow /><mesh ref={set('eyes')} geometry={m.eyes} material={plastic} /><mesh ref={set('happy')} geometry={m.happy} material={plastic} visible={false} /><mesh ref={set('dizzy')} geometry={m.dizzy} material={plastic} visible={false} />
+          <group position={[0, 0.44, 1.4]}><mesh ref={set('up')} geometry={m.up} {...B} /><mesh ref={set('low')} geometry={m.low} {...B} /><mesh ref={set('tongue')} geometry={m.tongue} material={plastic} visible={false} /></group>
         </group>
         {([1, -1] as const).map((d) => (
           <group key={d} position={[d * 1.72, 2.9, -0.1]} scale={[d, 1, 1]}>
-            <group ref={set(d > 0 ? 'innerL' : 'innerR')}><mesh geometry={m.inner} {...P} />
-              <group ref={set(d > 0 ? 'outerL' : 'outerR')} position={[1.36, 0, 0]}><mesh geometry={m.outer} {...P} />{d > 0 && <mesh ref={set('flag')} geometry={m.flag} {...P} position={[1.5, 0, 0.3]} visible={false} />}</group>
+            <group ref={set(d > 0 ? 'innerL' : 'innerR')}><mesh geometry={m.inner} {...B} />
+              <group ref={set(d > 0 ? 'outerL' : 'outerR')} position={[1.36, 0, 0]}><mesh geometry={m.outer} {...B} />{d > 0 && <mesh ref={set('flag')} geometry={m.flag} {...B} position={[1.5, 0, 0.3]} visible={false} />}</group>
             </group>
           </group>
         ))}
-        {([1, -1] as const).map((d) => <mesh key={d} ref={set(d > 0 ? 'legL' : 'legR')} geometry={m.leg} {...P} position={[d * 0.78, 0.66, 0.1]} />)}
+        {([1, -1] as const).map((d) => <mesh key={d} ref={set(d > 0 ? 'legL' : 'legR')} geometry={m.leg} {...B} position={[d * 0.78, 0.66, 0.1]} />)}
       </group>
     </group>
   );

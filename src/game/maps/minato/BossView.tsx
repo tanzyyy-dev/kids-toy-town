@@ -1,15 +1,16 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { plastic } from '../../models/materials';
+import { bossPlastic, plastic } from '../../models/materials';
 import { clamp, clamp01, damp, smooth } from '../../../utils/math';
 import { useSim } from '../../world/context';
+import { reactBoss } from '../../world/battleMood';
 import { SEA_Y, TRAY } from './layout';
 import { containerModel } from './models';
 import { Arm, octopusModel, squirtModel } from './octopus';
 import { rings } from './rings';
 
-const P = { material: plastic, castShadow: true } as const;
+const B = { material: bossPlastic, castShadow: true } as const, P = { material: plastic, castShadow: true } as const;
 const RIM = { x: TRAY.halfX - 0.9, z: TRAY.halfZ - 0.9 };
 const ARMS = 8, S = Math.sin;
 
@@ -19,6 +20,7 @@ export function BossView() {
   const set = (n: string) => (o: THREE.Object3D | null) => { r.current[n] = o; };
   const arms = useMemo(() => Array.from({ length: ARMS }, (_, i) => new Arm(i % 2 ? 0.56 : 0.62, 0.17)), []);
   useEffect(() => () => arms.forEach((a) => a.geo.dispose()), [arms]);
+  const memo = useRef<{ weak?: number }>({});
   const st = useRef({ walk: 0, roar: 0, laugh: 0, bow: 0, flag: 0, dizzy: 0, stomp: 0, ring: 0 });
 
   useFrame((_, raw) => {
@@ -33,11 +35,12 @@ export function BossView() {
     to('flag', b.act === 'surrender' || b.act === 'bow' || (e.surrendered && b.act === 'walk'), 5);
     const beat = b.t * 2.2 * Math.PI, bob = S(t * 1.6) * 0.14 + s.laugh * Math.abs(S(t * 10)) * 0.2 + s.stomp * Math.abs(S(beat)) * 0.3 + s.roar * 0.35;
     root.position.set(b.x, SEA_Y + b.y + bob, b.z); root.rotation.set(0, b.heading, 0);
+    const oops = reactBoss(sim, root, memo.current, dt);
     const head = o.head!, breath = S(t * 2.2) * 0.02, sq = s.stomp * S(beat * 2) * 0.05 + s.roar * 0.07;
     head.scale.set(1 - sq * 0.6 + breath, 1 + sq - breath, 1 - sq * 0.6 + breath);
     head.rotation.set(-s.roar * 0.16 + s.bow * 0.5 + s.walk * 0.08, S(t * 0.8) * 0.12 * (1 - s.roar), S(t * 1.7) * 0.05 + S(t * 3.2) * 0.16 * s.dizzy + S(t * 11) * 0.04 * s.laugh);
     o.hat!.rotation.set(-0.16 - s.roar * 0.2, 0, 0.2 + S(t * 2.1) * 0.05 + S(t * 11) * 0.08 * s.laugh); o.hat!.position.y = 4.98 + s.roar * 0.5 + s.stomp * Math.abs(S(beat)) * 0.25;
-    const mouth = s.roar > 0.35 || s.laugh > 0.4, happy = s.laugh > 0.4 || s.bow > 0.5, dizzy = s.dizzy > 0.5, blink = S(t * 1.3) > 0.992;
+    const mouth = oops || s.roar > 0.35 || s.laugh > 0.4, happy = !oops && (s.laugh > 0.4 || s.bow > 0.5), dizzy = s.dizzy > 0.5, blink = S(t * 1.3) > 0.992;
     o.open!.visible = mouth; o.smile!.visible = !mouth; o.dizzy!.visible = dizzy; o.happy!.visible = !dizzy && (happy || blink); o.eyes!.visible = !dizzy && !o.happy!.visible;
 
     // いたずらに使う腕：狙った場所へ、いちばん近い腕がのびる
@@ -78,13 +81,13 @@ export function BossView() {
   return (
     <group ref={set('root')} visible={false}>
       <group ref={set('head')}>
-        <mesh geometry={m.head} {...P} receiveShadow />
-        <mesh ref={set('hat')} geometry={m.hat} position={[0.25, 4.98, 0.15]} {...P} />
+        <mesh geometry={m.head} {...B} receiveShadow />
+        <mesh ref={set('hat')} geometry={m.hat} position={[0.25, 4.98, 0.15]} {...B} />
         <mesh ref={set('eyes')} geometry={m.eyes} material={plastic} /><mesh ref={set('happy')} geometry={m.happy} material={plastic} visible={false} /><mesh ref={set('dizzy')} geometry={m.dizzy} material={plastic} visible={false} />
         <mesh ref={set('smile')} geometry={m.smile} material={plastic} /><mesh ref={set('open')} geometry={m.open} material={plastic} visible={false} />
       </group>
-      {arms.map((a, i) => <mesh key={i} geometry={a.geo} {...P} frustumCulled={false} />)}
-      <mesh ref={set('flag')} geometry={m.flag} {...P} visible={false} /><mesh ref={set('loot')} geometry={containerModel(2)} {...P} visible={false} />
+      {arms.map((a, i) => <mesh key={i} geometry={a.geo} {...B} frustumCulled={false} />)}
+      <mesh ref={set('flag')} geometry={m.flag} {...B} visible={false} /><mesh ref={set('loot')} geometry={containerModel(2)} {...B} visible={false} />
     </group>
   );
 }

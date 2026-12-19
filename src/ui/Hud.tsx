@@ -5,7 +5,7 @@ import type { MarkerIcon } from '../game/maps/types';
 import type { Goal, ToyTownSim } from '../game/sim';
 import { useGame } from '../game/state/store';
 import { toScreen } from '../game/world/Stage';
-import { Anchor, Bag, Boss, Cheer, Coin, Drop, Gear, Gondola, Help, House, MapIcon, Parcel, Party, Paw, Plane, Plant, Rock, Signal, Speaker, Tower, Train, Wrench } from './icons';
+import { Anchor, Bag, Boss, Coin, Drop, Gear, Gondola, Help, House, MapIcon, Parcel, Party, Paw, Plane, Plant, Rock, Signal, Speaker, Tower, Train, Wrench, Zap, ZapBig } from './icons';
 
 /** コインの数字を、ぱらぱらとめくるように増減させる */
 export function useCounting(value: number) {
@@ -64,23 +64,25 @@ function FlyingCoins({ sim, to }: { sim: ToyTownSim; to: React.RefObject<HTMLDiv
   return <div ref={box} className="flying" aria-hidden><span hidden><Coin /></span></div>;
 }
 
-const GOAL: Record<Goal['type'], string> = { rescue: 'たすける', repair: 'なおす', job: 'おてつだい', build: 'たてる', boss: 'おいかえす', cheer: 'おうえん' };
+const GOAL: Record<Goal['type'], string> = { rescue: 'たすける', repair: 'なおす', job: 'おてつだい', build: 'たてる', boss: 'おいかえす', attack: 'こうげき！', special: 'ひっさつわざ！' };
 const KIND: Partial<Record<MarkerIcon, () => React.ReactElement>> = { water: Drop, paw: Paw, traffic: Signal, anchor: Anchor, plane: Plane, tower: Tower, bag: Bag, plant: Plant, party: Party, box: Parcel, train: Train, gondola: Gondola, rock: Rock };
 function GoalIcon({ g }: { g: Goal }) {
   if (g.type === 'rescue') return <Help />;
   if (g.type === 'build') return <House />;
   if (g.type === 'boss') return <Boss />;
-  if (g.type === 'cheer') return <Cheer />;
+  if (g.type === 'attack') return <Zap />;
+  if (g.type === 'special') return <ZapBig />;
   const K = KIND[MAP.incidents[g.kind!]?.icon ?? 'wrench'] ?? Wrench;
   return <K />;
 }
 
-interface View { busy: boolean; goal: Goal | null; power: number | null; left: number; warning: boolean; upgrade: boolean; hint: boolean }
+interface View { busy: boolean; goal: Goal | null; finale: boolean; power: number | null; left: number; warning: boolean; upgrade: boolean; hint: boolean }
 const look = (sim: ToyTownSim): View => {
   const st = useGame.getState().session(), goal = sim.goal();
   return {
     busy: sim.phase === 'SESSION_END_INVASION' || sim.phase === 'COOLDOWN', goal, hint: sim.hint, upgrade: goal?.type === 'build' && sim.facilities.get(goal.id).level > 0,
-    power: sim.phase === 'BOSS_BATTLE' ? Math.round((sim.encounter?.power ?? 1) * 40) / 40 : null,
+    // ボスの、のこりの元気。攻撃が当たって減った本物の値だけを見せる
+    power: sim.phase === 'BOSS_BATTLE' ? Math.ceil((1 - (sim.encounter?.power ?? 1)) * 100) / 100 : null, finale: !!sim.encounter?.finishing,
     left: st.kind === 'play' ? Math.round((st.left / st.total) * 120) / 120 : 0, warning: st.kind === 'play' && st.warning,
   };
 };
@@ -131,8 +133,10 @@ export function Hud({
     const id = setInterval(() => setV((o) => { const n = look(sim); return JSON.stringify(n) === JSON.stringify(o) ? o : n; }), 200);
     return () => clearInterval(id);
   }, [sim]);
-  const press = () => {
+  const press = (el: HTMLElement) => {
     const g = sim.doGoal();
+    // 連打しても、押すたびに手ごたえを返す
+    if (g?.type === 'attack' && !matchMedia('(prefers-reduced-motion: reduce)').matches) el.animate([{ transform: 'scale(.88)' }, { transform: 'scale(1.14)' }, { transform: 'scale(1)' }], { duration: 240 });
     if (g) {
       onGoalFocus?.(g);
       setV(look(sim));
@@ -155,11 +159,12 @@ export function Hud({
         </div>
       )}
       {v.power !== null && (
-        <div className="power" role="img" aria-label="みんなの ちから" data-testid="power"><i><b style={{ width: `${v.power * 100}%` }} /></i><span><Boss sleepy={v.power >= 1} /></span></div>
+        <div className="power" role="img" aria-label="かいじゅうの げんき" data-testid="power" data-left={v.power} data-mood={v.power > 0.55 ? 'strong' : v.power > 0.25 ? 'tired' : 'weak'}><span key={v.power}><Boss sleepy={v.power <= 0} /></span><i><u style={{ width: `${v.power * 100}%` }} /><b style={{ width: `${v.power * 100}%` }} /></i></div>
       )}
+      {v.finale && <div className="finale" aria-hidden data-testid="finale"><b>ひっさつわざ！</b></div>}
       {!v.busy && g && panel === 'none' && (
         <div className="hud bottom">
-          <button key={g.type} className={`btn big ${g.type} ${v.hint || g.type === 'boss' || g.type === 'cheer' ? 'pulse' : ''}`} data-testid="goal" data-goal={g.type} onClick={press}><GoalIcon g={g} /><span>{v.upgrade ? 'つよくする' : GOAL[g.type]}</span></button>
+          <button key={g.type} className={`btn big ${g.type} ${v.hint || g.type === 'boss' || g.type === 'attack' ? 'pulse' : ''}`} data-testid="goal" data-goal={g.type} onClick={(e) => press(e.currentTarget)}><GoalIcon g={g} /><span>{v.upgrade ? 'つよくする' : GOAL[g.type]}</span></button>
         </div>
       )}
       <FlyingCoins sim={sim} to={wallet} />

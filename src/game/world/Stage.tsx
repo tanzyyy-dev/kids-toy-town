@@ -24,7 +24,9 @@ export const view = {
   /** デバッグ・案内用のカメラ基準ターゲット（null は通常の街中心） */
   anchor: null as 'town' | 'build' | 'all' | null,
   /** 街へもどる、1回きりのカメラの動き。さわったら、その場でやめる */
-  glide: null as { t: number; x: number; z: number; zoom: number } | null,
+  glide: null as { t: number; x: number; z: number; zoom: number; toX: number; toZ: number; toZoom: number } | null,
+  /** 再戦の見せ場へ、こちらから寄せたままか。さわって動かしたら、もう動かさない */
+  auto: false,
   /** デバッグ用：時刻を固定する（0〜1） */
   fixedDay: null as number | null,
   /** デバッグ用：船の航路を線で見せる */
@@ -56,14 +58,27 @@ export function glideToTown() {
   const g = useGame.getState();
   if (g.focus) g.setFocus(null);
   view.anchor = null;
-  view.glide = { t: 0, x: view.focusX, z: view.focusZ, zoom: view.zoom };
+  glideTo(0, 0, 1);
   return true;
 }
-export const stopGlide = () => { view.glide = null; };
+function glideTo(toX: number, toZ: number, toZoom: number) { view.glide = { t: 0, x: view.focusX, z: view.focusZ, zoom: view.zoom, toX, toZ, toZoom }; }
+/** 再戦の見せ場。始まりに1回、ボスと車が入るところへ寄り、必殺技で少し引き、終わったら街へもどる */
+export function battleCamera(at: 'start' | 'finale' | 'end') {
+  if (at !== 'start' && !view.auto) return;
+  const g = useGame.getState(), { stand: [x, z], battle: { finale } } = MAP.boss;
+  if (g.focus) g.setFocus(null);
+  view.anchor = null;
+  if (at === 'end') { glideTo(0, 0, 1); view.auto = false; return; }
+  glideTo(x * 0.8, z * 0.8, at === 'start' ? 1.45 : finale.splash ? 1.15 : 1.2);
+  view.auto = true;
+}
+/** さわって動かし始めたら、こちらからはもう動かさない */
+export const stopGlide = () => { if (view.glide) view.auto = false; view.glide = null; };
+const takeOver = () => { stopGlide(); view.auto = false; };
 
 /** 街・建築現場・全体など、指定した場所へカメラを滑らかに寄せる（ゲームモードは変えない） */
 export function setCamMode(mode: CameraMode) {
-  stopGlide();
+  takeOver();
   view.zoom = 1;
   const bDef = view.buildDef;
   if (mode === 'build' && bDef) {
@@ -94,7 +109,7 @@ export function setCamMode(mode: CameraMode) {
 
 /** ワールド座標 (wx, wz) が画面の中央付近に見えるように滑らかに移動する */
 export function panToWorld(wx: number, wz: number, zoom?: number) {
-  stopGlide();
+  takeOver();
   view.panX = wx;
   view.panZ = wz;
   if (zoom !== undefined) view.zoom = clamp(zoom, 0.55, 3);
@@ -120,7 +135,7 @@ export function Lights({ shadows, buildDef }: { shadows: boolean; buildDef?: Bui
   const scene = useThree((s) => s.scene);
   const c = useMemo(() => ({
     day: new THREE.Color('#fff0d8'), dusk: new THREE.Color('#ffae7a'), night: new THREE.Color('#a9bcff'),
-    bgDay: new THREE.Color('#c9ebf7'), bgDusk: new THREE.Color('#ffd5bd'), bgNight: new THREE.Color('#7486c4'), dust: new THREE.Color('#d8cdc4'), battle: new THREE.Color('#cdbbe8'), party: new THREE.Color('#ffd9c2'), bg: new THREE.Color('#c9ebf7'),
+    bgDay: new THREE.Color('#c9ebf7'), bgDusk: new THREE.Color('#ffd5bd'), bgNight: new THREE.Color('#7486c4'), dust: new THREE.Color('#d8cdc4'), battle: new THREE.Color('#cdbbe8'), charge: new THREE.Color('#3b3f86'), party: new THREE.Color('#ffd9c2'), bg: new THREE.Color('#c9ebf7'),
   }), []);
   const table = useRef<THREE.Mesh>(null);
   const bKey = buildDef ? `${buildDef.site.offset[0]}:${buildDef.site.offset[1]}:${buildDef.site.tray.halfX}:${buildDef.site.tray.halfZ}` : 'none';
@@ -165,7 +180,7 @@ export function Lights({ shadows, buildDef }: { shadows: boolean; buildDef?: Bui
     return new THREE.MeshBasicMaterial({ map: t, toneMapped: false });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bKey, bounds]);
-  const look = useRef({ n: 0, dust: 0, battle: 0, party: 0, peace: 0 });
+  const look = useRef({ n: 0, dust: 0, battle: 0, party: 0, peace: 0, charge: 0 });
   useFrame((_, raw) => {
     // 昼と夜がめぐるのは、平和になってから。パレードは夕暮れの明かりの中を進む
     const dt = Math.min(raw, 0.1), L = look.current, ph = sim.phase, peace = ph === 'PEACEFUL';
@@ -184,7 +199,11 @@ export function Lights({ shadows, buildDef }: { shadows: boolean; buildDef?: Bui
     scene.environmentIntensity = lerp(0.62, 0.42, n);
     c.bg.copy(c.bgDay).lerp(c.bgDusk, dusk * 0.9).lerp(c.bgNight, clamp01(n * 1.8 - 0.8));
     c.bg.lerp(c.dust, L.dust * 0.85).lerp(c.battle, L.battle * 0.75).lerp(c.party, L.party * 0.4);
-    sun.current!.intensity *= 1 - L.dust * 0.2;
+    // 必殺技をためるあいだは、まわりを暗くして光を目立たせる
+    L.charge = damp(L.charge, sim.battle && sim.encounter!.finishing ? 1 : 0, 3.5, dt);
+    c.bg.lerp(c.charge, L.charge * 0.8);
+    const dim = 1 - L.charge * 0.5;
+    sun.current!.intensity *= (1 - L.dust * 0.2) * dim; sky.current!.intensity *= dim; scene.environmentIntensity *= dim;
     floor.color.copy(c.bg);
     (scene.background as THREE.Color | null)?.copy(c.bg);
   });
@@ -269,7 +288,7 @@ export function CameraRig() {
     if (gl) {
       gl.t = still ? 1 : Math.min(1, gl.t + dt / GLIDE_SEC);
       const u = smooth(gl.t);
-      view.panX = lerp(gl.x, 0, u); view.panZ = lerp(gl.z, 0, u); view.zoom = lerp(gl.zoom, 1, u);
+      view.panX = lerp(gl.x, gl.toX, u); view.panZ = lerp(gl.z, gl.toZ, u); view.zoom = lerp(gl.zoom, gl.toZoom, u);
       if (gl.t >= 1) view.glide = null;
     }
 
@@ -308,12 +327,12 @@ export function CameraRig() {
 }
 
 export function setZoom(z: number) {
-  stopGlide();
+  takeOver();
   const minZ = view.buildDef ? 0.52 : 0.75;
   view.zoom = clamp(z, minZ, 3);
   clampPan();
 }
-export function pan(dx: number, dz: number) { stopGlide(); view.panX += dx; view.panZ += dz; view.anchor = null; clampPan(); }
+export function pan(dx: number, dz: number) { takeOver(); view.panX += dx; view.panZ += dz; view.anchor = null; clampPan(); }
 function clampPan() {
   const bDef = view.buildDef;
   const minX = bDef ? Math.min(-TRAY.halfX, bDef.site.offset[0] - bDef.site.tray.halfX) : -TRAY.halfX;
