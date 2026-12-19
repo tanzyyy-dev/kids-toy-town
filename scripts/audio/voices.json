@@ -80,6 +80,12 @@
     "common/build-grow": { "text": "もっとおおきくしてみよう！", "say": "もっと大きくしてみよう！", "style": "bright", "seed": 12 },
     "common/build-stage2": { "text": "すごい！ こんなにおおきくなったよ！", "say": "すごい！こんなに大きくなったよ！", "style": "bright", "seed": 16 },
     "common/build-stage3": { "text": "だいかんせい！", "say": "大完成！", "style": "bright", "seed": 12 },
-    "common/build-together": { "text": "みんなでつくったね！", "say": "みんなで作ったね！", "style": "bright", "seed": 12 }
+    "common/build-together": { "text": "みんなでつくったね！", "say": "みんなで作ったね！", "style": "bright", "seed": 12 },
+    "alert/kotokoto": { "text": "たいへん！ ことことタウンに、かいじゅうがあらわれたよ！", "say": "たいへん！ことことタウンに、怪獣が現れたよ！", "style": "hero", "seed": 13 },
+    "alert/minato": { "text": "たいへん！ みなとタウンに、かいじゅうがあらわれたよ！", "say": "たいへん！みなとタウンに、怪獣が現れたよ！", "style": "hero", "seed": 13 },
+    "alert/sora": { "text": "たいへん！ そらタウンに、かいじゅうがあらわれたよ！", "say": "たいへん！そらタウンに、怪獣が現れたよ！", "style": "hero", "seed": 13 },
+    "alert/yama": { "text": "たいへん！ やまタウンに、かいじゅうがあらわれたよ！", "say": "たいへん！やまタウンに、怪獣が現れたよ！", "style": "hero", "seed": 13 },
+    "common/alert-wait": { "text": "みんなが、まっているよ！", "say": "みんなが、待っているよ！", "style": "bright", "seed": 13 },
+    "common/alert-go": { "text": "たすけにいこう！", "say": "助けに行こう！", "style": "hero", "seed": 13 }
   }
 }

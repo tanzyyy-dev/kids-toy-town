@@ -116,5 +116,5 @@ export const sora: MapDef = {
   tour: [0, 0, 15, 11],
   bgm: { town: 'sky', invasion: 'poppo', recovery: 'skywork', battle: 'battle', parade: 'airshow' },
   sfx: ['takeoff', 'landing', 'propeller', 'planetug', 'bigbird', 'flap', 'chirp', 'flyby', 'container', 'winch', 'bell'],
-  voice: { boss: 'sora/boss', reopen: 'sora/reopen', parade: 'sora/parade' },
+  voice: { boss: 'sora/boss', alert: 'alert/sora', reopen: 'sora/reopen', parade: 'sora/parade' },
 };

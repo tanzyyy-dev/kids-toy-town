@@ -64,7 +64,8 @@
     "bigboom": {"seconds": 4, "seeds": [841, 842, 843, 844], "prompt": "Huge epic cartoon explosion, deep massive boom with long rumbling tail and sparkling debris, superhero finishing move, game sound effect, no music, no speech"},
     "shockwave": {"seconds": 2, "seeds": [851, 852, 853, 854], "prompt": "Giant cartoon monster ground pound shockwave, deep whump with fast outward whoosh, game sound effect, no music, no speech"},
     "charge": {"seconds": 3, "seeds": [861, 862, 863, 864], "prompt": "Superhero energy charging up, rising synth whine growing brighter and stronger with sparkles, game power charge sound effect, no music, no speech"},
-    "finisher": {"seconds": 2, "seeds": [871, 872, 873, 874], "prompt": "Superhero special move launch, huge bright synth blast whoosh with brass stab, heroic game sound effect, no speech"}
+    "finisher": {"seconds": 2, "seeds": [871, 872, 873, 874], "prompt": "Superhero special move launch, huge bright synth blast whoosh with brass stab, heroic game sound effect, no speech"},
+    "alert": {"seconds": 3, "seeds": [891, 892, 893, 894, 895, 896], "prompt": "Superhero base emergency alert, bright round synth alarm alternating between two notes, high low high low, four quick beeps, playful kids TV show, friendly not scary, game sound effect, no speech"}
   },
   "bgm": {
     "town": {"seconds": 84, "bpm": 96, "seeds": [2026, 2027], "prompt": "Warm gentle instrumental background music for a miniature toy town. Soft marimba, ukulele, glockenspiel, light pizzicato strings, warm upright bass and soft brushes. Bright, calm, cozy, simple hummable melody, steady even dynamics, no vocals, no big intro or ending, loopable"},

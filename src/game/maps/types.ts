@@ -334,6 +334,8 @@ export interface MapDef {
 /** このマップだけの声（audio/voices.ts）。ほかの出来事には、共通の声を使う */
 export interface MapVoice {
   boss: VoiceId;
+  /** ほかのマップやTOPにいるときの、緊急連絡 */
+  alert: VoiceId;
   /** 直ったときに、特別な声を出す事件 */
   solved?: Partial<Record<IncidentKind, VoiceId>>;
   /** 滑走路や線路が直って、また動きだしたとき */

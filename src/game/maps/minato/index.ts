@@ -110,5 +110,5 @@ export const minato: MapDef = {
   tour: [0, 1, 15, 12],
   bgm: { town: 'port', invasion: 'tako', recovery: 'portwork', battle: 'battle', parade: 'portparade' },
   sfx: ['waves', 'shiphorn', 'shipengine', 'dock', 'winch', 'container', 'octopus', 'splashdown', 'gull', 'seal', 'bell'],
-  voice: { boss: 'minato/boss', depart: { ship: 'minato/ship' }, peace: 'minato/peace' },
+  voice: { boss: 'minato/boss', alert: 'alert/minato', depart: { ship: 'minato/ship' }, peace: 'minato/peace' },
 };

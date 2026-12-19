@@ -64,7 +64,8 @@
     "bigboom": { "seed": 843, "level": -14, "lowpass": 5000, "drive": 3, "fade": 0.9 },
     "shockwave": { "seed": 852, "level": -17, "lowpass": 5000, "drive": 2, "fade": 0.3 },
     "charge": { "seed": 862, "level": -18, "lowpass": 7000, "fade": 0.3 },
-    "finisher": { "seed": 873, "level": -16, "lowpass": 6500, "drive": 2, "fade": 0.3 }
+    "finisher": { "seed": 873, "level": -16, "lowpass": 6500, "drive": 2, "fade": 0.3 },
+    "alert": { "seed": 895, "level": -18, "lowpass": 6000, "fade": 0.3 }
   },
   "bgm": {"town": {"seed": 2026}, "parade": {"seed": 4027}, "invasion": {"seed": 5027}, "recovery": {"seed": 6027}, "battle": {"seed": 7126}, "top": {"seed": 8026}, "port": {"seed": 9027}, "tako": {"seed": 9127}, "portwork": {"seed": 9226}, "portparade": {"seed": 9327}, "sky": {"seed": 9426}, "poppo": {"seed": 9526}, "skywork": {"seed": 9626}, "airshow": {"seed": 9727}, "mountain": {"seed": 9826}, "gorori": {"seed": 9926}, "railwork": {"seed": 10027}, "railparade": {"seed": 10127}}
 }
