@@ -4,7 +4,7 @@ import { groundY, nodeDef } from './config/layout';
 import { VEHICLE_SPECS } from './config/vehicles';
 import { canGo, resumePhase, type Phase } from './core/phase';
 import { MAP } from './maps';
-import type { IncidentKind, Mood, Prankster, PropKind } from './maps/types';
+import type { IncidentKind, IncidentOn, Mood, Prankster, PropKind } from './maps/types';
 import type { SfxName } from '../audio/names';
 import type { Aircraft } from './systems/air/aircraft';
 import { AirSystem, type AirBlock, type AirNews } from './systems/air/air';
@@ -41,7 +41,20 @@ export type SimEvent =
   /** 施設の画面を開いてほしい */
   | { type: 'facility'; id: string }
   /** 場面の切り替え。画面が隠れているあいだに、街を並べ替える */
-  | { type: 'wipe' };
+  | { type: 'wipe' }
+  /** 声で伝えられる出来事。声にするかどうかは、受け手が決める */
+  | { type: 'news'; news: News };
+export type News =
+  | { what: 'solved'; kind: IncidentKind; on: IncidentOn; person: boolean }
+  /** おてつだいの仕事が来た */
+  | { what: 'job' }
+  /** 滑走路や線路が直って、最初の1つが動きだした */
+  | { what: 'reopen' }
+  | { what: 'surrender' }
+  /** 働く車や船の出動。by は施設の番号か、船なら ship */
+  | { what: 'depart'; by: string }
+  /** 施設ができあがった。cars は、道を走る車が加わったか */
+  | { what: 'built'; level: number; cars: boolean };
 
 /** 保存データとのやりとり。シミュレーションは、保存のしかたを知らない。 */
 export interface GameBridge {
@@ -171,6 +184,7 @@ export class ToyTownSim {
         else if (u.ship) { this.sfx('shiphorn', u.ship.spec.pitch, 0.45); this.sfx('shipengine', u.ship.spec.pitch, 0.3); this.fx('water', u.ship.x, 0, u.ship.z, 6); }
         else if (u.rail) { this.sfx(f.def.call.name, f.def.call.rate, 0.35); this.sfx('engine', 1, 0.4); }
         else this.sfx(f.def.call.name, f.def.call.rate, 0.45);
+        if (u.ship || u.v) this.news({ what: 'depart', by: u.ship ? 'ship' : u.facility });
       },
       avoid: () => this.avoidLanes(),
       prop: (i) => this.propOf(i),
@@ -188,6 +202,7 @@ export class ToyTownSim {
       this.fx('confetti', f.def.x, 3.5, f.def.z, 30); this.fx('star', f.def.x, 2.5, f.def.z, 14);
       for (const p of this.people.list) if (p.state === 'idle' && !p.task) this.people.cheer(p);
       this.emit({ type: 'structure' });
+      this.news({ what: 'built', level: f.level, cars: !!f.def.levels[f.level - 1]?.units.length });
     };
 
     this.stats = { ...start.stats };
@@ -207,6 +222,7 @@ export class ToyTownSim {
 
   on(fn: (e: SimEvent) => void) { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; }
   private emit(e: SimEvent) { for (const l of this.listeners) l(e); }
+  private news(news: News) { this.emit({ type: 'news', news }); }
   private sfx(name: SfxName, rate = 1, volume = 1) { this.emit({ type: 'sfx', name, rate, volume }); }
   private fx(kind: FxKind, x: number, y: number, z: number, n: number, tx?: number, tz?: number) { this.emit({ type: 'fx', kind, x, y: y + groundY(x, z), z, n, tx, tz }); }
   get mood(): Mood {
@@ -676,6 +692,7 @@ export class ToyTownSim {
     const paid = this.bridge.reward(i.id, i.def.reward);
     if (paid) this.emit({ type: 'reward', amount: paid, x, y: i.y + 2, z });
     this.encounter?.solved();
+    this.news({ what: 'solved', kind: i.kind, on: i.def.on, person: !!i.def.person });
   }
 
   // ───────── おてつだい ─────────
@@ -689,8 +706,9 @@ export class ToyTownSim {
     }
     this.jobIn -= dt;
     if (this.jobIn > 0) return;
-    const n = this.jobNext++ % this.jobs.length;
-    this.jobIn = this.raise(MAP.jobs[n]!.kind, this.jobs[n]!.after < 0.02 ? String(n) : undefined) ? 0 : 5;
+    const n = this.jobNext++ % this.jobs.length, job = this.raise(MAP.jobs[n]!.kind, this.jobs[n]!.after < 0.02 ? String(n) : undefined);
+    this.jobIn = job ? 0 : 5;
+    if (job) this.news({ what: 'job' });
   }
   private restJob() { this.jobIn = this.rng.in(BALANCE.peace.job.every); this.bridge.save({ jobIn: Math.ceil(this.jobIn) }); }
   private updateJobs(dt: number) {
@@ -745,6 +763,7 @@ export class ToyTownSim {
     this.fx('confetti', p.x, 4, p.z, 30); this.fx('star', p.x, 2.6, p.z, 12); this.fx('puff', p.x, 2.4, p.z, 6);
     for (const t of this.railway!.trains) t.hop = 1;
     for (const q of this.people.list) if (q.state === 'idle' && !q.task) this.people.cheer(q);
+    this.news({ what: 'reopen' });
   }
 
   // ───────── 空港 ─────────
@@ -777,6 +796,7 @@ export class ToyTownSim {
     this.sfx('cheer', 1.05, 0.8); this.sfx('rescue', 1.2, 0.6);
     this.fx('confetti', a.x, 4, a.z, 30); this.fx('star', a.x - 4, 2, a.z, 12);
     for (const p of this.people.list) if (p.state === 'idle' && !p.task) this.people.cheer(p);
+    this.news({ what: 'reopen' });
   }
   /** ボスの足音。空を飛んでいるあいだは、羽ばたきの音だけ */
   private footstep(b: Boss, quake: number, rate = 1) {
@@ -914,7 +934,7 @@ export class ToyTownSim {
       roar: () => { this.sfx(MAP.boss.voice, 1, 0.9); if (MAP.boss.beat) this.sfx(MAP.boss.beat, 1, 0.9); this.quake = 0.5; },
       step: (b) => this.footstep(b, 0.35),
       wave: (n) => this.wave(n),
-      surrender: () => { this.sfx('surrender'); this.sfx('cheer', 1, 0.8); const b = this.encounter!.boss; this.fx('star', b.x, 7, b.z, 20); this.goalNow = null; for (const p of this.people.list) if (!p.task) this.people.cheer(p); },
+      surrender: () => { this.news({ what: 'surrender' }); this.sfx('surrender'); this.sfx('cheer', 1, 0.8); const b = this.encounter!.boss; this.fx('star', b.x, 7, b.z, 20); this.goalNow = null; for (const p of this.people.list) if (!p.task) this.people.cheer(p); },
       done: () => { this.encounter = null; this.startParade(); },
     });
   }

@@ -100,4 +100,5 @@ export const kotokoto: MapDef = {
   tour: [0, 0, 13, 10],
   bgm: { town: 'town', invasion: 'invasion', recovery: 'recovery', battle: 'battle', parade: 'parade' },
   sfx: ['train', 'duck'],
+  voice: { boss: 'kotokoto/boss', depart: { fire: 'kotokoto/fire' }, peace: 'kotokoto/peace' },
 };

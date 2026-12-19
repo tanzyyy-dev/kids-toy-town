@@ -1,11 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { audio } from '../audio/engine';
+import { audio, voice } from '../audio/engine';
 import { clock } from '../game/core/clock';
 import type { ToyTownSim } from '../game/sim';
 import { useGame } from '../game/state/store';
 import { SAVE_KEY } from '../persistence/save';
 import { OtherTab } from '../ui/Rest';
-import { Cover, Top } from '../ui/Top';
+import { Cover, goodNight, Top } from '../ui/Top';
 import { useOnlyTab } from './onlyTab';
 
 /** 3Dの部分は、最初のマップを選ぶまで読まない。TOPをすぐに出すため */
@@ -31,7 +31,7 @@ function Game() {
     if (!now.current) return;
     if (save) now.current.suspend();
     now.current = null;
-    audio.leave();
+    voice.enter(null); audio.leave();
     const g = useGame.getState(); g.setPanel('none'); g.setFocus(null);
     setSim(null);
   }, []);
@@ -42,15 +42,16 @@ function Game() {
     if (g.session().kind === 'rest') return;
     busy.current = true; since.current = performance.now();
     audio.play('engine', 1.1, 0.6); audio.setTrack(null);
+    voice.enter('town'); voice.say('common/go');
     setCover({ to: id, out: false });
     try {
       const [{ open }] = await Promise.all([town().then(() => import('./enter')), wait(COVER_IN)]);
       // 乱数の種は、デバッグ時だけURLで固定できる（?seed=1）
       // 読んでいるあいだにほかのタブへ譲っていたら、選んだマップを保存しない
       const s = await open(id, () => alive.current, Number(param('seed')) || undefined);
-      if (!s) { busy.current = false; setCover(null); return; }
+      if (!s) { busy.current = false; setCover(null); voice.enter('top'); return; }
       now.current = s; setSim(s);
-    } catch { busy.current = false; setCover(null); audio.setTrack('top'); }
+    } catch { busy.current = false; setCover(null); audio.setTrack('top'); voice.enter('top'); }
   }, []);
   const onReady = useCallback(async () => {
     await wait(Math.max(0, COVER_MIN - (performance.now() - since.current)));
@@ -69,7 +70,7 @@ function Game() {
     await wait(COVER_OUT);
     setCover(null); busy.current = false;
   }, [leave]);
-  const onEnd = useCallback(() => { audio.play('rest'); leave(false); }, [leave]);
+  const onEnd = useCallback(() => { leave(false); audio.play('rest'); goodNight(); }, [leave]);
 
   // 幕が動いているあいだは待つ。次の確認（0.5秒後）で、もう一度呼ばれる
   const onStale = useCallback(() => { if (!busy.current) leave(false); }, [leave]);
@@ -90,10 +91,10 @@ function Game() {
 export function App() {
   const sound = useGame((s) => s.save.sound);
   const tab = useOnlyTab();
-  useEffect(() => { audio.apply(sound); }, [sound]);
+  useEffect(() => { audio.apply(sound); if (sound.muted || !sound.voice) voice.clear(); }, [sound]);
   useEffect(() => {
     if (__DEBUG_TOOLS__) Object.assign(window, { __game: useGame, __clock: clock });
-    const visible = () => audio.setHidden(document.hidden), unlock = () => audio.unlock();
+    const visible = () => { if (document.hidden) voice.clear(); audio.setHidden(document.hidden); }, unlock = () => { audio.unlock(); voice.touched(); };
     const changed = (e: StorageEvent) => { if (e.key === SAVE_KEY || e.key === null) useGame.getState().refresh(); };
     document.addEventListener('visibilitychange', visible);
     window.addEventListener('pointerdown', unlock); window.addEventListener('keydown', unlock); window.addEventListener('storage', changed);
@@ -102,7 +103,7 @@ export function App() {
       window.removeEventListener('pointerdown', unlock); window.removeEventListener('keydown', unlock); window.removeEventListener('storage', changed);
     };
   }, []);
-  useEffect(() => { if (tab.state === 'other') { audio.setTrack(null); document.getElementById('boot')?.classList.add('done'); } }, [tab.state]);
+  useEffect(() => { if (tab.state === 'other') { voice.enter(null); audio.setTrack(null); document.getElementById('boot')?.classList.add('done'); } }, [tab.state]);
   if (tab.state === 'wait') return null;
   return tab.state === 'other' ? <OtherTab onTake={() => { useGame.getState().refresh(); tab.take(); }} /> : <Game />;
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { audio } from '../audio/engine';
+import { audio, voice } from '../audio/engine';
 import { useGame } from '../game/state/store';
-import { Close, Horn, Music } from './icons';
+import { Close, Horn, Music, Talk } from './icons';
 
 const HOLD_MS = 3000;
 /** まちがえて消さないように、3秒間おし続けたときだけ実行する */
@@ -31,12 +31,13 @@ export function Settings() {
       <button className="btn round close" aria-label="とじる" onClick={() => { audio.play('tap'); setPanel('none'); }}><Close /></button>
       <label className="slider"><Music /><span>おんがく</span><input type="range" min="0" max="1" step="0.1" value={sound.bgm} data-testid="bgm" onChange={(e) => setSound({ bgm: Number(e.target.value), muted: false })} /></label>
       <label className="slider"><Horn /><span>おと</span><input type="range" min="0" max="1" step="0.1" value={sound.se} data-testid="se" onChange={(e) => setSound({ se: Number(e.target.value), muted: false })} onPointerUp={() => audio.play('horn')} /></label>
+      <label className="slider"><Talk /><span>こえ</span><input type="range" min="0" max="1" step="0.1" value={sound.voice} data-testid="voice" onChange={(e) => setSound({ voice: Number(e.target.value), muted: false })} onPointerUp={() => voice.say('common/yatta', { any: true })} /></label>
       <details>
         <summary>おうちの かたへ</summary>
         <p>こわれた街や港を、街の人と、働く車や船で直していく遊びです。「ことことタウン」と「みなとタウン」は、どちらから遊んでもかまいません。途中で移っても、それぞれの続きから遊べます。困っている人や、こわれた物を押すと、だれかが助けに行きます。連打や早押しは必要ありません。</p>
         <p>1回に遊べるのは30分です。どちらのマップで遊んでも、時間は合わせて30分です。後半は時計がボスの顔に変わり、30分たつと、1時間のお休みに入ります。お休みの後も、コインと施設は残ります。</p>
         <p>広告・課金・通信によるデータ収集はありません。記録はこの端末の中だけに保存されます。コインは1日1回、自動でもらえます。</p>
-        <p>音楽は ACE Music v1 Flash、効果音は Stable Audio 3 で生成しました。</p>
+        <p>音楽は ACE Music v1 Flash、効果音は Stable Audio 3、声は Irodori-TTS v5 で生成しました。声は実在の人のものではありません。「こえ」を左のはしまで動かすと、声だけを止められます。</p>
         <HoldToReset />
       </details>
     </section>

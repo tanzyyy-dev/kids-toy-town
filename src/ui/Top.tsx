@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { audio } from '../audio/engine';
+import { audio, voice } from '../audio/engine';
 import { BALANCE } from '../game/config/balance';
 import { MAPS } from '../game/maps';
 import { useGame } from '../game/state/store';
@@ -39,12 +39,17 @@ function useDioramas(busy: boolean) {
   return pics;
 }
 
+/** 休憩に入ったとき、1回だけ言うあいさつ */
+export function goodNight() { voice.enter('rest'); voice.say('common/rest'); voice.say('common/later'); }
+/** 15分が過ぎた合図。気づくのが遅れて、残りが「15分」と言えなくなっていたら、言わない */
+export const sayWarning = (left: number) => { if (left > 13.5 * 60_000) voice.say('common/warn'); };
+
 /** はじめの画面。おもちゃ屋さんの棚から、今日の箱を選ぶ。30分の時計は、最初の箱を選ぶまで始まらない */
 export function Top({ onPick, busy }: { onPick: (id: string) => void; busy: boolean }) {
   const status = useSession(), coins = useGame((s) => s.save.coins), maps = useGame((s) => s.save.maps), panel = useGame((s) => s.panel), shown = useCounting(coins), pics = useDioramas(busy);
   useEffect(() => {
     // TOPにいるあいだに30分が過ぎたときも、最後に遊んだマップだけに終わりを反映する
-    const check = () => { if (document.hidden) return; const g = useGame.getState(), s = g.session(); g.endSession(); if (s.kind === 'play' && s.warning && !g.save.session?.warned) g.markWarned(); if (s.kind !== 'rest') g.checkDaily(); };
+    const check = () => { if (document.hidden) return; const g = useGame.getState(), s = g.session(); if (g.endSession() && g.session().kind === 'rest') goodNight(); if (s.kind === 'play' && s.warning && !g.save.session?.warned) { g.markWarned(); sayWarning(s.left); } if (s.kind !== 'rest') g.checkDaily(); };
     check();
     const id = setInterval(check, 1000);
     document.getElementById('boot')?.classList.add('done');
@@ -52,7 +57,16 @@ export function Top({ onPick, busy }: { onPick: (id: string) => void; busy: bool
     return () => clearInterval(id);
   }, []);
   const rest = status.kind === 'rest';
+  const over = status.kind === 'over';
   useEffect(() => { audio.setTrack(rest ? null : 'top'); }, [rest]);
+  useEffect(() => {
+    // カードを押して、もう出発している
+    if (voice.scene === 'town') return;
+    voice.enter(rest ? 'rest' : 'top');
+    if (rest) return;
+    // 街から戻ってきたときは、すぐに聞く。開いたばかりと休憩明けは、画面に触るまで黙っている
+    if (over || (!voice.say('common/ask') && !voice.now)) voice.greet(over ? ['common/welcome', 'common/ask'] : ['common/ask']);
+  }, [rest, over]);
   if (rest) return <Rest status={status} />;
   return (
     <main className="top" data-testid="top">

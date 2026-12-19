@@ -14,7 +14,7 @@ const saveOf = (g: ReturnType<typeof newGame>) => g.store.getState().save;
 /** 遊びかけの記録。復興の途中で、コインと施設がある */
 function begun() {
   const g = newGame(); g.sim.debugPhase('DEVASTATED'); step(g, 1);
-  g.store.getState().mutate((s) => ({ ...s, coins: 345, sound: { muted: true, bgm: 0.2, se: 0.3 }, maps: { ...s.maps, kotokoto: { ...s.maps.kotokoto!, facilities: { fire: 2 }, bossWins: 2 } } }));
+  g.store.getState().mutate((s) => ({ ...s, coins: 345, sound: { muted: true, bgm: 0.2, se: 0.3, voice: 0.4 }, maps: { ...s.maps, kotokoto: { ...s.maps.kotokoto!, facilities: { fire: 2 }, bossWins: 2 } } }));
   g.reload(); return g;
 }
 

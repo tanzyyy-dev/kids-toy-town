@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { audio } from '../audio/engine';
+import { audio, voice } from '../audio/engine';
+import { TownVoice } from '../audio/townVoice';
 import { buyFacility, endSessionIfDue, isStale } from '../game/core/bind';
 import { facilityDef, MAP } from '../game/maps';
 import type { ToyTownSim } from '../game/sim';
@@ -8,6 +9,7 @@ import { GameCanvas } from '../game/world/GameCanvas';
 import { Hud } from '../ui/Hud';
 import { Boss } from '../ui/icons';
 import { Settings } from '../ui/Settings';
+import { sayWarning } from '../ui/Top';
 
 const FacilityPanel = lazy(() => import('../ui/FacilityPanel'));
 const closePanels = () => { if (useGame.getState().panel !== 'none') useGame.getState().setPanel('none'); };
@@ -21,9 +23,13 @@ export default function Town({ sim, covered, onEnd, onStale, onMap, onReady: rea
   const [notice, setNotice] = useState(false);
 
   useEffect(() => {
-    audio.enter(MAP.sfx);
+    audio.enter(MAP.sfx, MAP.id);
     audio.setTrack(MAP.bgm[sim.mood]);
-    return sim.on((e) => {
+    const guide = new TownVoice(sim, MAP.voice, (id, o) => voice.say(id, o), () => voice.forget());
+    guide.opened();
+    const id = setInterval(() => { if (!document.hidden) guide.look(useGame.getState().panel !== 'none'); }, 500);
+    const off = sim.on((e) => {
+      guide.event(e);
       if (e.type === 'sfx') audio.play(e.name, e.rate, e.volume);
       else if (e.type === 'mood') audio.setTrack(MAP.bgm[e.mood]);
       else if (e.type === 'wipe') setWipe((n) => n + 1);
@@ -34,6 +40,7 @@ export default function Town({ sim, covered, onEnd, onStale, onMap, onReady: rea
         if (e.phase === 'DEVASTATED') { const g = sim.goal(); if (g) look(g.x, g.z, 3.2, 1.7); }
       }
     });
+    return () => { clearInterval(id); off(); };
   }, [sim]);
 
   // 途中の作業は、ページが隠れるときにも保存しておく
@@ -54,7 +61,7 @@ export default function Town({ sim, covered, onEnd, onStale, onMap, onReady: rea
       if (endSessionIfDue(useGame, sim)) { closePanels(); g.setFocus(null); setNotice(false); return; }
       g.checkDaily();
       const st = g.session();
-      if (st.kind === 'play' && st.warning && !g.save.session?.warned) { g.markWarned(); setNotice(true); timer = window.setTimeout(() => setNotice(false), 6000); }
+      if (st.kind === 'play' && st.warning && !g.save.session?.warned) { g.markWarned(); sayWarning(st.left); setNotice(true); timer = window.setTimeout(() => setNotice(false), 6000); }
     };
     check();
     const id = setInterval(check, 500);

@@ -86,6 +86,8 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
 
 .settings { top: calc(88px + env(safe-area-inset-top)); right: calc(16px + env(safe-area-inset-right)); width: min(350px, calc(100vw - 32px)); padding: 24px 20px 18px; display: grid; gap: 16px; max-height: calc(100dvh - 110px); }
 .settings .close { top: -16px; }
+/* 説明が長いので、つまみは残したまま、ここだけを送れるようにする */
+.settings details[open] { max-height: calc(100dvh - 346px - env(safe-area-inset-top)); padding-bottom: 4px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
 .slider { display: grid; grid-template-columns: 36px 76px 1fr; gap: 10px; align-items: center; font-weight: 800; height: 48px; } .slider .ico { width: 34px; height: 34px; }
 input[type='range'] { appearance: none; width: 100%; height: 48px; background: none; margin: 0; cursor: pointer; }
 input[type='range']::-webkit-slider-runnable-track { height: 18px; border-radius: 9px; background: #cfe7f1; }
@@ -114,7 +116,7 @@ details { font-size: 13px; line-height: 1.7; overflow: auto; } summary { cursor:
 @media (max-height: 500px) {
   .round, .clock { width: 50px; height: 50px; } .round { padding: 10px; } .coins { height: 50px; font-size: 23px; } .coins .ico { width: 38px; height: 38px; } .clock > span { inset: 9px; }
   .big, .big.boss, .big.cheer { height: 66px; font-size: 17px; } .big .ico, .big.boss .ico, .big.cheer .ico { width: 48px; height: 48px; } .gift, .notice { top: 66px; } .power { top: 12px; width: 240px; }
-  .facility { padding: 10px; bottom: 10px; width: min(680px, calc(100vw - 28px)); margin-left: calc(min(680px, 100vw - 28px) / -2); } .compare img { width: auto; height: 140px; } .pic { height: 72px; } .pic img { width: 82px; } .settings { top: 68px; max-height: calc(100dvh - 84px); padding: 14px 16px; gap: 6px; overflow: visible; }
+  .facility { padding: 10px; bottom: 10px; width: min(680px, calc(100vw - 28px)); margin-left: calc(min(680px, 100vw - 28px) / -2); } .compare img { width: auto; height: 140px; } .pic { height: 72px; } .pic img { width: 82px; } .settings { top: 68px; max-height: calc(100dvh - 84px); padding: 14px 16px; gap: 6px; overflow: visible; } .settings details[open] { max-height: calc(100dvh - 282px); }
   .top { padding-top: 10px; gap: 6px; padding-bottom: 8px; } .ask { font-size: 15px; } .logo span { width: 36px; font-size: 23px; } .top .label { min-height: 48px; font-size: clamp(13px, 1.9vw, 18px); gap: 6px; } .toybox { width: min(calc((92vw - (var(--n) - 1) * 14px) / var(--n)), 62vh); padding: 8px 8px 0; } .map-button { width: 54px; height: 54px; } .naps { display: none; }
   .rest-card { top: 10px; padding: 12px 18px; gap: 4px; } .rest-card h1 { font-size: 18px; } .rest-card h1 br { display: none; } .dial { width: 74px; } .play { min-height: 64px; }
 }

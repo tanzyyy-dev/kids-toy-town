@@ -118,4 +118,5 @@ export const yama: MapDef = {
   tour: [2, 0, 15, 11],
   bgm: { town: 'mountain', invasion: 'gorori', recovery: 'railwork', battle: 'battle', parade: 'railparade' },
   sfx: ['train', 'railrun', 'crossing', 'ropeway', 'rockfall', 'gorilla', 'drumming', 'stomp', 'bell'],
+  voice: { boss: 'yama/boss', solved: { ropeway: 'yama/ropeway' }, reopen: 'yama/reopen', parade: 'yama/parade' },
 };

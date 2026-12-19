@@ -1,5 +1,6 @@
 import type { Track } from '../../audio/engine';
 import type { SfxName } from '../../audio/names';
+import type { VoiceId } from '../../audio/voices';
 import type { AircraftKind, RailKind, ShipKind, TrainKind, VehicleKind } from '../config/vehicles';
 
 /** マップを1つ足すのに必要なデータの型。処理は共通、数字と配置だけをマップが持つ。 */
@@ -318,5 +319,18 @@ export interface MapDef {
   /** 場面ごとの曲と、このマップだけで使う効果音 */
   bgm: Record<Mood, Track>;
   sfx: readonly SfxName[];
+  voice: MapVoice;
+}
+/** このマップだけの声（audio/voices.ts）。ほかの出来事には、共通の声を使う */
+export interface MapVoice {
+  boss: VoiceId;
+  /** 直ったときに、特別な声を出す事件 */
+  solved?: Partial<Record<IncidentKind, VoiceId>>;
+  /** 滑走路や線路が直って、また動きだしたとき */
+  reopen?: VoiceId;
+  /** 出動のとき。施設の番号か、船なら ship */
+  depart?: Record<string, VoiceId>;
+  /** なければ、共通の声 */
+  parade?: VoiceId; peace?: VoiceId;
 }
 export type Mood = 'town' | 'invasion' | 'recovery' | 'battle' | 'parade';

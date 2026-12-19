@@ -10,7 +10,7 @@ export const SAVE_KEY = 'kotokoto-town:save';
 export const backupKey = (version: number) => `kotokoto-town:save-v${Math.max(1, version)}`;
 export const SAVE_VERSION = 3;
 
-export interface SoundSettings { muted: boolean; bgm: number; se: number }
+export interface SoundSettings { muted: boolean; bgm: number; se: number; /** 音声ガイド。0 なら話さない */ voice: number }
 /** マップごとの進み具合 */
 export interface MapSave {
   /** 選んで遊んだことがある */
@@ -56,7 +56,7 @@ export const defaultMapSave = (): MapSave => ({
   stats: { rescued: 0, repaired: 0, built: 0 },
 });
 export const defaultSave = (): SaveData => ({
-  version: SAVE_VERSION, coins: 0, lastGrant: null, sound: { muted: false, bgm: 0.6, se: 0.8 },
+  version: SAVE_VERSION, coins: 0, lastGrant: null, sound: { muted: false, bgm: 0.6, se: 0.8, voice: 0.9 },
   mapId: DEFAULT_MAP, maps: Object.fromEntries(Object.keys(MAPS).map((id) => [id, defaultMapSave()])), session: null,
 });
 export const mapOf = (s: SaveData): MapSave => s.maps[s.mapId]!;
@@ -94,7 +94,7 @@ export function parseSave(raw: string | null): SaveData {
     ...base,
     coins: coinsOk ? Math.floor(d.coins as number) : lastGrant ? BALANCE.economy.initialCoins : 0,
     lastGrant,
-    sound: { muted: sound.muted === true, bgm: volume(sound.bgm, base.sound.bgm), se: volume(sound.se, base.sound.se) },
+    sound: { muted: sound.muted === true, bgm: volume(sound.bgm, base.sound.bgm), se: volume(sound.se, base.sound.se), voice: volume(sound.voice, base.sound.voice) },
   };
   if (count(d.version) < 2) {
     const m = migrateUpgrades(d.upgrades);
