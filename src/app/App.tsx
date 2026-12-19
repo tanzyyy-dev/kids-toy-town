@@ -23,7 +23,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
  */
 function Game() {
   const [sim, setSim] = useState<ToyTownSim | null>(null);
-  const [cover, setCover] = useState<{ to: string | null; out: boolean } | null>(null);
+  const [cover, setCover] = useState<{ to: string | null; out: boolean; /** 街から街へ、TOPを通らずに移る */ direct?: boolean } | null>(null);
   const now = useRef<ToyTownSim | null>(null), busy = useRef(false), since = useRef(0), alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
@@ -35,24 +35,28 @@ function Game() {
     const g = useGame.getState(); g.setPanel('none'); g.setFocus(null);
     setSim(null);
   }, []);
-  const go = useCallback(async (id: string) => {
+  /** マップへ行く。街にいるなら、幕のうしろでしまってから。help は、緊急ニュースから助けに行くとき */
+  const go = useCallback(async (id: string, help = false) => {
     if (busy.current) return;
-    const g = useGame.getState();
-    g.endSession();
+    const g = useGame.getState(), direct = !!now.current;
+    // 街にいるあいだの時間切れは、その街の終わりの演出に任せる
+    if (direct) { if (g.session().kind !== 'play') return; } else g.endSession();
     if (g.session().kind === 'rest') return;
     busy.current = true; since.current = performance.now();
-    audio.play('engine', 1.1, 0.6); audio.setTrack(null);
-    voice.enter('town'); voice.say('common/go');
-    setCover({ to: id, out: false });
+    const depart = () => { audio.play('engine', 1.1, 0.6); audio.setTrack(null); voice.enter('town'); voice.say(help ? 'common/alert-go' : 'common/go'); };
+    if (!direct) { if (help) voice.clear(); depart(); }
+    setCover({ to: id, out: false, direct });
     try {
       const [{ open }] = await Promise.all([town().then(() => import('./enter')), wait(COVER_IN)]);
+      if (direct) { leave(true); depart(); await wait(60); }
       // 乱数の種は、デバッグ時だけURLで固定できる（?seed=1）
       // 読んでいるあいだにほかのタブへ譲っていたら、選んだマップを保存しない
       const s = await open(id, () => alive.current, Number(param('seed')) || undefined);
       if (!s) { busy.current = false; setCover(null); voice.enter('top'); return; }
       now.current = s; setSim(s);
     } catch { busy.current = false; setCover(null); audio.setTrack('top'); voice.enter('top'); }
-  }, []);
+  }, [leave]);
+  const onHelp = useCallback((id: string) => void go(id, true), [go]);
   const onReady = useCallback(async () => {
     await wait(Math.max(0, COVER_MIN - (performance.now() - since.current)));
     setCover((c) => c && { ...c, out: true });
@@ -83,9 +87,9 @@ function Game() {
     <>
       {sim ? (
         <Suspense fallback={null}>
-          <Town key={sim.uid} sim={sim} covered={!!cover} onEnd={onEnd} onStale={onStale} onMap={onMap} onReady={onReady} />
+          <Town key={sim.uid} sim={sim} covered={!!cover} onEnd={onEnd} onStale={onStale} onMap={onMap} onHelp={onHelp} onReady={onReady} />
         </Suspense>
-      ) : (
+      ) : cover?.direct ? null : (
         <Top onPick={go} busy={!!cover} />
       )}
       {DebugPanel && <Suspense fallback={null}><DebugPanel sim={sim} tools={{ busy: !!cover, go: jump, leave }} /></Suspense>}

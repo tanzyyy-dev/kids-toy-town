@@ -3,9 +3,9 @@ import { audio } from '../audio/engine';
 import { MAP } from '../game/maps';
 import type { MarkerIcon } from '../game/maps/types';
 import type { Goal, ToyTownSim } from '../game/sim';
-import { useGame } from '../game/state/store';
+import { callingElsewhere, useGame } from '../game/state/store';
 import { toScreen } from '../game/world/Stage';
-import { Anchor, Bag, Boss, Coin, Drop, Gear, Gondola, Help, House, MapIcon, Parcel, Party, Paw, Plane, Plant, Rock, Signal, Speaker, Tower, Train, Wrench, Zap, ZapBig } from './icons';
+import { Anchor, Bag, Boss, Coin, Drop, Gear, Gondola, Help, House, MapIcon, Parcel, Party, Paw, Plane, Plant, Rock, Signal, Siren, Speaker, Tower, Train, Wrench, Zap, ZapBig } from './icons';
 
 /** コインの数字を、ぱらぱらとめくるように増減させる */
 export function useCounting(value: number) {
@@ -125,6 +125,7 @@ export function Hud({
 }) {
   const coins = useGame((s) => s.save.coins);
   const panel = useGame((s) => s.panel);
+  const calling = useGame((s) => callingElsewhere(s.save, MAP.id));
   const shown = useCounting(coins);
   const wallet = useRef<HTMLDivElement>(null);
   const [v, setV] = useState(() => look(sim));
@@ -155,7 +156,7 @@ export function Hud({
       </div>
       {!v.busy && panel !== 'facility' && (
         <div className="hud bottom-left">
-          <button className="btn round map-button" aria-label="マップを えらぶ" data-testid="to-top" onClick={() => { audio.play('tap'); onMap(); }}><MapIcon /></button>
+          <button className="btn round map-button" aria-label="マップを えらぶ" data-testid="to-top" onClick={() => { audio.play('tap'); onMap(); }}><MapIcon />{calling && <i className="sos" data-testid="sos"><Siren /></i>}</button>
         </div>
       )}
       {v.power !== null && (

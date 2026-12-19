@@ -3,7 +3,7 @@ import { audio, voice } from '../audio/engine';
 import { BATTLE_SFX } from '../audio/names';
 import { TownVoice } from '../audio/townVoice';
 import { worksForMap } from '../game/build';
-import { isBuildUnlocked, workSaveOf } from '../game/build/logic';
+import { hasClearedBaseTowns, isBuildUnlocked, workSaveOf } from '../game/build/logic';
 import { BuildSiteSim } from '../game/build/sim';
 import { buyFacility, endSessionIfDue, isStale } from '../game/core/bind';
 import { facilityDef, MAP } from '../game/maps';
@@ -17,6 +17,7 @@ import { Hud } from '../ui/Hud';
 import { Blocks, Boss, Star } from '../ui/icons';
 import { Settings } from '../ui/Settings';
 import { sayWarning } from '../ui/Top';
+import { WorldNews } from '../ui/WorldNews';
 
 const FacilityPanel = lazy(() => import('../ui/FacilityPanel'));
 const closePanels = () => { if (useGame.getState().panel !== 'none') useGame.getState().setPanel('none'); };
@@ -28,10 +29,11 @@ const isBossPhase = (p: ToyTownSim['phase']) =>
  * 遊んでいるあいだの画面。街も建築現場もひとつの遊び場として扱い、カメラモードを持たない。
  * - 建築パネルの開閉状態と、ゲーム進行状態（HUD/ボス/BGM）を完全に分離する。
  */
-export default function Town({ sim, covered, onEnd, onStale, onMap, onReady: ready1 }: { sim: ToyTownSim; covered: boolean; onEnd: () => void; onStale: () => void; onMap: () => void; onReady: () => void }) {
+export default function Town({ sim, covered, onEnd, onStale, onMap, onHelp, onReady: ready1 }: { sim: ToyTownSim; covered: boolean; onEnd: () => void; onStale: () => void; onMap: () => void; onHelp: (id: string) => void; onReady: () => void }) {
   const panel = useGame((s) => s.panel);
   // セーブ全体は見ない。0.5秒ごとの読み直しで描き直すと、ドラッグ中のタッチ操作まで作り直されてしまう
   const unlocked = useGame((s) => isBuildUnlocked(s.save));
+  const world = useGame((s) => hasClearedBaseTowns(s.save));
   const [phase, setPhase] = useState(sim.phase);
   const [ready, setReady] = useState(false);
   const [wipe, setWipe] = useState(0);
@@ -188,6 +190,8 @@ export default function Town({ sim, covered, onEnd, onStale, onMap, onReady: rea
         closePanels(); setShowBuildPanel(false); g.setFocus(null); setNotice(false); return;
       }
       g.checkDaily();
+      // ほかの街には、記録の上だけでボスが来る。この街の番なら、落ちついてから、いつもの襲来を始める
+      if (g.settleVisits(MAP.id)) sim.back = true;
       // お祝いは、街が落ちついているとき（パレード中も）に見せる
       if (g.syncUnlock() && (!isBossPhase(sim.phase) || sim.phase === 'VICTORY_PARADE')) {
         g.markUnlockCelebrated();
@@ -267,6 +271,13 @@ export default function Town({ sim, covered, onEnd, onStale, onMap, onReady: rea
         <div className="notice bunlock-toast" role="status" data-testid="build-unlocked-toast">
           <span><Star on /></span><b>みんなの まちが へいわになったね！<br />こんどは なにか つくってみよう！</b>
         </div>
+      )}
+      {world && (
+        <WorldNews
+          live={MAP.id} slim={phase === 'DEVASTATED' || phase === 'RECOVERY'} calm={3500} onGo={onHelp}
+          off={phase !== 'PEACEFUL' && phase !== 'DEVASTATED' && phase !== 'RECOVERY'}
+          hold={covered || panel !== 'none' || notice || buildToast !== null || unlockedToast}
+        />
       )}
       {wipe > 0 && <div key={wipe} className="wipe" aria-hidden><i /></div>}
     </main>

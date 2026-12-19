@@ -71,6 +71,8 @@ export const Bag = () => <svg viewBox="0 0 64 64" className="ico" aria-hidden><c
 /** マップえらびへ。ひらいた地図 */
 export const MapIcon = () => <svg viewBox="0 0 40 40" className="ico" aria-hidden><path d="M4 10l10-4 12 4 10-4v24l-10 4-12-4-10 4z" fill="#8fd67f" stroke="#3a4a63" strokeWidth="2.6" strokeLinejoin="round" /><path d="M26 10l10-4v24l-10 4z" fill="#7cc8ee" stroke="#3a4a63" strokeWidth="2.6" strokeLinejoin="round" /><path d="M14 6v24" stroke="#3a4a63" strokeWidth="2.6" /><path d="M20 12c-6 0-6 7 0 13 6-6 6-13 0-13z" fill="#f2544f" stroke="#fff" strokeWidth="1.8" /><circle cx="20" cy="17" r="2" fill="#fff" /></svg>;
 /** ブロック建築エリアのアイコン（完成形を明かさない、カラフルな積み木） */
+/** 緊急のおしらせ。点滅はさせない */
+export const Siren = () => <svg viewBox="0 0 40 40" className="ico" aria-hidden><g stroke="#ffc531" strokeWidth="3.4" strokeLinecap="round"><path d="M20 2.500v4M6.500 8l3 3M33.500 8l-3 3M2.500 20h3.500M34 20h3.500" /></g><path d="M10 31V22a10 10 0 0 1 20 0v9z" fill="#ee4b3a" /><path d="M14 27v-5q0-4.500 4-6" stroke="#ffb4a8" strokeWidth="3" strokeLinecap="round" fill="none" /><rect x="6" y="29" width="28" height="8" rx="4" fill="#4a5164" /></svg>;
 export const Blocks = () => (
   <svg viewBox="0 0 64 64" className="ico" aria-hidden>
     <circle cx="32" cy="32" r="30" fill="#fff" />

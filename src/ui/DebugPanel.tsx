@@ -3,7 +3,7 @@ import { BALANCE } from '../game/config/balance';
 import { clock } from '../game/core/clock';
 import { MAPS } from '../game/maps';
 import type { ToyTownSim } from '../game/sim';
-import { addCoins, clearMaps, clearSession, finishRest, parseCoins, resetMap, sessionAt, setCoins, wipeSave } from '../game/state/debug';
+import { addCoins, clearMaps, clearSession, finishRest, nextVisitNow, parseCoins, replanVisits, resetMap, sessionAt, setCoins, tryAlert, visitNow, wipeSave } from '../game/state/debug';
 import { useGame } from '../game/state/store';
 import { browserStorage } from '../persistence/save';
 import { B, Box } from './debugParts';
@@ -15,6 +15,7 @@ const DebugTown = lazy(() => import('./DebugTown'));
 /** 開いているか。はじめは閉じて、TOPのカードをかくさない。同じタブなら、開き直しても続く */
 const OPEN = 'kotokoto-town:debug-open';
 const MIN = 60_000, T = BALANCE.session;
+const clockText = (ms: number) => `${Math.floor(ms / MIN)}:${String(Math.floor((ms % MIN) / 1000)).padStart(2, '0')}`;
 export interface DebugTools {
   /** 幕が動いているあいだ */
   busy: boolean;
@@ -75,6 +76,13 @@ export default function DebugPanel({ sim, tools }: { sim: ToyTownSim | null; too
         <Box name="クリア">
           <B id="clear-map" off={busy} on={() => rewrite([here.id], () => clearMaps(useGame, [here.id]))}>{here.id} をクリア済みに</B>
           <B id="clear-all" off={busy} on={() => rewrite(all, () => clearMaps(useGame, all))}>{all.length}マップすべてクリア済みに</B>
+        </Box>
+        <Box name="ボスの再襲来（全マップクリア後）" id="visits">
+          <B id="visit-next" off={busy || st.kind !== 'play'} on={() => nextVisitNow(useGame)}>次の襲来をいますぐ</B>
+          <B id="visit-replan" off={busy || st.kind !== 'play'} on={() => replanVisits(useGame)}>予定を作り直す</B>
+          {all.map((id) => <B key={id} id={`visit-${id}`} off={busy || st.kind !== 'play'} on={() => visitNow(useGame, id)}>襲来:{id}</B>)}
+          {all.map((id) => <B key={id} id={`alert-${id}`} off={busy || st.kind !== 'play'} on={() => tryAlert(useGame, id)}>ニュース:{id}</B>)}
+          <pre data-testid="debug-visits">{save.session?.visits.map((v) => `${clockText(v.at)} ${v.map} ${{ wait: 'まだ', came: '来た', skip: '来ない' }[v.state]}${v.told ? ' 知らせた' : ''}`).join('\n') || '予定なし'}{save.session ? `\nいま ${clockText(clock.now() - save.session.startedAt)}` : ''}</pre>
         </Box>
         <DebugBuild inTown={!!sim} onGoMap={(mapId) => void tools.go(mapId)} />
         <DebugVoice />

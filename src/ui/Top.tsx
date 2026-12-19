@@ -1,32 +1,35 @@
 import { useEffect, useState } from 'react';
 import { audio, voice } from '../audio/engine';
 import { worksForMap } from '../game/build';
-import { isBuildUnlocked, stageProgress, workSaveOf } from '../game/build/logic';
+import { hasClearedBaseTowns, isBuildUnlocked, stageProgress, workSaveOf } from '../game/build/logic';
 import { BALANCE } from '../game/config/balance';
 import { MAPS } from '../game/maps';
 import { useGame } from '../game/state/store';
 import type { MapSave, SaveData } from '../persistence/save';
 import { Gift, SessionClock, SettingsButton, SoundButton, useCounting } from './Hud';
-import { Blocks, Boss, Coin, Help, House, Star, Wrench } from './icons';
+import { Blocks, Boss, Coin, Help, House, Siren, Star, Wrench } from './icons';
 import { mapArt } from './mapArt';
 import { Rest, useSession } from './Rest';
 import { Settings } from './Settings';
+import { WorldNews } from './WorldNews';
 
 /** ゲーム全体の名前。最初のマップ「ことことタウン」とは別 */
 const TITLE = [...'ことことワールド'], TILES = ['#f2685a', '#ffb52e', '#4fbf7a', '#4aa8dc', '#b18ae8', '#ff8fb0', '#ff9441', '#2fb5ac'];
 
-type Stage = 'new' | 'repair' | 'grow' | 'won' | 'peace';
-/** カードに出す、いまの進み具合 */
-export function stageOf(m: MapSave): Stage {
+type Stage = 'new' | 'repair' | 'grow' | 'won' | 'peace' | 'alarm' | 'fixing' | 'duel';
+/** カードに出す、いまの進み具合。world は、全マップをクリアしたあと */
+export function stageOf(m: MapSave, world = false): Stage {
   if (!m.played) return 'new';
   if (m.phase === 'PEACEFUL' || m.phase === 'VICTORY_PARADE') return 'peace';
+  if (world) return m.phase === 'RECOVERY' ? 'fixing' : m.phase === 'BOSS_READY' || m.phase === 'BOSS_BATTLE' ? 'duel' : 'alarm';
   if (m.bossWins) return 'won';
   return Object.keys(m.facilities).length ? 'grow' : 'repair';
 }
-function Badge({ map, m }: { map: string; m: MapSave }) {
-  const s = stageOf(m);
-  const [icon, text] = { new: [<Star key="i" on />, 'はじめて'], repair: [<Wrench key="i" />, 'なおしている とちゅう'], grow: [<House key="i" />, 'しせつが そだっている'], won: [<Boss key="i" map={map} sleepy />, 'おいかえした'], peace: [<Help key="i" />, 'へいわ'] }[s] as [React.ReactElement, string];
-  return <span className="badge" data-stage={s}><i>{icon}</i><span>{text}</span></span>;
+function Badge({ map, m, world }: { map: string; m: MapSave; world: boolean }) {
+  const s = stageOf(m, world);
+  const [icon, text] = { new: [<Star key="i" on />, 'はじめて'], repair: [<Wrench key="i" />, 'なおしている とちゅう'], grow: [<House key="i" />, 'しせつが そだっている'], won: [<Boss key="i" map={map} sleepy />, 'おいかえした'], peace: [<Help key="i" />, 'へいわ'],
+    alarm: [<Siren key="i" />, 'たいへん！'], fixing: [<Wrench key="i" />, 'ふっこうちゅう'], duel: [<Boss key="i" map={map} />, 'たいけつ！'] }[s] as [React.ReactElement, string];
+  return <span className="badge" data-stage={s}><i>{icon}{(s === 'alarm' || s === 'fixing' || s === 'duel') && <em><Star on /></em>}</i><span>{text}</span></span>;
 }
 /** 建築エリアの状態バッジ（完成前に作品の正体や名前は出さない） */
 function BuildBadge({ mapId, save }: { mapId: string; save: SaveData }) {
@@ -64,11 +67,11 @@ export function goodNight() { voice.enter('rest'); voice.say('common/rest'); voi
 export const sayWarning = (left: number) => { if (left > 13.5 * 60_000) voice.say('common/warn'); };
 
 /** はじめの画面。おもちゃ屋さんの棚から、今日の箱を選ぶ。30分の時計は、最初の箱を選ぶまで始まらない */
-export function Top({ onPick, busy }: { onPick: (id: string) => void; busy: boolean }) {
+export function Top({ onPick, busy }: { onPick: (id: string, help?: boolean) => void; busy: boolean }) {
   const status = useSession(), save = useGame((s) => s.save), coins = save.coins, maps = save.maps, panel = useGame((s) => s.panel), shown = useCounting(coins), pics = useDioramas(busy);
   useEffect(() => {
     // TOPにいるあいだに30分が過ぎたときも、最後に遊んだマップだけに終わりを反映する
-    const check = () => { if (document.hidden) return; const g = useGame.getState(), s = g.session(); if (g.endSession() && g.session().kind === 'rest') goodNight(); if (s.kind === 'play' && s.warning && !g.save.session?.warned) { g.markWarned(); sayWarning(s.left); } if (s.kind !== 'rest') g.checkDaily(); g.syncUnlock(); };
+    const check = () => { if (document.hidden) return; const g = useGame.getState(), s = g.session(); if (g.endSession() && g.session().kind === 'rest') goodNight(); if (s.kind === 'play' && s.warning && !g.save.session?.warned) { g.markWarned(); sayWarning(s.left); } if (s.kind !== 'rest') g.checkDaily(); g.syncUnlock(); g.settleVisits(null); };
     check();
     const id = setInterval(check, 1000);
     document.getElementById('boot')?.classList.add('done');
@@ -77,6 +80,7 @@ export function Top({ onPick, busy }: { onPick: (id: string) => void; busy: bool
   }, []);
   const rest = status.kind === 'rest';
   const over = status.kind === 'over';
+  const world = hasClearedBaseTowns(save);
   useEffect(() => { audio.setTrack(rest ? null : 'top'); }, [rest]);
   useEffect(() => {
     // カードを押して、もう出発している
@@ -98,12 +102,13 @@ export function Top({ onPick, busy }: { onPick: (id: string) => void; busy: bool
           const a = mapArt(d.id);
           return (
             <button key={d.id} className="toybox" data-testid={`map-${d.id}`} style={{ '--c': a.color, '--d': a.dark, '--sky': a.sky } as React.CSSProperties} aria-label={d.name} onClick={() => onPick(d.id)}>
-              <span className="window">{pics[d.id] ? <img src={pics[d.id]} alt="" draggable={false} /> : <a.Scene />}<Badge map={d.id} m={maps[d.id]!} /><BuildBadge mapId={d.id} save={save} /></span>
+              <span className="window">{pics[d.id] ? <img src={pics[d.id]} alt="" draggable={false} /> : <a.Scene />}<Badge map={d.id} m={maps[d.id]!} world={world} /><BuildBadge mapId={d.id} save={save} /></span>
               <span className="label"><a.Ride /><b>{d.name}</b></span>
             </button>
           );
         })}
       </div>
+      {world && <WorldNews live={null} off={busy} hold={panel !== 'none'} slim={false} calm={1500} onGo={(id) => onPick(id, true)} />}
       {panel === 'settings' && <Settings />}
     </main>
   );
