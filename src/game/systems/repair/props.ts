@@ -12,9 +12,9 @@ export interface Prop extends PropDef {
   /** 揺れ（触ったときの反応） */
   wiggle: number;
 }
-const BIG = new Set<string>(['house', 'shop', 'clock', 'warehouse', 'crane', 'lighthouse', 'container']);
+const BIG = new Set<string>(['house', 'shop', 'clock', 'warehouse', 'crane', 'lighthouse', 'container', 'terminal', 'hangar', 'tower']);
 /** 信号や街灯など、すぐ直る小さな設備 */
-export const isSmall = (p: PropDef) => p.kind === 'signal' || p.kind === 'lamp' || p.kind === 'sign';
+export const isSmall = (p: PropDef) => p.kind === 'signal' || p.kind === 'lamp' || p.kind === 'sign' || p.kind === 'runlight' || p.kind === 'windsock';
 export const isBig = (p: PropDef) => BIG.has(p.kind);
 
 /** 倒れる建物・設備の状態。standing → falling → fallen → repairing → standing */

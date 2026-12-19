@@ -55,7 +55,7 @@ export class IncidentSystem {
   }
   find(kind: IncidentKind, target: string) { return this.list.find((i) => i.kind === kind && i.target === target); }
   /** 同じ場所に起きている事件（種類を問わない） */
-  at(target: string) { return this.list.find((i) => i.target === target && i.def.on !== 'person' && i.def.on !== 'float' && i.def.on !== 'road'); }
+  at(target: string) { return this.list.find((i) => i.target === target && i.def.on !== 'person' && i.def.on !== 'float' && i.def.on !== 'road' && i.def.on !== 'plane'); }
   set(i: Incident, s: IncidentState) { i.state = s; i.t = 0; }
   request(id: string, by: 'user' | 'auto'): boolean {
     const i = this.all.get(id);

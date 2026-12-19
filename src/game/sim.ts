@@ -6,6 +6,9 @@ import { canGo, resumePhase, type Phase } from './core/phase';
 import { MAP } from './maps';
 import type { IncidentKind, Mood, Prankster, PropKind } from './maps/types';
 import type { SfxName } from '../audio/names';
+import type { Aircraft } from './systems/air/aircraft';
+import { AirSystem, type AirBlock, type AirNews } from './systems/air/air';
+import type { Boss } from './systems/boss/boss';
 import { Encounter } from './systems/boss/encounter';
 import { DispatchSystem } from './systems/dispatch/dispatch';
 import { Animal, type AnimalJob, type AnimalKind } from './systems/events/animal';
@@ -53,7 +56,7 @@ export interface Tappable { id: string; x: number; y: number; z: number; r: numb
 const WIPE = 0.75;
 /** 倒れたときの音。ほかは積み木の音 */
 const LANDED: Partial<Record<PropKind, SfxName>> = { container: 'container', boat: 'splashdown', pier: 'splashdown' };
-/** 海に浮かぶ困りごと。k は 0（ない）〜1（浮かんでいる） */
+/** 海に浮かぶものや、地面の落とし物・小鳥。k は 0（ない）〜1（ある） */
 export interface Float { kind: IncidentKind | null; k: number; on: boolean; who: Person | null; fromX: number; fromZ: number }
 type Stats = MapSave['stats'];
 
@@ -72,7 +75,11 @@ export class ToyTownSim {
   readonly train: TrainSystem | null = MAP.rail ? new TrainSystem() : null;
   /** 海のあるマップだけ */
   readonly sea: SeaSystem | null;
-  readonly floats: Float[] = (MAP.sea?.spots ?? []).map(() => ({ kind: null, k: 0, on: false, who: null, fromX: 0, fromZ: 0 }));
+  /** 空港のあるマップだけ */
+  readonly air: AirSystem | null;
+  /** 海の上、または地面で、物が現れる場所 */
+  readonly spots = MAP.sea?.spots ?? MAP.spots ?? [];
+  readonly floats: Float[] = this.spots.map(() => ({ kind: null, k: 0, on: false, who: null, fromX: 0, fromZ: 0 }));
   squirt: Squirt | null = null;
   readonly people: PeopleSystem;
   readonly incidents = new IncidentSystem();
@@ -129,6 +136,9 @@ export class ToyTownSim {
     if (this.sea) this.sea.moored = MAP.props.filter((p) => p.kind === 'boat').map((p) => ({ x: p.x, z: p.z, radius: 1.2 }));
     if (this.sea) this.sea.onHorn = (v) => { if (!this.encounter) this.sfx('shiphorn', v.spec.pitch, 0.22); };
     if (this.sea) this.sea.onDock = () => { if (!this.encounter) this.sfx('dock', 1, 0.3); };
+    const calm = resumePhase(start.phase);
+    this.air = MAP.air ? new AirSystem(MAP.air, this.rng, calm === 'DEVASTATED' || calm === 'RECOVERY' || calm === 'COOLDOWN') : null;
+    if (this.air) this.air.onNews = (n, a) => this.airNews(n, a);
     this.facilities = new FacilitySystem(this.traffic, this.people, this.sea);
     this.dispatch = new DispatchSystem(this.incidents, this.facilities, this.people, this.traffic, this.rng, {
       onSolved: (i, u) => this.solved(i, u),
@@ -207,11 +217,15 @@ export class ToyTownSim {
     const b = this.encounter?.boss, a = this.animal;
     this.traffic.obstacles = [
       ...(a && Math.abs(a.x) < 24 ? [{ x: a.x, z: a.z, radius: a.radius, ignoreId: null }] : []),
-      ...(b && b.def.medium === 'land' && Math.abs(b.x) < 24 ? [{ x: b.x, z: b.z, radius: b.def.radius, ignoreId: null }] : []),
+      ...(b && b.grounded && Math.abs(b.x) < 24 ? [{ x: b.x, z: b.z, radius: b.def.radius, ignoreId: null }] : []),
+      // 飛行機が通るあいだ、働く車は手前で待つ
+      ...(this.air?.planes.flatMap((p) => (p.rolling && p.speed > 0.1 ? [{ x: p.x, z: p.z, radius: 1.5, ignoreId: null }] : [])) ?? []),
     ];
     this.traffic.walkers = this.people.crossing();
     this.traffic.update(dt);
-    if (this.sea) { this.sea.obstacles = b && b.def.medium === 'sea' && b.onTray ? [{ x: b.x, z: b.z, radius: b.def.radius }] : []; this.sea.update(dt); this.updateFloats(dt); }
+    if (this.sea) { this.sea.obstacles = b && b.def.medium === 'sea' && b.onTray ? [{ x: b.x, z: b.z, radius: b.def.radius }] : []; this.sea.update(dt); }
+    if (this.floats.length) this.updateFloats(dt);
+    if (this.air) { this.syncAir(dt); this.air.update(dt); }
     if (this.sea) this.ambience(dt);
     if (this.squirt) { this.squirt.update(dt); if (this.squirt.stage === 'gone') this.squirt = null; }
     this.train?.update(dt, [this.crossingBusy(1), this.crossingBusy(-1)], this.railBlocks());
@@ -245,7 +259,7 @@ export class ToyTownSim {
     }
   }
   private avoidLanes(): Set<LaneId> {
-    const out = new Set<LaneId>(), at = [this.animal, MAP.boss.medium === 'land' ? this.encounter?.boss : null].filter((o) => o != null);
+    const out = new Set<LaneId>(), at = [this.animal, this.encounter?.boss.grounded ? this.encounter.boss : null].filter((o) => o != null);
     for (const o of at) for (const l of LANES.values()) {
       const p = l.path.sample(l.path.length / 2);
       if (Math.hypot(p.x - o.x, p.z - o.z) < 8) out.add(l.id);
@@ -300,6 +314,7 @@ export class ToyTownSim {
     cars.forEach((v, i) => { const stop = broken && life * 1.7 <= (i + 0.5) / cars.length; if (v.frozen && !stop) { v.hop = 1; v.wobble = 1; } v.frozen = stop; });
     if (this.train) this.train.halt = broken && life < 0.4;
     this.sea?.freeze(broken ? life : null);
+    this.air?.freeze(broken ? life : null);
     this.people.stroll = !broken || life > 0.5;
   }
 
@@ -336,6 +351,7 @@ export class ToyTownSim {
     this.beginPlan(open);
   }
   private beginPlan(open: readonly string[]) {
+    this.air?.evacuate();
     this.plan = open.map((id) => { const { kind, target } = parseIncidentId(id); return { target: id, ...this.locate(kind, target) }; });
     this.encounter = new Encounter('invasion', MAP.boss, {
       smash: (x, z, r) => {
@@ -346,10 +362,11 @@ export class ToyTownSim {
         for (const p of hit) this.smash(p.target);
       },
       roar: () => { this.sfx(MAP.boss.voice); this.quake = 0.6; this.sea?.freeze(0); },
-      step: (b) => { this.quake = Math.max(this.quake, 0.5); if (b.onTray) { this.sfx(MAP.boss.step, 0.9 + this.rng.next() * 0.2, 0.7); this.fx(b.def.medium === 'sea' ? 'water' : 'puff', b.x, 0.3, b.z, b.def.medium === 'sea' ? 10 : 4); } for (const v of this.traffic.vehicles) if (!v.parked && Math.hypot(v.x - b.x, v.z - b.z) < 12) { v.hop = Math.max(v.hop, 0.7); if (v.role === 'civil') { v.frozen = true; v.wobble = 1; } } },
+      step: (b) => { this.footstep(b, 0.5, 0.9 + (b.onTray ? this.rng.next() * 0.2 : 0)); for (const v of this.traffic.vehicles) if (!v.parked && Math.hypot(v.x - b.x, v.z - b.z) < 12) { v.hop = Math.max(v.hop, 0.7); if (v.role === 'civil') { v.frozen = true; v.wobble = 1; } } },
       wave: () => {}, surrender: () => {},
       done: () => {
         this.encounter = null;
+        this.air?.calmDown();
         if (this.session) { this.go('COOLDOWN'); this.ended = true; return; }
         this.advance('DEVASTATED');
         for (const v of this.traffic.vehicles) if (v.role === 'civil') v.frozen = true;
@@ -374,13 +391,15 @@ export class ToyTownSim {
       case 'facility': { const f = this.facilities.all.get(target); if (f) { f.halted = true; f.hop = 1; if (!instant) this.fx('puff', at.x, 2, at.z, 10); } break; }
       case 'node': this.traffic.held.add(target); this.syncSignals(); break;
       case 'float': this.float(Number(target), kind, instant); break;
+      case 'plane': this.air?.breakDown(Number(target), instant); if (!instant) { const a = this.locate(kind, target); this.sfx('container', 1.15, 0.6); this.fx('puff', a.x, 1, a.z, 8); } break;
       default:
     }
   }
   private locate(kind: IncidentKind, target: string): { x: number; y: number; z: number } {
     const on = incidentDef(kind).on;
     if (on === 'person') { const p = this.people.get(Number(target)); return { x: p?.x ?? 0, y: 0, z: p?.z ?? 0 }; }
-    if (on === 'float') { const r = MAP.sea?.spots[Number(target)] ?? [0, 0]; return { x: r[0], y: 0, z: r[1] }; }
+    if (on === 'float') { const r = this.spots[Number(target)] ?? [0, 0]; return { x: r[0], y: 0, z: r[1] }; }
+    if (on === 'plane') { const a = this.air?.get(Number(target)); return a ? { ...(a.parked ? { x: a.x, z: a.z } : this.air!.standAt(a)), y: 0 } : { x: 0, y: 0, z: 0 }; }
     if (on === 'road') { const r = MAP.roadSpots[Number(target)] ?? [0, 0]; return { x: r[0], y: 0, z: r[1] }; }
     if (on === 'facility') { const f = this.facilities.all.get(target); return { x: f?.def.x ?? 0, y: 1, z: f?.def.z ?? 0 }; }
     if (on === 'node') { const n = nodeDef(target); return { x: n.x + 2.5, y: 0, z: n.z + 2.5 }; }
@@ -392,7 +411,7 @@ export class ToyTownSim {
   private restore(id: string) {
     const { kind, target } = parseIncidentId(id);
     const on = MAP.incidents[kind]?.on;
-    const known = on === 'person' ? !!this.people.get(Number(target)) : on === 'road' ? this.cracks[Number(target)] !== undefined : on === 'float' ? !!this.floats[Number(target)] : on === 'facility' ? this.facilities.all.has(target) : on === 'prop' && !!this.props.get(target);
+    const known = on === 'person' ? !!this.people.get(Number(target)) : on === 'road' ? this.cracks[Number(target)] !== undefined : on === 'float' ? !!this.floats[Number(target)] : on === 'facility' ? this.facilities.all.has(target) : on === 'plane' ? !!this.air?.get(Number(target)) : on === 'prop' && !!this.props.get(target);
     if (!known) { this.bridge.save({ open: this.savedOpen() }); return; }
     this.breakThing(kind, target, true);
     this.incidents.add(id, this.locate(kind, target));
@@ -417,12 +436,14 @@ export class ToyTownSim {
   private pickTarget(kind: IncidentKind): string | null {
     const props = (ok: (p: ReturnType<PropSystem['get']> & object) => boolean) => [...this.props.props.values()].filter((p) => p.state === 'standing' && !p.burning && !this.incidents.at(p.id) && ok(p)).map((p) => p.id);
     const def = incidentDef(kind), kinds = def.props ?? [];
+    const spot = (i: number) => !def.spots || def.spots.includes(i), calm = (p: readonly [number, number]) => !this.air?.busyNear(p[0], p[1]);
     const pick = (): string[] => {
       switch (def.on) {
         case 'prop': return props((p) => kinds.includes(p.kind) && (!!def.burns || !this.byTrain(p)));
         case 'roof': return props((p) => kinds.includes(p.kind));
-        case 'road': return this.cracks.flatMap((c, i) => (c === 0 ? [String(i)] : []));
-        case 'float': return this.floats.flatMap((f, i) => (!f.on && f.k === 0 ? [String(i)] : []));
+        case 'road': return this.cracks.flatMap((c, i) => (c === 0 && spot(i) && calm(MAP.roadSpots[i]!) ? [String(i)] : []));
+        case 'float': return this.floats.flatMap((f, i) => (!f.on && f.k === 0 && spot(i) && calm(this.spots[i]!) ? [String(i)] : []));
+        case 'plane': return this.air?.civil.flatMap((a) => (a.parked && !a.broken ? [String(a.id)] : [])) ?? [];
         case 'node': return [...this.traffic.signals].filter(([n, s]) => s.working && !this.traffic.held.has(n)).map(([n]) => n);
         case 'animal': return this.animal || this.encounter ? [] : ['cat', 'dog'];
         case 'person': return this.people.list.filter((p) => !p.staff && !p.task && (p.state === 'idle' || p.state === 'walk') && this.people.available(0, 0, null).length > 1).map((p) => String(p.id));
@@ -449,7 +470,7 @@ export class ToyTownSim {
     if (this.encounter) return false;
     const target = this.pickTarget(kind);
     if (target === null) return false;
-    const at = this.locate(kind, target), busy: Record<Prankster, boolean> = { dash: !!this.animal, rascal: !!this.rascal, squirt: !!this.squirt };
+    const at = this.locate(kind, target), busy: Record<Prankster, boolean> = { dash: !!this.animal, rascal: !!this.rascal, squirt: !!this.squirt, peck: !!this.squirt };
     // 海の上へは、猫も人も行けない。海から遠い所へは、こだこの腕が届かない
     const able = def.prank.filter((k) => (k === 'squirt' ? !!this.sea?.canReach(at.x, at.z) : !this.wet(at.x, at.z) && this.props.get(target)?.kind !== 'pier'));
     if (!able.length) return !!this.raise(kind, target);
@@ -461,6 +482,16 @@ export class ToyTownSim {
         if (k === 'rise' || k === 'dive') { this.sfx('splashdown', 1.5, 0.4); this.fx('water', spot.x, 0, spot.z, 8); }
         else if (k === 'laugh') { this.sfx('octopus', 1.6, 0.5); this.fx('note', spot.x, 2, spot.z, 3); this.patrolSea(spot); }
         else { this.sfx('tumble', 1.4, 0.5); this.fx('star', spot.x, 2, spot.z, 6); }
+      });
+      return true;
+    }
+    if (by === 'peck') {
+      // 空から小さな鳥がおりてきて、つん。驚かすと、何もしないで飛んでいく
+      const spot = { x: at.x + 1.5, z: at.z + 1.3 };
+      this.squirt = new Squirt(spot, at, () => this.prank(kind, target), (k) => {
+        if (k === 'startled') { this.sfx('tumble', 1.4, 0.5); this.fx('star', spot.x, 2, spot.z, 6); return; }
+        this.sfx(k === 'laugh' ? 'bigbird' : 'chirp', k === 'laugh' ? 1.5 : 1, 0.5);
+        if (k === 'laugh') this.fx('note', spot.x, 2, spot.z, 3); else this.fx('leaf', spot.x, 1, spot.z, 2);
       });
       return true;
     }
@@ -533,7 +564,7 @@ export class ToyTownSim {
   }
 
   private started(i: Incident) {
-    const n: SfxName | null = i.def.burns ? (i.unit ? 'splash' : 'bucket') : i.def.person ? null : i.kind === 'container' || i.kind === 'boat' ? 'winch' : i.def.act === 'hammer' || i.def.act === 'sweep' ? 'hammer' : 'tap';
+    const n: SfxName | null = i.def.burns ? (i.unit ? 'splash' : 'bucket') : i.def.person ? null : i.kind === 'container' || i.kind === 'boat' || i.kind === 'plane' ? 'winch' : i.def.act === 'hammer' || i.def.act === 'sweep' ? 'hammer' : 'tap';
     if (n) this.sfx(i.unit && n === 'hammer' ? 'construction' : n, 1, 0.6);
     if (i.def.on === 'animal' && this.animal) this.animal.sit();
     // 初めての修理は、待たせずに「なおった！」まで見せる
@@ -573,7 +604,8 @@ export class ToyTownSim {
       case 'prop': this.props.fix(i.target); this.sfx('repair'); this.fx('star', x, 2.6, z, 12); this.syncSignals(); break;
       case 'road': this.cracks[Number(i.target)] = 0; this.sfx('repair', 1.1); this.fx('star', x, 0.8, z, 8); break;
       case 'facility': { const f = this.facilities.get(i.target); f.halted = false; f.hop = 1; this.sfx('builddone'); this.fx('confetti', x, 3, z, 20); this.emit({ type: 'structure' }); break; }
-      case 'float': this.unfloat(this.floats[Number(i.target)]!); this.sfx(i.def.person ? 'rescue' : 'repair'); this.fx(i.def.person || i.kind === 'seal' ? 'heart' : 'star', x, 1, z, 8); break;
+      case 'float': this.unfloat(this.floats[Number(i.target)]!); this.sfx(i.def.person ? 'rescue' : 'repair'); this.fx(i.def.person || i.kind === 'seal' || i.kind === 'flock' ? 'heart' : 'star', x, 1, z, 8); break;
+      case 'plane': this.air?.repair(Number(i.target)); this.sfx('repair'); this.fx('star', x, 2, z, 14); break;
       case 'node': this.traffic.held.delete(i.target); this.syncSignals(); this.sfx('rescue', 1.1, 0.7); this.fx('star', x, 1.5, z, 6); break;
       case 'animal': if (this.animal) { const a = this.animal; Object.assign(this.toy, { visible: true, kind: a.kind, x: a.x + Math.sin(a.heading) * 2.6, z: a.z + Math.cos(a.heading) * 2.6, y: u?.heli ? 6 : 2.4, t: 0 }); a.giveToy(); } break;
     }
@@ -595,8 +627,48 @@ export class ToyTownSim {
     if (this.rng.chance(0.3) && !this.encounter) this.sfx('gull', this.rng.range(0.9, 1.1), 0.16); else this.sfx('waves', this.rng.range(0.9, 1.05), 0.22);
   }
 
+  // ───────── 空港 ─────────
+
+  private tidy = 0;
+  /** 滑走路と誘導路が使えるか、だれがいるかを、航空交通に伝える */
+  private syncAir(dt: number) {
+    const air = this.air!, D = air.def, back = Math.min(...D.stands.map((s) => s.at[1])) + 1.5;
+    const open = (c: { road: readonly number[]; spot: readonly number[] }) => c.road.every((i) => this.cracks[i] === 0) && c.spot.every((i) => !this.floats[i]?.on);
+    const blocks: AirBlock[] = [];
+    for (const v of this.traffic.vehicles) if (!v.hidden && !v.parked && v.z > back) blocks.push({ x: v.x, z: v.z, radius: 1.1 });
+    for (const p of this.people.list) if (p.z > back) blocks.push({ x: p.x, z: p.z, radius: 0.5 });
+    air.field = {
+      runway: !this.encounter && open(D.closes.runway), taxi: open(D.closes.taxi),
+      control: D.control.every((id) => this.props.get(id)?.state === 'standing'), level: this.facilities.active(MAP.incidents.control?.facility ?? null), blocks,
+    };
+    // 仕事のすんだ人は、飛行機の通り道から離れる
+    this.tidy -= dt;
+    if (this.tidy > 0) return;
+    this.tidy = 0.8;
+    for (const p of this.people.list) if (p.state === 'idle' && !p.task && air.onField(p.x, p.z)) this.people.goHome(p);
+  }
+  private airNews(n: AirNews, a: Aircraft) {
+    if (this.encounter) return;
+    if (n === 'takeoff') { this.sfx(a.kind === 'prop' ? 'propeller' : 'takeoff', a.spec.pitch, 0.5); return; }
+    if (n === 'touch') { this.sfx('landing', a.spec.pitch, 0.45); this.fx('puff', a.x, 0.2, a.z, 4); return; }
+    if (n === 'push') { this.sfx('planetug', 1, 0.22); return; }
+    if (n !== 'reopen') return;
+    // 直した滑走路から、最初の1機が飛び立つ。空港のみんなが喜ぶ
+    this.sfx('cheer', 1.05, 0.8); this.sfx('rescue', 1.2, 0.6);
+    this.fx('confetti', a.x, 4, a.z, 30); this.fx('star', a.x - 4, 2, a.z, 12);
+    for (const p of this.people.list) if (p.state === 'idle' && !p.task) this.people.cheer(p);
+  }
+  /** ボスの足音。空を飛んでいるあいだは、羽ばたきの音だけ */
+  private footstep(b: Boss, quake: number, rate = 1) {
+    const sea = b.def.medium === 'sea';
+    if (sea || b.grounded) this.quake = Math.max(this.quake, quake);
+    if (!b.onTray) return;
+    this.sfx(MAP.boss.step, rate, 0.65);
+    if (sea || b.grounded) this.fx(sea ? 'water' : 'puff', b.x, 0.3, b.z, sea ? 10 : 4);
+  }
+
   private float(n: number, kind: IncidentKind, instant: boolean) {
-    const f = this.floats[n], at = MAP.sea!.spots[n]!;
+    const f = this.floats[n], at = this.spots[n]!;
     if (!f) return;
     f.kind = kind; f.on = true; f.k = instant ? 1 : 0;
     if (incidentDef(kind).person) {
@@ -604,7 +676,8 @@ export class ToyTownSim {
       const p = this.people.available(at[0], at[1], null).find((q) => !q.staff);
       if (p) { f.who = p; f.fromX = p.x; f.fromZ = p.z; p.path = []; p.then = null; p.task = `float|${n}`; this.people.work(p, 'float', { x: p.x, z: p.z }); }
     }
-    if (!instant) { this.sfx(kind === 'seal' ? 'seal' : 'splashdown', 1, 0.6); this.fx('water', at[0], 0, at[1], 8); }
+    if (instant) return;
+    if (this.sea) { this.sfx(kind === 'seal' ? 'seal' : 'splashdown', 1, 0.6); this.fx('water', at[0], 0, at[1], 8); } else { this.sfx(kind === 'flock' ? 'chirp' : 'container', 1.1, 0.6); this.fx('puff', at[0], 0.4, at[1], 5); }
   }
   /** 片づいた。人は岸へ上がり、アザラシは海へ帰る */
   private unfloat(f: Float, quiet = false) {
@@ -620,11 +693,11 @@ export class ToyTownSim {
     this.floats.forEach((f, n) => {
       f.k = damp(f.k, f.on ? 1 : 0, f.on ? 4 : 3, dt);
       if (!f.on && f.k < 0.02) { f.k = 0; f.kind = null; }
-      const p = f.who, at = MAP.sea!.spots[n]!;
+      const p = f.who, at = this.spots[n]!;
       if (!p) return;
       const k = Math.min(1, f.k * 1.02);
       p.x = f.fromX + (at[0] - f.fromX) * k; p.z = f.fromZ + (at[1] - f.fromZ) * k;
-      p.y = MAP.sea!.y * k - 0.35 * k + Math.sin(k * Math.PI) * 1.6 + Math.sin(this.time * 1.8 + n) * 0.06 * k;
+      p.y = (this.sea ? MAP.sea!.y * k - 0.35 * k + Math.sin(this.time * 1.8 + n) * 0.06 * k : 0.22 * k) + Math.sin(k * Math.PI) * 1.6;
     });
   }
 
@@ -649,11 +722,11 @@ export class ToyTownSim {
   private nextIncident(): Incident | null {
     // 頼んだばかりのことも、体験したと数える。最初の「たすける」の次は、必ず「なおす」になる
     const tried = (kind: string) => this.incidents.list.some((i) => i.kind === kind && i.state !== 'open');
-    const [help, fix] = MAP.first;
+    const [help, fix] = MAP.first, [hx, hz] = MAP.hub ?? [0, 0];
     const first = this.stats.rescued === 0 && !tried(help) ? help : this.stats.repaired === 0 && !tried(fix) ? fix : null;
     let best: Incident | null = null, bs = Infinity;
     for (const i of this.incidents.open) {
-      const s = i.def.priority + (i.kind === this.lastKind && i.kind !== 'facility' ? 3.5 : 0) + Math.hypot(i.x, i.z) / 14 - (i.kind === first ? 50 : 0);
+      const s = i.def.priority + (i.kind === this.lastKind && i.kind !== 'facility' ? 3.5 : 0) + Math.hypot(i.x - hx, i.z - hz) / 14 - (i.kind === first ? 50 : 0);
       if (s < bs) { bs = s; best = i; }
     }
     return best;
@@ -715,10 +788,11 @@ export class ToyTownSim {
   startBattle() {
     if (this.phase !== 'BOSS_READY') return;
     this.advance('BOSS_BATTLE');
+    this.air?.evacuate();
     this.encounter = new Encounter('battle', MAP.boss, {
       smash: () => {},
       roar: () => { this.sfx(MAP.boss.voice, 1, 0.9); this.quake = 0.5; },
-      step: (b) => { this.quake = Math.max(this.quake, 0.35); if (b.onTray) { this.sfx(MAP.boss.step, 1, 0.6); this.fx(b.def.medium === 'sea' ? 'water' : 'puff', b.x, 0.3, b.z, b.def.medium === 'sea' ? 10 : 4); } },
+      step: (b) => this.footstep(b, 0.35),
       wave: (n) => this.wave(n),
       surrender: () => { this.sfx('surrender'); this.sfx('cheer', 1, 0.8); const b = this.encounter!.boss; this.fx('star', b.x, 7, b.z, 20); this.goalNow = null; for (const p of this.people.list) if (!p.task) this.people.cheer(p); },
       done: () => { this.encounter = null; this.startParade(); },
@@ -790,7 +864,7 @@ export class ToyTownSim {
       this.clearStage();
       for (const g of MAP.gifts) this.addGift(g);
       for (const v of this.traffic.vehicles) if (v.role === 'civil') v.hidden = true;
-      this.parade = new Parade(this.traffic, this.facilities.units.flatMap((u) => (u.v ? [u.v] : [])), this.facilities.helis, this.sea);
+      this.parade = new Parade(this.traffic, this.facilities.units.flatMap((u) => (u.v ? [u.v] : [])), this.facilities.helis, this.sea, this.air);
       const spots = roadside(this.people.list.length);
       this.people.stroll = false;
       this.people.list.forEach((p, i) => { Object.assign(p, spots[i]); p.y = 0; this.people.set(p, 'cheer'); p.t = -i * 0.13; });
@@ -806,6 +880,7 @@ export class ToyTownSim {
     for (const f of this.floats) this.unfloat(f, true);
     this.squirt = null;
     this.sea?.reset();
+    this.air?.reset(false);
     this.facilities.allHome();
     this.animal = null; this.toy.visible = false; this.dropRascal();
   }
@@ -824,6 +899,11 @@ export class ToyTownSim {
       // 消防の船は、お祝いの水を空へ
       for (const s of ships) if ((s.kind === 'fireboat' || s.kind === 'fireship') && this.rng.chance(dt * 22)) for (const k of [2.6, -2.6]) this.fx('water', s.x, 1.8, s.z, 1, s.x + Math.cos(s.heading) * k, s.z - Math.sin(s.heading) * k);
       if (this.rng.chance(dt * 0.3)) this.sfx('shiphorn', this.rng.range(0.8, 1.25), 0.35);
+    }
+    const fly = this.air?.show;
+    if (fly) {
+      for (const a of this.air!.planes) if (a.smoke && this.rng.chance(dt * 0.5)) this.fx(this.rng.chance(0.6) ? 'star' : 'heart', a.x, a.y - 0.4, a.z, 1);
+      if (this.rng.chance(dt * 0.35)) this.sfx('flyby', this.rng.range(0.9, 1.15), 0.4);
     }
     if (this.rng.chance(dt * 3.4)) this.fx('confetti', this.rng.range(-15, 15), 8, this.rng.range(-12, 12), 16);
     if (this.rng.chance(dt * 0.22)) this.sfx('cheer', 1, 0.4);
@@ -930,6 +1010,7 @@ export class ToyTownSim {
     for (const f of this.facilities.list) if (!f.halted) out.push({ id: `fac:${f.def.id}`, x: f.def.x, y: f.level ? 1.6 : 0.3, z: f.def.z - 0.6, r: 3.6 });
     const q = this.squirt;
     if (q && q.up > 0.4) out.push({ id: 'squirt', x: q.at.x, y: 0.8, z: q.at.z, r: 1.8, bias: 0.5 });
+    for (const a of this.air?.planes ?? []) if (!a.hidden && !a.broken) out.push({ id: `plane:${a.id}`, x: a.x, y: a.y + 0.9, z: a.z, r: 0.9 + a.spec.length * 0.28 });
     for (const v of this.sea?.ships ?? []) if (!v.hidden && v.appear >= 1) out.push({ id: `ship:${v.id}`, x: v.x, y: 0.7, z: v.z, r: 1 + v.spec.length * 0.22 });
     if (b) out.push({ id: 'boss', x: b.x, y: 3 + b.y, z: b.z, r: 3.6, bias: 0.8 });
     const r = this.rascal?.body;
@@ -960,6 +1041,7 @@ export class ToyTownSim {
       case 'boss': { const b = this.encounter?.boss; if (!b) break; if (this.phase === 'BOSS_BATTLE') this.cheer(); else { b.tickle = 1; this.sfx(MAP.boss.voice, 1.4, 0.4); this.fx('star', b.x, 6, b.z, 4); } break; }
       case 'rascal': this.rascal?.caughtLooking(); break;
       case 'squirt': this.squirt?.startle(); break;
+      case 'plane': { const a = this.air?.get(Number(key)); if (a) this.tapPlane(a); break; }
       case 'ship': { const s = this.sea?.ships.find((c) => c.id === Number(key)); if (s) this.tapShip(s); break; }
       case 'animal': this.animal?.pet(); { const i = this.animal && this.incidents.find('animal', this.animal.kind); if (i) this.incidents.request(i.id, 'user'); } break;
       case 'car': { const v = this.traffic.vehicles.find((c) => c.id === Number(key)); if (v) this.tapCar(v); break; }
@@ -968,6 +1050,11 @@ export class ToyTownSim {
       case 'heli': this.sfx('helicopter', 1, 0.6); { const h = this.facilities.helis[Number(key)]; if (h) this.fx('star', h.x, h.y, h.z, 4); } break;
       case 'train': if (!this.train) break; this.train.hop = 1; this.sfx('train'); { const t = this.train.sample(0); this.fx('puff', t.x, 2.2, t.z, 5); } break;
     }
+  }
+  private tapPlane(a: Aircraft) {
+    a.hop = 1; a.spin = 1;
+    this.sfx(a.kind === 'prop' ? 'propeller' : 'chirp', a.spec.pitch, 0.6);
+    this.fx('note', a.x, a.y + 2.4, a.z, 3); this.fx('star', a.x, a.y + 1.6, a.z, 3);
   }
   private tapShip(s: Ship) {
     s.hop = 1; if (!s.frozen) s.boost = 1.6;
@@ -1004,6 +1091,7 @@ export class ToyTownSim {
     if (to === 'DEVASTATED') {
       const open = this.bridge.beginInvasion();
       this.epoch = parseIncidentId(open[0]!).epoch; this.seq = this.damage = open.length;
+      this.air?.reset(true);
       for (const id of open) this.restore(id);
       this.syncSignals();
     }
@@ -1027,6 +1115,7 @@ export class ToyTownSim {
       levels: Object.fromEntries(this.facilities.list.map((f) => [f.def.id, f.level])), halted: this.facilities.list.filter((f) => f.halted).map((f) => f.def.id),
       standing: this.people.list.filter((p) => p.state !== 'down').length,
       incidents: this.incidents.list.map((i) => ({ id: i.id, kind: i.kind, state: i.state, progress: i.progress, unit: i.unit, people: i.people })),
+      air: this.air && { runway: this.air.runway, lander: this.air.lander, open: this.air.field.runway, taxi: this.air.field.taxi, planes: this.air.planes.map((a) => ({ id: a.id, kind: a.kind, state: a.state, stand: a.stand, y: Math.round(a.y * 10) / 10 })) },
       queue: this.dispatch.queue.map((i) => i.id), units: this.facilities.units.map((u) => ({ id: u.id, state: u.state })),
     };
   }

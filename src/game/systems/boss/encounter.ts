@@ -24,12 +24,15 @@ export class Encounter {
   private waves = 0;
   private cheerLock = 0;
   private shock = 0;
+  /** 登場の場所まで、順に通る点 */
+  private readonly way: (readonly [number, number])[];
 
   constructor(readonly kind: EncounterKind, private readonly def: BossDef, private readonly hooks: EncounterHooks) {
     this.boss = new Boss(def);
     this.boss.onStep = () => hooks.step(this.boss);
     const [cx, cz] = def.center;
-    this.boss.walkTo(cx + (def.enter[0] - cx) * 0.24, cz + (def.enter[1] - cz) * 0.24);
+    this.way = [...(def.circle ?? []), [cx + (def.enter[0] - cx) * 0.24, cz + (def.enter[1] - cz) * 0.24]];
+    this.boss.walkTo(...this.way.shift()!);
   }
 
   /** 応援。連打しても一定の速さまでしか増えないので、連打はいらない */
@@ -50,6 +53,7 @@ export class Encounter {
     const b = this.boss, [cx, cz] = this.def.center, [ex, ez] = this.def.exit;
     this.t += dt; this.cheerLock -= dt;
     b.update(dt);
+    if (this.stage === 0 && b.arrived && this.way.length) { b.walkTo(...this.way.shift()!); return; }
     if (this.kind === 'invasion') {
       if (b.onTray) this.hooks.smash(b.x, b.z, 6.5 + this.shock);
       switch (this.stage) {

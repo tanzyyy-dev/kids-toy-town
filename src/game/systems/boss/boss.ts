@@ -7,6 +7,8 @@ export type BossAct = 'idle' | 'walk' | 'roar' | 'stomp' | 'laugh' | 'dizzy' | '
 const CAMERA_HEADING = 0.85;
 /** 海のボスがもぐる深さ */
 const DEEP = -8;
+/** 空のボスが飛ぶ高さと、そのときの速さの倍率 */
+const SKY = 11.5, GLIDE = 4.8;
 
 /** 怪獣の体。どこへ行って何をするかは、encounter が決める。 */
 export class Boss {
@@ -29,13 +31,16 @@ export class Boss {
   /** 陸のボスは台の高さに合わせる。海のボスは、登場と退場のとき水にもぐる */
   private height() {
     if (this.def.medium === 'land') return elevation(this.x);
+    if (this.def.medium === 'air') return SKY * smooth((Math.hypot(this.def.center[0] - this.x, this.def.center[1] - this.z) - 1.5) / 11);
     const near = (p: readonly [number, number]) => Math.hypot(p[0] - this.x, p[1] - this.z), d = Math.min(near(this.def.enter), near(this.def.exit));
     return DEEP * (1 - smooth(d / 3.5));
   }
   walkTo(x: number, z: number, pace = 1) { this.goal = { x, z }; this.pace = pace; this.set('walk'); }
   set(a: BossAct) { this.act = a; this.t = 0; if (a !== 'walk') this.goal = null; }
   get arrived() { return this.act === 'walk' && !this.goal; }
-  get onTray() { return this.def.medium === 'land' ? Math.abs(this.x) < 22 : this.y > DEEP * 0.6; }
+  get onTray() { return this.def.medium === 'sea' ? this.y > DEEP * 0.6 : Math.abs(this.x) < 22 && Math.abs(this.z) < 22; }
+  /** 地面に立っているか（車がよけて通る） */
+  get grounded() { return this.def.medium === 'land' || (this.def.medium === 'air' && this.y < 1); }
 
   update(dt: number) {
     this.t += dt; this.age += dt;
@@ -45,7 +50,7 @@ export class Boss {
       const dx = this.goal.x - this.x, dz = this.goal.z - this.z, d = Math.hypot(dx, dz);
       const diff = wrapAngle(Math.atan2(dx, dz) - this.heading);
       this.heading += clamp(diff, -3 * dt, 3 * dt);
-      want = this.def.speed * this.pace * clamp(1.2 - Math.abs(diff), 0.1, 1);
+      want = this.def.speed * this.pace * (this.def.medium === 'air' ? 1 + clamp(this.y / SKY, 0, 1) * (GLIDE - 1) : 1) * clamp(1.2 - Math.abs(diff), 0.1, 1);
       if (d < Math.max(0.5, this.speed * dt * 1.5)) { this.goal = null; want = 0; }
     } else if (this.act !== 'walk') this.heading = dampAngle(this.heading, CAMERA_HEADING, 4, dt);
     this.speed = damp(this.speed, want, 7, dt);

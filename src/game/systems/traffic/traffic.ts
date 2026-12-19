@@ -1,5 +1,5 @@
 import { BALANCE } from '../../config/balance';
-import { TRAY, type NodeId } from '../../config/layout';
+import { nodeDef, TRAY, type NodeId } from '../../config/layout';
 import type { IncidentKind } from '../../maps/types';
 import { VEHICLE_SPECS, type VehicleKind, type VehicleRole } from '../../config/vehicles';
 import { clamp, clamp01, damp, dampAngle, wrapAngle, type Rng } from '../../../utils/math';
@@ -116,7 +116,7 @@ export class TrafficSystem {
 
   /** 空いている車線に一般車を置く */
   spawnCivil(kind: VehicleKind, color: string, preferred?: LaneId): Vehicle {
-    const lanes = [...LANES.values()].filter((l) => !l.outside);
+    const lanes = [...LANES.values()].filter((l) => !l.outside && !l.service);
     const order = [...lanes].sort(() => this.rng.next() - 0.5);
     if (preferred) order.unshift(LANES.get(preferred)!);
     const spot = order.map((l) => ({ l, p: l.path.sample(l.path.length * 0.45) }))
@@ -219,7 +219,7 @@ export class TrafficSystem {
     while (v.legs.length < 4) {
       const last = [...v.legs].reverse().find((l) => l.kind === 'lane')!;
       const b = last.to!;
-      const options = neighbors(b).filter((n) => n !== last.from);
+      const options = neighbors(b).filter((n) => n !== last.from && !nodeDef(n).service);
       const c = this.rng.pick(options);
       v.legs.push(this.turnLeg(last.from!, b, c));
       this.pushLaneWithPoi(v, laneId(b, c));

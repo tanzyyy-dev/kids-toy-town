@@ -4,7 +4,7 @@ import { perMap } from '../../maps';
 import { curve, dirOf, Path, type Pose } from './path';
 
 export type LaneId = `${NodeId}>${NodeId}`;
-export interface Lane { id: LaneId; from: NodeId; to: NodeId; path: Path; /** 街の外へ続く車線 */ outside: boolean }
+export interface Lane { id: LaneId; from: NodeId; to: NodeId; path: Path; /** 街の外へ続く車線 */ outside: boolean; /** 働く車だけの道 */ service: boolean }
 
 export const laneId = (a: NodeId, b: NodeId): LaneId => `${a}>${b}`;
 
@@ -26,7 +26,7 @@ perMap(() => {
     const ox = d.z * off, oz = -d.x * off;
     const ta = A.outside ? 0 : NODE_TRIM, tb = B.outside ? 0 : NODE_TRIM;
     LANES.set(laneId(from, to), {
-      id: laneId(from, to), from, to, outside: !!(A.outside || B.outside),
+      id: laneId(from, to), from, to, outside: !!(A.outside || B.outside), service: !!(A.service || B.service),
       path: new Path([
         { x: A.x + d.x * ta + ox, z: A.z + d.z * ta + oz },
         { x: B.x - d.x * tb + ox, z: B.z - d.z * tb + oz },

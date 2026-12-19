@@ -1,9 +1,13 @@
 import type { Track } from '../../audio/engine';
 import type { SfxName } from '../../audio/names';
-import type { ShipKind, VehicleKind } from '../config/vehicles';
+import type { AircraftKind, ShipKind, VehicleKind } from '../config/vehicles';
 
 /** マップを1つ足すのに必要なデータの型。処理は共通、数字と配置だけをマップが持つ。 */
-export interface NodeDef { x: number; z: number; signal?: boolean; outside?: boolean }
+export interface NodeDef {
+  x: number; z: number; signal?: boolean; outside?: boolean;
+  /** 働く車だけが入る道（空港の中など）。一般の車と散歩の人は来ない */
+  service?: boolean;
+}
 
 /** 立ち寄り先と車庫。lane は「どのノードからどのノードへ向かう車線か」。点は [x, z]。 */
 export interface PoiDef {
@@ -21,7 +25,8 @@ export interface PoiDef {
 }
 
 export type PropKind = 'house' | 'shop' | 'tree' | 'signal' | 'lamp' | 'sign' | 'clock'
-  | 'warehouse' | 'container' | 'crane' | 'lighthouse' | 'pier' | 'boat';
+  | 'warehouse' | 'container' | 'crane' | 'lighthouse' | 'pier' | 'boat'
+  | 'terminal' | 'hangar' | 'tower' | 'radar' | 'runlight' | 'windsock';
 /** 倒れることがある建物や設備。heading は正面の向き、fall は倒れる向き。 */
 export interface PropDef {
   id: string; kind: PropKind; x: number; z: number; heading: number; fall: number; variant?: number;
@@ -33,17 +38,20 @@ export interface PersonDef { x: number; z: number; shirt: string; pants: string;
 
 // ───────── 事件 ─────────
 export type IncidentKind = 'rescue' | 'fire' | 'building' | 'road' | 'tree' | 'jam' | 'animal' | 'facility' | 'rooftop'
-  | 'container' | 'pier' | 'boat' | 'debris' | 'swim' | 'seal';
+  | 'container' | 'pier' | 'boat' | 'debris' | 'swim' | 'seal'
+  | 'plane' | 'runway' | 'taxiway' | 'control' | 'luggage' | 'stuck' | 'flock';
 export type WorkAct = 'help' | 'bucket' | 'hammer' | 'sweep' | 'guide' | 'torch' | 'boo' | 'rope' | 'float';
 /** 事件が起きる相手。壊れ方・直り方の処理は、種類の名前ではなく、これで分かれる */
-export type IncidentOn = 'person' | 'prop' | 'road' | 'facility' | 'node' | 'animal' | 'roof' | 'float';
-export type MarkerIcon = 'help' | 'water' | 'wrench' | 'paw' | 'hand' | 'up' | 'traffic' | 'anchor';
-/** 事件の前の寸劇。dash: 猫と犬 / rascal: いたずら者 / squirt: 海から顔を出す小さなタコ */
-export type Prankster = 'dash' | 'rascal' | 'squirt';
+export type IncidentOn = 'person' | 'prop' | 'road' | 'facility' | 'node' | 'animal' | 'roof' | 'float' | 'plane';
+export type MarkerIcon = 'help' | 'water' | 'wrench' | 'paw' | 'hand' | 'up' | 'traffic' | 'anchor' | 'plane' | 'tower' | 'bag';
+/** 事件の前の寸劇。dash: 猫と犬 / rascal: いたずら者 / squirt: 海から顔を出す小さなタコ / peck: 空からおりてくる小さな鳥 */
+export type Prankster = 'dash' | 'rascal' | 'squirt' | 'peck';
 export interface IncidentDef {
   on: IncidentOn;
   /** 対象になる物の種類（on が prop と roof のとき） */
   props?: readonly PropKind[];
+  /** 起きる場所をしぼる。道のひび（roadSpots）や、落とし物の場所（spots）の番号 */
+  spots?: readonly number[];
   /** 倒れるのではなく、火がつく */
   burns?: boolean;
   /** 人を助ける事件。「たすける」と数える */
@@ -99,8 +107,10 @@ export interface BossDef {
   id: string; name: string;
   /** 声と、足もとの音 */
   voice: SfxName; step: SfxName;
-  /** 海のボスは、登場と退場のとき水の中にいる */
-  medium: 'land' | 'sea';
+  /** 海のボスは、登場と退場のとき水の中にいる。空のボスは、飛んできて center に降りる */
+  medium: 'land' | 'sea' | 'air';
+  /** 空のボスが、降りる前に通る空の点（旋回） */
+  circle?: readonly (readonly [number, number])[];
   /** 歩く速さと、車がよける半径 */
   speed: number; radius: number;
   enter: readonly [number, number]; center: readonly [number, number]; exit: readonly [number, number];
@@ -141,6 +151,49 @@ export interface SeaDef {
   reach: number;
 }
 
+// ───────── 空 ─────────
+/** 駐機場。heading は、止まったときに機首が向く方向 */
+export interface StandDef { at: readonly [number, number]; heading: number; /** 入れる大きさ */ size: 'S' | 'L' }
+export interface CivilPlaneDef { kind: AircraftKind; color: string; /** 止まっている秒数 */ wait: readonly [number, number] }
+/** 空の道の点 [x, 高さ, z]。高さ 0 は地面 */
+export type AirPoint = readonly [number, number, number];
+/**
+ * 空港のあるマップだけが持つ。滑走路と誘導路は一方通行の輪になっているので、飛行機どうしが向かい合わない。
+ * 道はすべて点の列で書き、なめらかにする処理は共通（systems/air/course.ts）。
+ */
+export interface AirDef {
+  /** 滑走路の範囲 [x0, z0, x1, z1]。だれかがいるあいだは、離着陸しない */
+  runway: readonly [number, number, number, number];
+  stands: readonly StandDef[];
+  /** 誘導路のまんなかの線（z）。ここを東へ進む */
+  taxi: number;
+  /** 押し出されて誘導路に乗る / 誘導路から入る。駐機場からの差 [dx, z] */
+  push: readonly (readonly [number, number])[]; pull: readonly (readonly [number, number])[];
+  /** 滑走路の手前で順番を待つ点 */
+  hold: AirPoint;
+  /** 待つ点 → 滑走路 → 離陸 → 空をまわって、着陸を決める点まで */
+  climb: readonly AirPoint[];
+  /** 決める点 → 最後の曲がり角（gate）→ 着陸 → 滑走路を出るまで */
+  approach: readonly AirPoint[];
+  /** 着陸をやめて上がり直すとき、climb の何番目の点から合流するか */
+  rejoin: number;
+  /** 最後の曲がり角の x。ここまでに滑走路が空いていなければ、上がり直す */
+  gate: number;
+  /** 順番待ちの、空の輪 */
+  wait: readonly AirPoint[];
+  /** 遠くの空から戻ってくるときの点 */
+  inbound: readonly AirPoint[];
+  /** 安全な空へ離れていく先 */
+  away: readonly AirPoint[];
+  planes: readonly CivilPlaneDef[];
+  /** 航空ショー。team は編隊、route はその道、loop は宙返りをする x と半径、ring は旅客機が回る輪 [中心x, 高さ, 中心z, 半径x, 半径z] */
+  show: { team: readonly { kind: AircraftKind; color: string }[]; route: readonly AirPoint[]; loop: { x: number; r: number }; ring: readonly [number, number, number, number, number] };
+  /** 壊れていると、滑走路 / 誘導路が使えなくなる場所。roadSpots と spots の番号 */
+  closes: { runway: { road: readonly number[]; spot: readonly number[] }; taxi: { road: readonly number[]; spot: readonly number[] } };
+  /** 倒れていると、飛行機の間隔があく設備 */
+  control: readonly string[];
+}
+
 // ───────── 触って遊べるもの ─────────
 export interface ToyDef {
   id: string; x: number; y: number; z: number; r: number;
@@ -159,7 +212,7 @@ export interface MapDef {
   /** 台の大きさ */
   tray: { halfX: number; halfZ: number; tableY: number };
   /** 縦画面で、必ず見せる範囲（まんなかからの距離） */
-  frame: { x: number; z: number };
+  frame: { x: number; z: number; /** 見せる範囲のまんなかを、南へずらす */ cz?: number };
   nodes: Record<string, NodeDef>;
   edges: readonly (readonly [string, string])[];
   /** 台の外へ続く点 [西, 東] */
@@ -171,8 +224,13 @@ export interface MapDef {
   roadSpots: readonly (readonly [number, number])[];
   /** 交差点のまわり以外に、人が歩ける道 [x0, z0, x1, z1]。端は、いちばん近い歩道につながる */
   walks?: readonly (readonly [number, number, number, number])[];
+  /** 仕事のときだけ通る道。散歩では来ない */
+  duty?: readonly (readonly [number, number, number, number])[];
   rail?: RailDef;
   sea?: SeaDef;
+  air?: AirDef;
+  /** 地面に落とし物や小鳥が現れる場所。海のあるマップでは sea.spots を使う */
+  spots?: readonly (readonly [number, number])[];
   people: readonly PersonDef[];
   /** 襲来のあと、ひとりだけ立っている人の番号 */
   hero: number;
@@ -182,6 +240,8 @@ export interface MapDef {
   police: string;
   /** はじめに体験してもらう事件 [たすける, なおす] */
   first: readonly [IncidentKind, IncidentKind];
+  /** 勧めることを選ぶときの、街の中心。ここに近いものから勧める（なければ原点） */
+  hub?: readonly [x: number, z: number];
   incidents: Partial<Record<IncidentKind, IncidentDef>>;
   boss: BossDef;
   /** 初回の襲来で起きること。「種類|対象」 */
