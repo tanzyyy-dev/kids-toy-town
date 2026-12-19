@@ -1,4 +1,4 @@
-import { coins, expect, open, snap, tapThing, test, town } from './helpers';
+import { coins, debug, expect, open, snap, tapThing, test, town } from './helpers';
 
 test('画面からはみ出さず、ボタンは十分大きく、人を助けて施設も建てられる', async ({ page }, info) => {
   await open(page);
@@ -30,12 +30,12 @@ test('画面からはみ出さず、ボタンは十分大きく、人を助け�
   await inside('settings-panel', 100);
 });
 
-test('TOP画面：カードは大きく、はみ出さず、3つのマップが画面に入る', async ({ page }) => {
+test('TOP画面：カードは大きく、はみ出さず、4つのマップが画面に入る', async ({ page }) => {
   await page.goto('/?seed=1');
   await expect(page.getByTestId('top')).toBeVisible();
   const { width, height } = page.viewportSize()!;
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-  for (const id of ['map-kotokoto', 'map-minato', 'map-sora']) {
+  for (const id of ['map-kotokoto', 'map-minato', 'map-sora', 'map-yama']) {
     const b = (await page.getByTestId(id).boundingBox())!;
     expect(b.x).toBeGreaterThanOrEqual(0); expect(b.y).toBeGreaterThanOrEqual(0);
     expect(b.x + b.width).toBeLessThanOrEqual(width + 0.5); expect(b.y + b.height).toBeLessThanOrEqual(height + 0.5);
@@ -50,8 +50,8 @@ test('TOP画面：カードは大きく、はみ出さず、3つのマップが�
   expect(Math.min(m.width, m.height)).toBeGreaterThanOrEqual(48);
 });
 
-test('そらタウン：縦画面でも横画面でも、ボタンがはみ出さず、たすけられる', async ({ page }) => {
-  await open(page, 'sora');
+for (const [id, name] of [['sora', 'そらタウン'], ['yama', 'やまタウン']] as const) test(`${name}：縦画面でも横画面でも、ボタンがはみ出さず、たすけられる`, async ({ page }) => {
+  await open(page, id);
   const { width, height } = page.viewportSize()!;
   await town(page, (t) => t.debugPhase('DEVASTATED'));
   await expect(page.getByTestId('goal')).toBeVisible();
@@ -62,4 +62,22 @@ test('そらタウン：縦画面でも横画面でも、ボタンがはみ出�
   }
   await tapThing(page, `inc:${(await snap(page)).goal!.id}`);
   await expect.poll(() => coins(page), { timeout: 20_000 }).toBe(110);
+});
+
+test('休憩の画面：4つのマップが、カードからはみ出さない', async ({ page }) => {
+  await open(page, 'yama');
+  await town(page, (t) => t.debugPhase('PEACEFUL'));
+  await debug(page, 'at(30)');
+  await town(page, (t) => { t.speed = 6; });
+  await expect(page.getByTestId('rest')).toBeVisible({ timeout: 20_000 });
+  for (const [width, height] of [[390, 844], [375, 667], [820, 1180], [1280, 800]] as const) {
+    await page.setViewportSize({ width, height });
+    const card = (await page.locator('.rest-card').boundingBox())!, naps = page.locator('.naps figure');
+    await expect(naps).toHaveCount(4);
+    expect(card.y + card.height, `${width}x${height}`).toBeLessThanOrEqual(height);
+    for (let i = 0; i < 4; i++) {
+      const b = (await naps.nth(i).boundingBox())!;
+      expect(b.x).toBeGreaterThanOrEqual(card.x); expect(b.x + b.width).toBeLessThanOrEqual(card.x + card.width);
+    }
+  }
 });

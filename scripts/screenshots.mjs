@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// ドキュメント用のスクリーンショットを撮る（約4分。全部で58枚）。先に npm run build:e2e。
+// ドキュメント用のスクリーンショットを撮る（約6分。全部で87枚）。先に npm run build:e2e。
 //   node scripts/screenshots.mjs [出力先=docs/screenshots] [名前の一部。カンマ区切りで複数]
 import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
@@ -14,11 +14,13 @@ const PC = [1280, 800, Number(process.env.DPR ?? 1)], PHONE = [390, 844, 2], TAB
 const phase = (p) => `__town.debugPhase('${p}')`;
 const until = (js) => ({ until: js });
 const rescueOne = [phase('DEVASTATED'), 800, '__town.doGoal()', until('__town.stats.rescued > 0')];
-const port = (name, size, ...steps) => [name, size, { map: 'minato' }, ...steps], sky = (name, size, ...steps) => [name, size, { map: 'sora' }, ...steps], top = (name, size, ...steps) => [name, size, { map: null }, ...steps];
+const port = (name, size, ...steps) => [name, size, { map: 'minato' }, ...steps], sky = (name, size, ...steps) => [name, size, { map: 'sora' }, ...steps], hill = (name, size, ...steps) => [name, size, { map: 'yama' }, ...steps], top = (name, size, ...steps) => [name, size, { map: null }, ...steps];
 const helped = ["__town.incidents.open.find((i) => i.kind === 'rescue') && __town.doGoal()", until('__town.stats.rescued > 0')];
 /** 進み具合の違う2つのマップ。TOPのカードに出る印が変わる */
 const mixed = "__game.getState().mutate((s) => ({ ...s, coins: 240, maps: { ...s.maps, kotokoto: { ...s.maps.kotokoto, played: true, phase: 'PEACEFUL', bossWins: 1, facilities: { fire: 3, hospital: 3, police: 3, works: 3 } } } }))";
 const sail = (f, k) => [phase('DEVASTATED'), `__debug.level('${f}', 3)`, 4500, `{ const i = __town.incidents.open.find((x) => x.kind === '${k}') ?? __town.raise('${k}'); __town.ask(i.id); }`, until(`__town.sea.ships.some((s) => s.role === 'service' && s.state === 'hold' && s.workAt)`), 1800];
+/** 線路の作業車が、現場で働いているところ */
+const rail = (lv, at) => [phase('DEVASTATED'), `__debug.level('railway', ${lv})`, 4500, `__town.ask('${at}'); __town.speed = 3`, until("__town.railway.cars.some((c) => c.state === 'work')"), '__town.speed = 1', 1600];
 /** [名前, 画面, {map}（なければことことタウン。null は TOP）, 手順…]。手順は、実行するJS・待つミリ秒・待つ条件 */
 const SHOTS = [
   ['01-first', PC, 2500],
@@ -79,6 +81,33 @@ const SHOTS = [
   sky('58-sora-phone', PHONE, phase('DEVASTATED'), 3500),
   sky('59-sora-tablet', TABLET, '__debug.maxAll()', phase('PEACEFUL'), 6000),
   sky('60-chick', PC, phase('PEACEFUL'), until("__town.squirt || void __town.stage('plane')"), until("__town.squirt?.stage === 'slap'"), 300),
+  hill('61-yama', PC, 5000),
+  hill('62-yama-tunnel', PC, until("__town.railway.trains.some((t) => t.at === null && t.sec === 0 && t.left < 23)"), 200),
+  hill('63-yama-invasion', PC, phase('BOSS_INVASION'), until("__town.encounter?.boss.act === 'roar'"), 900),
+  hill('64-yama-down', PC, phase('BOSS_INVASION'), until("__town.encounter?.boss.act === 'stomp' || __town.incidents.open.length > 8"), 700),
+  hill('65-yama-broken', PC, phase('DEVASTATED'), 3500),
+  hill('66-yama-recovery', PC, phase('DEVASTATED'), 800, ...helped, "__town.ask('track|0'); __town.speed = 3", until("__town.snapshot().incidents.some((i) => i.kind === 'track' && i.state === 'working')"), '__town.speed = 1', 2500),
+  hill('67-yama-reopen', PC, phase('DEVASTATED'), 800, ...helped, "__town.ask('track|0'); __town.speed = 3", until('__town.railway.trains.some((t) => t.speed > 0.6)'), '__town.speed = 1', 900),
+  hill('68-yama-build', PC, phase('DEVASTATED'), 600, '__debug.level("railway", 1)', 1300),
+  hill('69-yama-inspector', PC, ...rail(1, 'track|2')),
+  hill('70-yama-railcrane', PC, ...rail(3, 'bridge|bridge')),
+  hill('71-yama-max', PC, '__debug.maxAll()', phase('PEACEFUL'), 7000),
+  hill('72-yama-lv2', PC, '["fire","rescue","works","railway"].forEach((f) => __debug.level(f, 2))', phase('PEACEFUL'), 7000),
+  hill('73-yama-battle', PC, '__debug.maxAll()', phase('BOSS_BATTLE'), until("__town.encounter?.boss.act === 'idle'"), 5000),
+  hill('74-yama-surrender', PC, '__debug.maxAll()', phase('BOSS_BATTLE'), '__town.speed = 4', until("__town.encounter?.boss.act === 'surrender'"), '__town.speed = 1', 900),
+  hill('75-yama-parade', PC, '__debug.maxAll()', phase('VICTORY_PARADE'), 15000),
+  hill('76-yama-peaceful', PC, '__debug.maxAll()', phase('VICTORY_PARADE'), 500, phase('PEACEFUL'), 9000),
+  hill('77-yama-job', PC, '__debug.maxAll()', phase('PEACEFUL'), "{ const i = __town.raise('loading'); __town.ask(i.id); }", until("__town.jobs[1].after > 0.4"), 300),
+  hill('78-yama-night', PC, '__debug.maxAll()', phase('PEACEFUL'), '__view.fixedDay = 0.8', 4000),
+  hill('79-yama-kid', PC, phase('PEACEFUL'), until("__town.squirt || void __town.stage('rockfall')"), until("__town.squirt?.stage === 'slap'"), 300),
+  hill('80-yama-phone', PHONE, 5000),
+  hill('81-yama-phone-broken', PHONE, phase('DEVASTATED'), 3500),
+  hill('82-yama-landscape', [844, 390, 2], '__debug.maxAll()', phase('PEACEFUL'), 6000),
+  hill('83-yama-tablet', TABLET, '__debug.maxAll()', phase('PEACEFUL'), 6000),
+  hill('84-yama-tablet-wide', [1180, 820, 1], phase('DEVASTATED'), 4000),
+  hill('85-yama-facility', PC, phase('DEVASTATED'), "__game.getState().mutate((s) => ({ ...s, coins: 90 })); __game.getState().openFacility('railway')", 1500),
+  hill('86-yama-rest', PC, 500, '__debug.at(30); __town.speed = 6', until("document.querySelector('[data-testid=rest]')"), 1500),
+  top('87-top-landscape', [844, 390, 2], 6000), top('88-top-tablet-wide', [1024, 768, 1], mixed, 6000), top('89-top-small', [375, 667, 2], 6000),
 ];
 const browser = await chromium.launch({ args: process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : [] });
 const queue = SHOTS.filter(([n]) => only.split(',').some((o) => n.includes(o)));

@@ -3,14 +3,14 @@ import { coins, debug, expect, open, phase, pick, ready, snap, test, toTop, town
 type W = { __game: { getState(): { save: { coins: number; session: { startedAt: number } | null; maps: Record<string, { phase: string; facilities: Record<string, number>; epoch: number }> } } }; __audio: { status: { playing: string | null; loaded: string[] } }; __clock: { shift(ms: number): void } };
 const save = (page: import('@playwright/test').Page) => page.evaluate(() => (window as unknown as W).__game.getState().save);
 
-test('TOPに3つのマップが並び、どれもはじめから選べる。選ぶまで30分は始まらない', async ({ page }) => {
+test('TOPに4つのマップが並び、どれもはじめから選べる。選ぶまで30分は始まらない', async ({ page }) => {
   await page.goto('/?seed=1');
   await expect(page.getByTestId('top')).toBeVisible();
-  for (const id of ['kotokoto', 'minato', 'sora']) await expect(page.getByTestId(`map-${id}`)).toBeEnabled();
-  await expect(page.locator('[data-testid^="map-"]')).toHaveCount(3);
+  for (const id of ['kotokoto', 'minato', 'sora', 'yama']) await expect(page.getByTestId(`map-${id}`)).toBeEnabled();
+  await expect(page.locator('[data-testid^="map-"]')).toHaveCount(4);
   expect(await coins(page)).toBe(100);
   // 絵を描きおわったら、3Dの画面は残さない
-  await expect(page.locator('[data-testid^="map-"] img')).toHaveCount(3, { timeout: 15_000 });
+  await expect(page.locator('[data-testid^="map-"] img')).toHaveCount(4, { timeout: 15_000 });
   await expect(page.locator('canvas')).toHaveCount(0);
   expect((await save(page)).session).toBeNull();
   await pick(page, 'minato');
@@ -118,9 +118,9 @@ test('みなとタウン：タコポンとの再戦 → 海と陸のパレード
   await ready(page);
 });
 
-test('3つのマップを続けて行き来しても、進み具合・時間・コインが混ざらない', async ({ page }) => {
+test('4つのマップを続けて行き来しても、進み具合・時間・コインが混ざらない', async ({ page }) => {
   await page.goto('/?seed=1');
-  const names = { kotokoto: 'hospital', minato: 'guard', sora: 'control' };
+  const names = { kotokoto: 'hospital', minato: 'guard', sora: 'control', yama: 'railway' };
   for (const [id, f] of Object.entries(names)) {
     await pick(page, id);
     await page.waitForFunction(() => '__debug' in window);
@@ -157,7 +157,7 @@ test('そらタウン：30分で大きな鳥が来て休憩になり、明ける
   await expect.poll(() => phase(page)).toBe('SESSION_END_INVASION');
   await town(page, (t) => { t.speed = 6; });
   await expect(page.getByTestId('rest')).toBeVisible({ timeout: 20_000 });
-  for (const id of ['kotokoto', 'minato', 'sora']) {
+  for (const id of ['kotokoto', 'minato', 'sora', 'yama']) {
     await page.goto(`/?seed=1&map=${id}`);
     await expect(page.getByTestId('rest')).toBeVisible();
     await expect(page.locator('canvas')).toHaveCount(0);
@@ -180,5 +180,54 @@ test('そらタウン：ソラポッポとの再戦 → 地上のパレードと
   await expect.poll(() => phase(page), { timeout: 30_000 }).toBe('VICTORY_PARADE');
   await expect.poll(() => page.evaluate('!!__town.air.show')).toBe(true);
   await expect.poll(() => phase(page), { timeout: 25_000 }).toBe('PEACEFUL');
+  await ready(page);
+});
+
+test('やまタウン：線路のひびで列車が待ち、直すとまた走りだす。作業車は線路を通って行く', async ({ page }) => {
+  test.setTimeout(60_000);
+  await open(page, 'yama');
+  await debug(page, 'maxAll()');
+  await town(page, (t) => { t.debugPhase('PEACEFUL'); t.speed = 4; });
+  const running = () => page.evaluate('__town.railway.trains.some((t) => t.speed > 1)');
+  await expect.poll(running, { timeout: 25_000, intervals: [100] }).toBe(true);
+  // 列車が通りすぎるまで、ひびは入らない
+  await expect.poll(() => town(page, (t) => !!t.raise('track')), { timeout: 15_000 }).toBe(true);
+  // 区間の通行止めは、次のコマで反映される
+  await expect.poll(() => page.evaluate('__town.railway.field.open.every(Boolean)'), { timeout: 5_000, intervals: [50] }).toBe(false);
+  await expect.poll(() => page.evaluate('__town.railway.cars.some((c) => c.state !== "home")'), { timeout: 15_000, intervals: [100] }).toBe(true);
+  await expect.poll(() => page.evaluate('__town.railway.field.open.every(Boolean)'), { timeout: 25_000 }).toBe(true);
+  await expect.poll(running, { timeout: 25_000, intervals: [100] }).toBe(true);
+});
+
+test('やまタウン：30分でヤマゴロンが来て休憩になり、明けるとこわれた山の町から始まる', async ({ page }) => {
+  test.setTimeout(60_000);
+  await open(page, 'yama');
+  await debug(page, 'maxAll()');
+  await town(page, (t) => t.debugPhase('PEACEFUL'));
+  await debug(page, 'at(30)');
+  await expect.poll(() => phase(page)).toBe('SESSION_END_INVASION');
+  await town(page, (t) => { t.speed = 6; });
+  await expect(page.getByTestId('rest')).toBeVisible({ timeout: 20_000 });
+  await page.goto('/?seed=1&map=sora');
+  await expect(page.getByTestId('rest')).toBeVisible();
+  await page.evaluate(() => (window as unknown as W).__clock.shift(60 * 60_000));
+  await pick(page, 'yama');
+  await expect.poll(() => phase(page)).toBe('DEVASTATED');
+  expect((await snap(page)).levels).toEqual({ fire: 3, rescue: 3, works: 3, railway: 3 });
+});
+
+test('やまタウン：ヤマゴロンとの再戦 → 鉄道のパレード → 平和な山の町', async ({ page }) => {
+  test.setTimeout(80_000);
+  await open(page, 'yama');
+  await debug(page, 'maxAll()');
+  await town(page, (t) => t.debugPhase('BOSS_READY'));
+  await expect(page.getByTestId('goal')).toHaveAttribute('data-goal', 'boss');
+  await page.getByTestId('goal').click({ force: true });
+  await expect.poll(() => phase(page)).toBe('BOSS_BATTLE');
+  await town(page, (t) => { t.speed = 6; });
+  await expect.poll(() => phase(page), { timeout: 30_000 }).toBe('VICTORY_PARADE');
+  await expect.poll(() => page.evaluate('__town.railway.festive && __town.ropeway.festive')).toBe(true);
+  await expect.poll(() => phase(page), { timeout: 25_000 }).toBe('PEACEFUL');
+  expect(await page.evaluate('__town.railway.festive')).toBe(false);
   await ready(page);
 });
