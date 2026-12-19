@@ -448,4 +448,22 @@ describe('セッション・休憩・既存セーブ移行', () => {
     for (let i = 0; i < 100; i++) sim.update(0.1);
     expect(workSaveOf(store.getState().save, WORK_ID).placed).toHaveLength(0);
   });
+
+  it('v6.5: ボス襲来・壊滅・復興中でも購入済みキューと建築進行が失われない', () => {
+    const { store } = makeStore(10_000);
+    clearBase(store);
+    store.getState().buyBuildLot(WORK_ID);
+    store.getState().buyBuildBlocks(WORK_ID, 5);
+    const sim = makeSim(store);
+    // 親タウンが壊滅フェーズになっても建築simは停止せず継続できる
+    store.getState().mutate((s) => ({
+      ...s,
+      maps: { ...s.maps, kotokoto: { ...s.maps.kotokoto!, phase: 'DEVASTATED', epoch: 2 } },
+    }));
+    for (let i = 0; i < 400; i++) {
+      sim.update(0.1);
+      if (workSaveOf(store.getState().save, WORK_ID).placed.length >= 5) break;
+    }
+    expect(workSaveOf(store.getState().save, WORK_ID).placed.length).toBeGreaterThanOrEqual(5);
+  });
 });

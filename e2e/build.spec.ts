@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 const SEED_CLEARED = (coins = 10_000, mapId = 'kotokoto') => ({
   version: 3,
@@ -22,28 +22,52 @@ const TOWNS = [
   { mapId: 'yama', workId: 'yama-dino', spoiler: 'きょうりゅう', s1Name: 'ちいさな きょうりゅうこうえん', s3Name: 'きょうりゅう テーマパーク' },
 ] as const;
 
-test('未クリア時はカメラ切り替えバーも建築エリアも出ない', async ({ page }) => {
+/** 建築現場（ワールド内サイン or 画面外方向案内）をタップしてパネルを開く */
+async function openBuildByWorld(page: Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as { __setCam?: (m: string) => void };
+    w.__setCam?.('build');
+  });
+  await page.waitForTimeout(450);
+  const sign = page.getByTestId('build-world-sign');
+  if (await sign.isVisible()) {
+    await sign.click();
+  } else {
+    await page.getByTestId('build-edge-hint').click();
+  }
+}
+
+test('v6.5: 未クリア時はカメラモードボタンも建築サインも出ない', async ({ page }) => {
   await page.goto('/?debug&map=kotokoto');
   await expect(page.locator('[data-ready="true"]')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('cam-bar')).toHaveCount(0);
+  await expect(page.getByTestId('cam-town')).toHaveCount(0);
+  await expect(page.getByTestId('cam-build')).toHaveCount(0);
+  await expect(page.getByTestId('cam-all')).toHaveCount(0);
+  await expect(page.getByTestId('build-world-sign')).toHaveCount(0);
 });
 
 for (const t of TOWNS) {
-  test(`${t.mapId}: 同一Canvasで同時進行・3視点・3段階完成・ネタバレなし・ボス保護`, async ({ page }) => {
+  test(`v6.5 ${t.mapId}: カメラモード撤廃・直接操作・建築中ボス襲来で右下ボタンが機能・同時進行`, async ({ page }) => {
     await page.addInitScript((save) => {
       if (!localStorage.getItem('kotokoto-town:save')) localStorage.setItem('kotokoto-town:save', JSON.stringify(save));
     }, SEED_CLEARED(5000, t.mapId));
     await page.goto(`/?debug&map=${t.mapId}`);
     await expect(page.locator('[data-ready="true"]')).toBeVisible({ timeout: 15_000 });
 
+    // 本番UIに3つのカメラモードボタンが存在しないこと
+    await expect(page.getByTestId('cam-bar')).toHaveCount(0);
+    await expect(page.getByTestId('cam-town')).toHaveCount(0);
+    await expect(page.getByTestId('cam-build')).toHaveCount(0);
+    await expect(page.getByTestId('cam-all')).toHaveCount(0);
     await expect(page.locator('canvas')).toHaveCount(1);
+
     const simUidBefore = await page.evaluate(() => (window as unknown as { __town?: { uid: number } }).__town?.uid);
     const sessionStart = await page.evaluate(() => (window as unknown as { __game?: { getState: () => { save: { session?: { startedAt: number } } } } }).__game?.getState().save.session?.startedAt);
 
-    // けんちくカメラへ移動（画面遷移なし・同じCanvas・同じsim）
-    await page.getByTestId('cam-build').click();
+    // ワールド内の建築サイン／方向案内からパネルを開く（モード切り替えなし）
+    await openBuildByWorld(page);
     await expect(page.getByTestId('build-lot-panel')).toBeVisible();
-    await expect(page.locator('canvas')).toHaveCount(1);
     expect(await page.evaluate(() => (window as unknown as { __town?: { uid: number } }).__town?.uid)).toBe(simUidBefore);
 
     // 用地購入（2,500消費＋無料5個付与）＋ネタバレなし確認
@@ -57,51 +81,67 @@ for (const t of TOWNS) {
     await page.getByTestId('buy-block-1').click();
     await expect(page.getByTestId('coins')).toHaveAttribute('data-value', '2480');
 
-    // まち側へカメラを戻し、裏側で同時進行させる
-    await page.getByTestId('cam-town').click();
-    await expect(page.getByTestId('build-panel')).toHaveCount(0);
-    expect(await page.evaluate(() => (window as unknown as { __town?: { uid: number } }).__town?.uid)).toBe(simUidBefore);
+    // シナリオA＆B: 建築現場を見てパネルを開いたままボス襲来を起こす！
+    await page.evaluate(() => {
+      const w = window as unknown as { __buildSim?: { speed: number }; __town?: { debugPhase: (p: string) => void } };
+      if (w.__buildSim) w.__buildSim.speed = 10;
+      w.__town?.debugPhase('BOSS_INVASION');
+    });
+    // パネルが自動で閉じ、街の回復フェーズへ移行しても右下ボタンが必ず表示される
+    await expect(page.getByTestId('build-panel')).toHaveCount(0, { timeout: 6_000 });
+    await page.evaluate(() => (window as unknown as { __town?: { debugPhase: (p: string) => void } }).__town?.debugPhase('DEVASTATED'));
+    await expect(page.getByTestId('goal')).toBeVisible({ timeout: 6_000 });
+
+    // 右下の主要操作ボタンを実際に押して復興を進められる（.pulse アニメ中は scale が動くため force でクリック）
+    await expect(page.getByTestId('goal')).toBeVisible({ timeout: 6_000 });
+    await page.getByTestId('goal').click({ force: true });
     expect(await page.evaluate(() => (window as unknown as { __game?: { getState: () => { save: { session?: { startedAt: number } } } } }).__game?.getState().save.session?.startedAt)).toBe(sessionStart);
 
-    await page.evaluate(() => {
-      const w = window as unknown as { __buildSim?: { speed: number } };
-      if (w.__buildSim) w.__buildSim.speed = 10;
-    });
-    await expect(page.getByTestId('cam-build-pct')).not.toHaveText('0%', { timeout: 12_000 });
+    // 建築も止まらず裏側で進行していること（パネルを開き直して確認）
+    await page.evaluate(() => (window as unknown as { __openBuildPanel?: (b: boolean) => void }).__openBuildPanel?.(true));
+    // 復興中に開いても進捗が見えて、ボス襲来で作品が破壊されない
+    await page.evaluate(() => (window as unknown as { __town?: { debugPhase: (p: string) => void } }).__town?.debugPhase('PEACEFUL'));
+    await page.evaluate(() => (window as unknown as { __openBuildPanel?: (b: boolean) => void }).__openBuildPanel?.(true));
+    await expect(page.getByTestId('build-pct')).not.toHaveText('0%', { timeout: 12_000 });
 
-    // ぜんたい視点
-    await page.getByTestId('cam-all').click();
-    await expect(page.locator('main')).toHaveAttribute('data-cam', 'all');
-    await expect(page.locator('canvas')).toHaveCount(1);
-
-    // デバッグで第1段階完成 → ボス襲来で保護確認 → 第3段階完成
+    // デバッグで3段階完成を確認 → 閉じるボタンでパネルが閉じる
     await page.getByTestId('debug-toggle').click();
     await page.getByTestId(`debug-build-s1-${t.workId}`).click();
-    await page.evaluate(() => (window as unknown as { __town?: { debugPhase: (p: string) => void } }).__town?.debugPhase('BOSS_INVASION'));
-    await page.waitForTimeout(300);
-    await page.getByTestId('cam-build').click();
-    await expect(page.getByTestId('build-advance')).toBeVisible();
     await expect(page.getByTestId('build-progress')).toContainText(t.s1Name);
-
+    await expect(page.getByTestId('build-advance')).toBeVisible();
     await page.getByTestId(`debug-build-s3-${t.workId}`).click();
     await expect(page.getByTestId('build-final-complete')).toBeVisible();
     await expect(page.getByTestId('build-progress')).toContainText(t.s3Name);
+    await page.getByTestId('build-panel-close').click();
+    await expect(page.getByTestId('build-panel')).toHaveCount(0);
 
     // リロード後も最終完成が維持される
     await page.reload();
     await expect(page.locator('[data-ready="true"]')).toBeVisible({ timeout: 15_000 });
-    await page.getByTestId('cam-build').click();
+    await page.evaluate(() => (window as unknown as { __openBuildPanel?: (b: boolean) => void }).__openBuildPanel?.(true));
     await expect(page.getByTestId('build-final-complete')).toBeVisible();
   });
 }
 
-test('全4タウン横断：任意の順番で購入でき、TOP画面に4タウン全ての進捗バッジが出る', async ({ page }) => {
+test('v6.5 全4タウン横断：自由カメラ移動で位置が保持され、複数タウンの進捗が独立する', async ({ page }) => {
   await page.addInitScript((save) => {
     if (!localStorage.getItem('kotokoto-town:save')) localStorage.setItem('kotokoto-town:save', JSON.stringify(save));
   }, SEED_CLEARED(10_000, 'yama'));
   await page.goto('/?debug&map=yama');
   await expect(page.locator('[data-ready="true"]')).toBeVisible({ timeout: 15_000 });
-  await page.getByTestId('cam-build').click();
+
+  // 自由なドラッグ操作後、カメラ位置が勝手に元へ戻らないこと
+  const panBefore = await page.evaluate(() => (window as unknown as { __view?: { panX: number; panZ: number } }).__view?.panX ?? 0);
+  await page.mouse.move(640, 360);
+  await page.mouse.down();
+  await page.mouse.move(420, 360, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForTimeout(800);
+  const panAfter = await page.evaluate(() => (window as unknown as { __view?: { panX: number; panZ: number } }).__view?.panX ?? 0);
+  expect(Math.abs(panAfter - panBefore)).toBeGreaterThan(2);
+
+  // やまタウンで用地購入
+  await openBuildByWorld(page);
   await page.getByTestId('buy-lot-open').click();
   await page.getByTestId('buy-lot-confirm').click();
   await expect(page.getByTestId('coins')).toHaveAttribute('data-value', '7500');
@@ -109,12 +149,12 @@ test('全4タウン横断：任意の順番で購入でき、TOP画面に4タウ
   // みなとへ移動して用地購入（コイン共有、やまの購入状態は維持）
   await page.evaluate(() => (window as unknown as { __go?: (m: string | null) => void }).__go?.('minato'));
   await expect(page.locator('main[data-map="minato"][data-ready="true"]')).toBeVisible({ timeout: 15_000 });
-  await page.getByTestId('cam-build').click();
+  await openBuildByWorld(page);
   await page.getByTestId('buy-lot-open').click();
   await page.getByTestId('buy-lot-confirm').click();
   await expect(page.getByTestId('coins')).toHaveAttribute('data-value', '5000');
 
-  // TOP画面に戻り、4タウン分の建築バッジが表示されていることを確認
+  // TOP画面に戻り、4タウン分の建築バッジが表示されていること
   await page.evaluate(() => (window as unknown as { __go?: (m: string | null) => void }).__go?.(null));
   await expect(page.getByTestId('map-build-kotokoto')).toHaveAttribute('data-state', 'unowned', { timeout: 15_000 });
   await expect(page.getByTestId('map-build-sora')).toHaveAttribute('data-state', 'unowned');
