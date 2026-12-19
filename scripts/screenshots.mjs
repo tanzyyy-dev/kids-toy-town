@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// ドキュメント用のスクリーンショットを撮る（約2分）。先に npm run build:e2e。
+// ドキュメント用のスクリーンショットを撮る（約4分。全部で58枚）。先に npm run build:e2e。
 //   node scripts/screenshots.mjs [出力先=docs/screenshots] [名前の一部。カンマ区切りで複数]
 import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
@@ -7,13 +7,14 @@ import { mkdirSync } from 'node:fs';
 
 const out = process.argv[2] ?? 'docs/screenshots', only = process.argv[3] ?? '';
 mkdirSync(out, { recursive: true });
-const server = spawn('node', ['scripts/serve.mjs', 'dist-e2e', '4384'], { stdio: 'ignore' });
+const WEB = process.env.PORT ?? '4384';
+const server = spawn('node', ['scripts/serve.mjs', 'dist-e2e', WEB], { stdio: 'ignore' });
 await new Promise((r) => setTimeout(r, 600));
 const PC = [1280, 800, Number(process.env.DPR ?? 1)], PHONE = [390, 844, 2], TABLET = [820, 1180, 1];
 const phase = (p) => `__town.debugPhase('${p}')`;
 const until = (js) => ({ until: js });
 const rescueOne = [phase('DEVASTATED'), 800, '__town.doGoal()', until('__town.stats.rescued > 0')];
-const port = (name, size, ...steps) => [name, size, { map: 'minato' }, ...steps], top = (name, size, ...steps) => [name, size, { map: null }, ...steps];
+const port = (name, size, ...steps) => [name, size, { map: 'minato' }, ...steps], sky = (name, size, ...steps) => [name, size, { map: 'sora' }, ...steps], top = (name, size, ...steps) => [name, size, { map: null }, ...steps];
 const helped = ["__town.incidents.open.find((i) => i.kind === 'rescue') && __town.doGoal()", until('__town.stats.rescued > 0')];
 /** 進み具合の違う2つのマップ。TOPのカードに出る印が変わる */
 const mixed = "__game.getState().mutate((s) => ({ ...s, coins: 240, maps: { ...s.maps, kotokoto: { ...s.maps.kotokoto, played: true, phase: 'PEACEFUL', bossWins: 1, facilities: { fire: 3, hospital: 3, police: 3, works: 3 } } } }))";
@@ -58,6 +59,26 @@ const SHOTS = [
   top('38-top-phone', PHONE, mixed, 2600),
   top('39-top-tablet', TABLET, mixed, 2600),
   top('40-top-landscape', [844, 390, 2], mixed, 2600),
+  sky('41-sora', PC, 2500),
+  sky('42-takeoff', PC, '__debug.maxAll()', phase('PEACEFUL'), until("__town.air.planes.some((a) => a.state === 'TAKEOFF' && a.y > 0.9)"), 60),
+  sky('43-landing', PC, phase('PEACEFUL'), until("__town.air.planes.some((a) => a.state === 'APPROACH' && a.y < 1.2)"), 100),
+  sky('44-bird', PC, phase('BOSS_INVASION'), until("__town.encounter?.boss.y < 5 && __town.encounter.boss.z > 8"), 100),
+  sky('45-bird-runway', PC, phase('BOSS_INVASION'), until("__town.encounter?.boss.act === 'stomp'"), 900),
+  sky('46-sora-broken', PC, phase('DEVASTATED'), 3500),
+  sky('47-sora-recovery', PC, phase('DEVASTATED'), 800, ...helped, "__town.ask(__town.incidents.open.find((i) => i.kind === 'plane').id)", until("__town.incidents.list.some((i) => i.kind === 'plane' && i.state === 'working')"), 3000),
+  sky('48-sora-build', PC, phase('DEVASTATED'), 600, '__debug.level("rescue", 1)', 1300),
+  sky('49-airfire', PC, phase('DEVASTATED'), '__debug.level("fire", 2); __debug.level("works", 3)', 4500, "for (const i of [...__town.incidents.open]) if (i.kind === 'fire' || i.kind === 'runway') __town.ask(i.id)", until("__town.incidents.list.some((i) => i.kind === 'fire' && i.state === 'working' && i.unit)"), 1200),
+  sky('50-reopen', PC, '__debug.maxAll()', phase('PEACEFUL'), until("!!__town.raise('runway')"), 300, "__town.ask(__town.incidents.list.find((i) => i.kind === 'runway').id)", until("__town.air.field.runway"), '__town.speed = 4', until("__town.air.planes.some((a) => a.state === 'TAKEOFF' && a.speed > 1)"), '__town.speed = 1', until("__town.air.planes.some((a) => a.state === 'TAKEOFF' && a.y > 0.5)"), 60),
+  sky('51-sora-max', PC, '__debug.maxAll()', phase('PEACEFUL'), 7000),
+  sky('52-sora-battle', PC, '__debug.maxAll()', phase('BOSS_BATTLE'), until("__town.encounter?.boss.act === 'idle'"), 5000),
+  sky('53-ground-parade', PC, '__debug.maxAll()', phase('VICTORY_PARADE'), 4500),
+  sky('54-airshow', PC, '__debug.maxAll()', phase('VICTORY_PARADE'), 13500),
+  sky('55-sora-peaceful', PC, '__debug.maxAll()', phase('VICTORY_PARADE'), 500, phase('PEACEFUL'), 26000),
+  top('56-sora-moving', PC, 800, "void __go('sora')", 650),
+  sky('57-sora-rest', PC, 500, '__debug.at(30); __town.speed = 6', until("document.querySelector('[data-testid=rest]')"), 1500),
+  sky('58-sora-phone', PHONE, phase('DEVASTATED'), 3500),
+  sky('59-sora-tablet', TABLET, '__debug.maxAll()', phase('PEACEFUL'), 6000),
+  sky('60-chick', PC, phase('PEACEFUL'), until("__town.squirt || void __town.stage('plane')"), until("__town.squirt?.stage === 'slap'"), 300),
 ];
 const browser = await chromium.launch({ args: process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : [] });
 const queue = SHOTS.filter(([n]) => only.split(',').some((o) => n.includes(o)));
@@ -68,7 +89,7 @@ async function worker() {
     const page = await ctx.newPage();
     page.on('pageerror', (e) => console.log(name, e.message));
     const map = typeof steps[0] === 'object' && 'map' in steps[0] ? steps.shift().map : 'kotokoto';
-    await page.goto(`http://127.0.0.1:4384/?seed=1${map ? `&map=${map}` : ''}`);
+    await page.goto(`http://127.0.0.1:${WEB}/?seed=1${map ? `&map=${map}` : ''}`);
     if (map) { await page.waitForSelector('[data-ready=true]'); await page.waitForFunction(() => '__debug' in window); } else await page.waitForSelector('[data-testid=top]');
     try {
       for (const x of steps) {
