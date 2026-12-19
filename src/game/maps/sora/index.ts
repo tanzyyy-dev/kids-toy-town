@@ -75,7 +75,8 @@ export const sora: MapDef = {
   boss: {
     id: 'sorapoppo', name: 'ソラポッポ', voice: 'bigbird', step: 'flap', little: 'chirp', medium: 'air', speed: 3, radius: 3.1,
     enter: [34, -26], center: [0, RUNWAY], exit: [-36, -22], stand: [0, RUNWAY], rally: 's', circle: [[10, -8], [-9, -5]],
-    battle: { passive: 62, minTime: 24, perSolved: 0.06, perCheer: 0.03, waves: [2, 9, 16], raids: [['fire', 'rescue', 'plane', 'luggage'], ['rooftop', 'control', 'rescue', 'road'], ['stuck', 'plane', 'rescue', 'building']] },
+    battle: { passive: 62, minTime: 24, perSolved: 0.06, perAttack: 0.03, waves: [2, 9, 16], raids: [['fire', 'rescue', 'plane', 'luggage'], ['rooftop', 'control', 'rescue', 'road'], ['stuck', 'plane', 'rescue', 'building']],
+      body: { y: 2.9, head: 6.2, r: 2.2 }, counter: { act: 'stomp', look: 'twister', color: '#d9f3ff', orbs: 2 }, finale: { weapon: 'bolt', color: '#59d8ff' } },
   },
   wreck: [
     ...all('rescue', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]),

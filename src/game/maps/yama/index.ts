@@ -75,7 +75,8 @@ export const yama: MapDef = {
   boss: {
     id: 'yamagoron', name: 'ヤマゴロン', voice: 'gorilla', step: 'stomp', beat: 'drumming', medium: 'land', speed: 3.8, radius: 2.4,
     enter: [-15, -27], roarAt: [-15.6, -11.4], center: [-2, 3.6], exit: [-16, -28], stand: [-2, 3.6], rally: 's',
-    battle: { passive: 62, minTime: 24, perSolved: 0.06, perCheer: 0.03, waves: [2, 9, 16], raids: [['fire', 'rescue', 'track', 'rockfall'], ['rooftop', 'ropeway', 'rescue', 'road'], ['stuck', 'crossing', 'rescue', 'building']] },
+    battle: { passive: 62, minTime: 24, perSolved: 0.06, perAttack: 0.03, waves: [2, 9, 16], raids: [['fire', 'rescue', 'track', 'rockfall'], ['rooftop', 'ropeway', 'rescue', 'road'], ['stuck', 'crossing', 'rescue', 'building']],
+      body: { y: 2.9, head: 6, r: 2.3 }, counter: { act: 'roar', look: 'rock', color: '#c99a6b', orbs: 3 }, finale: { weapon: 'beam', color: '#ffc02e' } },
   },
   wreck: [
     ...all('rescue', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]),

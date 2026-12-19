@@ -18,6 +18,8 @@ export class Boss {
   t = 0; age = 0;
   /** つつかれた・応援されたときの、くすぐったい反応 */
   tickle = 0;
+  /** 攻撃を受けて、のけぞっている強さ 0〜1.6 */
+  flinch = 0;
   goal: { x: number; z: number } | null = null;
   pace = 1;
   onStep: () => void = () => {};
@@ -37,6 +39,7 @@ export class Boss {
   }
   walkTo(x: number, z: number, pace = 1) { this.goal = { x, z }; this.pace = pace; this.set('walk'); }
   set(a: BossAct) { this.act = a; this.t = 0; if (a !== 'walk') this.goal = null; }
+  hurt(k: number) { this.flinch = Math.max(this.flinch, k); }
   get arrived() { return this.act === 'walk' && !this.goal; }
   get onTray() { return this.def.medium === 'sea' ? this.y > DEEP * 0.6 : Math.abs(this.x) < 22 && Math.abs(this.z) < 22; }
   /** 地面に立っているか（車がよけて通る） */
@@ -45,6 +48,7 @@ export class Boss {
   update(dt: number) {
     this.t += dt; this.age += dt;
     this.tickle = Math.max(0, this.tickle - dt * 0.9);
+    this.flinch = Math.max(0, this.flinch - dt * 2.1);
     let want = 0;
     if (this.act === 'walk' && this.goal) {
       const dx = this.goal.x - this.x, dz = this.goal.z - this.z, d = Math.hypot(dx, dz);

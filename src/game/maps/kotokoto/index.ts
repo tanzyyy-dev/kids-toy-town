@@ -64,7 +64,8 @@ export const kotokoto: MapDef = {
   },
   boss: {
     id: 'mokodon', name: 'モコドン', voice: 'roar', step: 'stomp', medium: 'land', speed: 5, radius: 2.7, enter: [29, 0], center: [0, 0], exit: [-29, 0], stand: [0, -11], rally: 'n',
-    battle: { passive: 62, minTime: 24, perSolved: 0.06, perCheer: 0.03, waves: [2, 9, 16], raids: [['fire', 'rescue', 'tree', 'building'], ['rooftop', 'fire', 'rescue', 'road'], ['rooftop', 'building', 'rescue', 'tree']] },
+    battle: { passive: 62, minTime: 24, perSolved: 0.06, perAttack: 0.03, waves: [2, 9, 16], raids: [['fire', 'rescue', 'tree', 'building'], ['rooftop', 'fire', 'rescue', 'road'], ['rooftop', 'building', 'rescue', 'tree']],
+      body: { y: 3.1, head: 6.6, r: 2.3 }, counter: { act: 'stomp', look: 'fire', color: '#ffb04d', orbs: 2 }, finale: { color: '#ffd23f' } },
   },
   wreck: [
     ...all('rescue', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]),

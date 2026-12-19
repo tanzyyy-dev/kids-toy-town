@@ -198,7 +198,7 @@ describe('再戦とパレード', () => {
     expect(g.map.bossWins).toBe(1);
   });
   it('応援すると早くなるが、連打しても変わらない', () => {
-    const win = (every: number) => { const g = ready(); g.sim.startBattle(); let w = 0; return until(g, (s) => s.phase === 'VICTORY_PARADE', 130, (s) => { if (++w % every === 0) s.cheer(); }); };
+    const win = (every: number) => { const g = ready(); g.sim.startBattle(); let w = 0; return until(g, (s) => s.phase === 'VICTORY_PARADE', 130, (s) => { if (++w % every === 0) s.attack(); }); };
     const none = win(1e9), slow = win(15), mash = win(1);
     expect(slow).toBeLessThan(none);
     expect(slow - mash).toBeLessThan(12);

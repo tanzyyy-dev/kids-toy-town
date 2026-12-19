@@ -70,7 +70,8 @@ export const minato: MapDef = {
   },
   boss: {
     id: 'takopon', name: 'タコポン', voice: 'octopus', step: 'splashdown', medium: 'sea', speed: 2.4, radius: 2.9, enter: [11.4, 15.6], center: [1, 13.2], exit: [-9.5, 15.6], stand: [1, 13.2], rally: 'c',
-    battle: { passive: 62, minTime: 24, perSolved: 0.06, perCheer: 0.03, waves: [2, 9, 16], raids: [['fire', 'rescue', 'container', 'debris'], ['rooftop', 'boat', 'rescue', 'road'], ['swim', 'container', 'rescue', 'pier']] },
+    battle: { passive: 62, minTime: 24, perSolved: 0.06, perAttack: 0.03, waves: [2, 9, 16], raids: [['fire', 'rescue', 'container', 'debris'], ['rooftop', 'boat', 'rescue', 'road'], ['swim', 'container', 'rescue', 'pier']],
+      body: { y: 2.6, head: 6, r: 2.3 }, counter: { act: 'stomp', look: 'bubble', color: '#8fdcff', orbs: 3 }, finale: { weapon: 'ball', lob: 4.5, splash: true, color: '#8fe3ff' } },
   },
   wreck: [
     ...all('rescue', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]),

@@ -5,6 +5,7 @@ import { dirOf } from '../traffic/path';
 import { Aircraft, type AirRole } from './aircraft';
 import { Course, type P3 } from './course';
 import { AirShow } from './show';
+import { Squad } from './squad';
 
 export interface AirBlock { x: number; z: number; radius: number }
 /** 外から毎回わたす、空港のようす */
@@ -36,6 +37,8 @@ export class AirSystem {
   /** 襲来中は、だれも飛ばない */
   evacuated = false;
   show: AirShow | null = null;
+  /** 再戦のあいだだけの編隊 */
+  squad: Squad | null = null;
   onListChange: () => void = () => {};
   onNews: (n: AirNews, a: Aircraft) => void = () => {};
   /** 止まっていた空港で、最初に飛び立つ1機を知らせる */
@@ -85,6 +88,7 @@ export class AirSystem {
   }
   /** 全部の飛行機を、決まった位置に置き直す。calm なら全機が駐機、そうでなければ、飛んでいるところから始める */
   reset(calm: boolean) {
+    this.endSquad();
     this.runway = this.lander = null; this.evacuated = false; this.gap = 0; this.closed = calm;
     this.civil.forEach((a, i) => { a.broken = false; this.park(a, i, calm ? 4 + i * 2.5 : 20 + i * 3); });
     const [first, , third, , fifth] = this.civil;
@@ -327,6 +331,8 @@ export class AirSystem {
   // ───────── 航空ショー ─────────
 
   startShow(length: number) { this.endShow(); this.show = new AirShow(this, length); }
+  startSquad() { this.endSquad(); this.squad = new Squad(this); }
+  endSquad() { this.squad?.remove(); this.squad = null; }
   endShow() { if (!this.show) return; this.show.end(); this.show = null; this.reset(false); }
   /** 見た目のための、駐機中の世話の進みぐあい 0〜1 */
   service(a: Aircraft) { return a.state === 'SERVICING' ? clamp01(a.t / Math.max(1, a.wait)) : a.state === 'PARKED' ? 1 : 0; }

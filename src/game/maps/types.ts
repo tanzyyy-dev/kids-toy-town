@@ -1,6 +1,7 @@
 import type { Track } from '../../audio/engine';
 import type { SfxName } from '../../audio/names';
 import type { VoiceId } from '../../audio/voices';
+import type { Weapon } from '../config/battle';
 import type { AircraftKind, RailKind, ShipKind, TrainKind, VehicleKind } from '../config/vehicles';
 
 /** マップを1つ足すのに必要なデータの型。処理は共通、数字と配置だけをマップが持つ。 */
@@ -139,8 +140,17 @@ export interface BossDef {
   /** 再戦で、働く車が集まる交差点 */
   rally: string;
   /** 再戦で、いたずらを諦めるまでの調整値（秒）。raids は、いたずらのたびに起きる事件 */
-  battle: { passive: number; minTime: number; perSolved: number; perCheer: number; waves: readonly number[]; raids: readonly (readonly IncidentKind[])[] };
+  battle: { passive: number; minTime: number; perSolved: number; perAttack: number; waves: readonly number[]; raids: readonly (readonly IncidentKind[])[];
+    /** 攻撃が当たる体の高さ・頭のてっぺん・太さ */
+    body: { y: number; head: number; r: number };
+    /** 反撃。かまえ・飛んでくるものの形と色・1回の数 */
+    counter: { act: 'stomp' | 'roar'; look: CounterLook; color: string; orbs: number };
+    /** 必殺技。weapon があれば全員がその武器で撃つ。lob は山なりの高さ、splash は大きな水しぶき */
+    finale: { weapon?: Weapon; lob?: number; splash?: boolean; color: string };
+  };
 }
+/** ボスの反撃で飛んでくるもの。火の玉・水の玉・つむじ風・ころがる岩 */
+export type CounterLook = 'fire' | 'bubble' | 'twister' | 'rock';
 
 // ───────── 海 ─────────
 export interface BerthDef {

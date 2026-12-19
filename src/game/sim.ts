@@ -27,6 +27,8 @@ import { Squirt } from './systems/sea/squirt';
 import { LANES, type LaneId } from './systems/traffic/roadGraph';
 import { TrafficSystem, type Vehicle } from './systems/traffic/traffic';
 import { railPosition, TrainSystem } from './systems/traffic/train';
+import { ALLIES, ARMS, BATTLE, type Arm } from './config/battle';
+import { Battle, type Source } from './systems/boss/battle';
 import type { MapSave } from '../persistence/save';
 
 export type FxKind = 'star' | 'heart' | 'puff' | 'confetti' | 'note' | 'water' | 'zzz' | 'leaf' | 'smoke';
@@ -51,6 +53,10 @@ export type News =
   /** 滑走路や線路が直って、最初の1つが動きだした */
   | { what: 'reopen' }
   | { what: 'surrender' }
+  /** 再戦の実況 */
+  | { what: 'battle'; at: 'attack' | 'nice' | 'almost' | 'special' | 'go' }
+  /** 必殺技が始まった */
+  | { what: 'finale' }
   /** 働く車や船の出動。by は施設の番号か、船なら ship */
   | { what: 'depart'; by: string }
   /** 施設ができあがった。cars は、道を走る車が加わったか */
@@ -67,7 +73,7 @@ export interface GameBridge {
   reward(id: string, amount: number): number;
   save(p: Partial<MapSave>): void;
 }
-export interface Goal { type: 'rescue' | 'repair' | 'job' | 'build' | 'boss' | 'cheer'; id: string; kind?: IncidentKind; x: number; y: number; z: number }
+export interface Goal { type: 'rescue' | 'repair' | 'job' | 'build' | 'boss' | 'attack' | 'special'; id: string; kind?: IncidentKind; x: number; y: number; z: number }
 export interface Tappable { id: string; x: number; y: number; z: number; r: number; /** 小さいほど選ばれやすい */ bias?: number }
 
 const WIPE = 0.75;
@@ -406,6 +412,7 @@ export class ToyTownSim {
     this.beginPlan(open);
   }
   private beginPlan(open: readonly string[]) {
+    this.air?.endSquad();
     this.air?.evacuate(); this.railway?.evacuate();
     this.plan = open.map((id) => { const { kind, target } = parseIncidentId(id); return { target: id, ...this.locate(kind, target) }; });
     this.encounter = new Encounter('invasion', MAP.boss, {
@@ -419,7 +426,7 @@ export class ToyTownSim {
       },
       roar: () => { this.sfx(MAP.boss.voice); if (MAP.boss.beat) this.sfx(MAP.boss.beat); this.quake = 0.6; this.sea?.freeze(0); },
       step: (b) => { this.footstep(b, 0.5, 0.9 + (b.onTray ? this.rng.next() * 0.2 : 0)); for (const v of this.traffic.vehicles) if (!v.parked && Math.hypot(v.x - b.x, v.z - b.z) < 12) { v.hop = Math.max(v.hop, 0.7); if (v.role === 'civil' && !this.traffic.onCrossing(v)) { v.frozen = true; v.wobble = 1; } } },
-      wave: () => {}, surrender: () => {},
+      wave: () => {}, ready: () => {}, surrender: () => {},
       done: () => {
         this.encounter = null;
         this.air?.calmDown(); this.railway?.calmDown();
@@ -880,7 +887,11 @@ export class ToyTownSim {
   }
   private pickGoal(): Goal | null {
     if (this.phase === 'BOSS_READY') return { type: 'boss', id: 'boss', x: 0, y: 0, z: 0 };
-    if (this.phase === 'BOSS_BATTLE') return this.encounter && !this.encounter.surrendered ? { type: 'cheer', id: 'cheer', x: 0, y: 0, z: 0 } : null;
+    if (this.phase === 'BOSS_BATTLE') {
+      const e = this.encounter;
+      if (!e || e.surrendered || e.finishing) return null;
+      return { type: e.specialReady ? 'special' : 'attack', id: e.specialReady ? 'special' : 'attack', x: e.boss.x, y: 3, z: e.boss.z };
+    }
     if (this.phase !== 'DEVASTATED' && this.phase !== 'RECOVERY' && this.phase !== 'PEACEFUL') return null;
     const learned = (this.stats.rescued > 0 || !this.incidents.open.some((i) => i.kind === MAP.first[0])) && (this.stats.repaired > 0 || !this.incidents.open.some((i) => i.kind === MAP.first[1]));
     if (learned && (this.sinceBuild >= 2 || !this.incidents.open.length)) {
@@ -905,7 +916,8 @@ export class ToyTownSim {
     if (!g) return null;
     this.idle = 0;
     if (g.type === 'boss') this.startBattle();
-    else if (g.type === 'cheer') this.cheer();
+    else if (g.type === 'attack') this.attack();
+    else if (g.type === 'special') this.special();
     else if (g.type === 'build') this.emit({ type: 'facility', id: g.id });
     else this.ask(g.id);
     return g;
@@ -934,9 +946,40 @@ export class ToyTownSim {
       roar: () => { this.sfx(MAP.boss.voice, 1, 0.9); if (MAP.boss.beat) this.sfx(MAP.boss.beat, 1, 0.9); this.quake = 0.5; },
       step: (b) => this.footstep(b, 0.35),
       wave: (n) => this.wave(n),
-      surrender: () => { this.news({ what: 'surrender' }); this.sfx('surrender'); this.sfx('cheer', 1, 0.8); const b = this.encounter!.boss; this.fx('star', b.x, 7, b.z, 20); this.goalNow = null; for (const p of this.people.list) if (!p.task) this.people.cheer(p); },
-      done: () => { this.encounter = null; this.startParade(); },
+      ready: () => { this.news({ what: 'battle', at: 'special' }); this.sfx('powerup', 1.1, 0.8); this.goalNow = null; for (const p of this.people.list) if (!p.task) this.people.cheer(p); },
+      surrender: () => { this.news({ what: 'surrender' }); this.sfx('surrender'); this.sfx('fanfare', 1.05, 0.7); this.sfx('cheer', 1, 0.8); const b = this.encounter!.boss; this.fx('star', b.x, 7, b.z, 20); this.fx('confetti', b.x, 8, b.z, 40); this.goalNow = null; for (const p of this.people.list) if (!p.task) this.people.cheer(p); },
+      done: () => { this.encounter = null; this.air?.endSquad(); this.startParade(); },
     });
+    this.encounter.battle = new Battle(this.encounter, MAP.boss, {
+      sources: () => this.sources(),
+      sfx: (name, rate, volume) => this.sfx(name, rate, volume),
+      // 高さは battle が決めているので、地面の高さは足さない
+      fx: (kind, x, y, z, n) => this.emit({ type: 'fx', kind, x, y, z, n }),
+      shake: (k) => { this.quake = Math.max(this.quake, k); },
+      say: (at) => this.news({ what: 'battle', at }),
+      finale: (on) => { if (on) this.news({ what: 'finale' }); if (this.air?.squad) { this.air.squad.dive = on; if (on) this.sfx('flyby', 1.1, 0.7); } },
+    }, Math.floor(this.rng.next() * 2 ** 31));
+    this.air?.startSquad();
+  }
+  get battle() { return this.encounter?.battle ?? null; }
+  /** 再戦で攻撃できるもの。施設の車・船・ヘリと、マップの乗り物 */
+  private sources(): Source[] {
+    const out: Source[] = [];
+    for (const u of this.facilities.units) {
+      if (u.heli) { const h = u.heli; if (h.mode === 'work' || h.mode === 'go') out.push({ id: u.id, x: h.x, y: h.y + ALLIES.heli.up, z: h.z, arm: ALLIES.heli, body: null, mount: false, near: h.mode === 'work' }); continue; }
+      // 車庫の中からは撃たない
+      const o = FacilitySystem.body(u)!, arm = ARMS[o.kind];
+      if (!arm || u.state === 'home' || (u.v && (u.v.hidden || u.v.parked))) continue;
+      const y = u.v ? u.v.y : u.rail ? u.rail.y : this.sea!.def.y;
+      out.push({ id: u.id, x: o.x, y: y + arm.up, z: o.z, arm, body: o, mount: true, near: u.state === 'patrol' && u.arrived, ...(u.ship ? { call: 'shiphorn' as const } : {}) });
+    }
+    const ally = (id: string, p: { x: number; y: number; z: number }, arm: Arm, body: Source['body'], mount: boolean, call?: SfxName) => out.push({ id, x: p.x, y: p.y + arm.up, z: p.z, arm, body, mount, near: true, ...(call ? { call } : {}) });
+    if (this.train) { const t = this.train.sample(0); ally('train', { x: t.x, y: 0, z: t.z }, ALLIES.train, this.train, true, 'train'); }
+    for (const t of this.railway?.trains ?? []) { const p = t.pose(0); if (!this.hidden(p)) ally(`train-${t.id}`, p, ALLIES.train, t, true, 'train'); }
+    this.ropeway?.gondolas.forEach((g, i) => ally(`gondola-${i}`, g, ALLIES.gondola, g, false));
+    for (const p of this.props.props.values()) if (p.kind === 'crane' && p.state === 'standing') ally(p.id, { x: p.x, y: 0, z: p.z }, ALLIES.crane, null, true, 'winch');
+    if (this.air?.squad?.ready) for (const a of this.air.squad.planes) ally(`plane-${a.id}`, a, ALLIES.plane, a, false);
+    return out;
   }
   private wave(n: number) {
     const raids = MAP.boss.battle.raids;
@@ -954,29 +997,27 @@ export class ToyTownSim {
       this.incidents.request(i.id, 'auto');
     }
   }
-  cheer() {
-    const e = this.encounter;
-    if (!e || this.phase !== 'BOSS_BATTLE') return;
-    if (e.cheer()) { this.sfx('cheer', 0.95 + this.rng.next() * 0.15, 0.6); this.fx(this.rng.chance(0.5) ? 'heart' : 'star', e.boss.x, 6, e.boss.z, 5); }
-    for (const p of this.people.list) if (p.state === 'idle' && !p.task) this.people.cheer(p);
+  /** 「こうげき！」。押すと、車が1台すぐに撃つ */
+  attack() { if (this.phase === 'BOSS_BATTLE') this.encounter?.attack(); }
+  /** 「ひっさつわざ！」。使えるときに1回だけ */
+  special() {
+    if (this.phase !== 'BOSS_BATTLE' || !this.encounter?.special()) return false;
+    this.goalNow = null;
+    return true;
   }
   private rally = 0;
   private stepBattle(dt: number) {
     const e = this.encounter;
-    if (!e || e.surrendered) return;
-    // 手があいた車とヘリは、ボスのまわりに集まって応援に加わる
+    if (!e) return;
+    this.air?.squad?.update(dt, e.boss.x, e.boss.z);
+    e.battle?.update(dt);
+    if (e.surrendered) return;
+    // 先に何台かが迎えうち、そのあと、手があいた車とヘリも加わる
     this.rally -= dt;
-    if (e.t > 9 && this.rally < 0) {
-      this.rally = 1.1;
+    if (e.t > BATTLE.vanguardAt && this.rally < 0 && (e.t > 9 || this.facilities.units.filter((u) => u.state === 'patrol').length < BATTLE.vanguard)) {
+      this.rally = e.t > 9 ? 1.1 : 0.5;
       const u = this.facilities.units.find((x) => x.state === 'home' && this.facilities.ready(x));
       if (u) this.gather(u);
-    }
-    if (this.bits < 0.02 && e.boss.act !== 'walk') for (const u of this.facilities.units) {
-      if (u.state !== 'patrol') continue;
-      if (u.heli?.mode === 'work' && this.rng.chance(0.2)) this.fx(this.facilities.get(u.facility).def.aid, u.heli.x, u.heli.y - 0.6, u.heli.z, 1, e.boss.x, e.boss.z);
-      const o = FacilitySystem.body(u)?.workAt ? FacilitySystem.body(u) : null;
-      if (o && this.facilities.get(u.facility).def.aid === 'water') this.fx('water', o.x, 2.4, o.z, 1, e.boss.x, e.boss.z);
-      else if (o && this.rng.chance(0.05)) this.fx(u.ship ? 'heart' : 'note', o.x, 2.4, o.z, 1);
     }
   }
   private gather(u: Unit) {
@@ -1192,7 +1233,7 @@ export class ToyTownSim {
         if (this.canBuild(key)) this.emit({ type: 'facility', id: key }); else this.fx('star', f.def.x, 3, f.def.z, 5);
         break;
       }
-      case 'boss': { const b = this.encounter?.boss; if (!b) break; if (this.phase === 'BOSS_BATTLE') this.cheer(); else { b.tickle = 1; this.sfx(MAP.boss.voice, 1.4, 0.4); this.fx('star', b.x, 6, b.z, 4); } break; }
+      case 'boss': { const b = this.encounter?.boss; if (!b) break; if (this.phase === 'BOSS_BATTLE') { if (!this.special()) this.attack(); } else { b.tickle = 1; this.sfx(MAP.boss.voice, 1.4, 0.4); this.fx('star', b.x, 6, b.z, 4); } break; }
       case 'rascal': this.rascal?.caughtLooking(); break;
       case 'squirt': this.squirt?.startle(); break;
       case 'plane': { const a = this.air?.get(Number(key)); if (a) this.tapPlane(a); break; }
@@ -1248,7 +1289,7 @@ export class ToyTownSim {
 
   /** デバッグ専用。フェーズを飛ばす（ふだんの遷移の決まりを通らない） */
   debugPhase(to: 'INTRO' | 'BOSS_INVASION' | 'DEVASTATED' | 'BOSS_READY' | 'BOSS_BATTLE' | 'VICTORY_PARADE' | 'PEACEFUL') {
-    this.parade?.end(); this.parade = null; this.encounter = null; this.wipe = null;
+    this.parade?.end(); this.parade = null; this.encounter = null; this.air?.endSquad(); this.wipe = null;
     this.clearStage();
     for (const v of this.traffic.vehicles) { v.hidden = false; v.frozen = false; }
     if (to === 'DEVASTATED') {
@@ -1267,6 +1308,13 @@ export class ToyTownSim {
     if (to === 'BOSS_BATTLE') this.startBattle();
     if (to === 'VICTORY_PARADE') { this.phase = 'BOSS_BATTLE'; this.startParade(); }
   }
+  /** デバッグ専用。再戦の見せ場を、すぐに確かめる */
+  debugBattle(what: 'attack' | 'counter' | 'ready' | 'special') {
+    const e = this.encounter;
+    if (!e?.battle) return;
+    if (what === 'attack') this.attack(); else if (what === 'counter') e.battle.counter();
+    else { e.debugReady(); this.goalNow = null; if (what === 'special') this.special(); }
+  }
   /** デバッグ専用。施設のレベルを、演出なしで上げる */
   debugLevel(id: string, level: number) { this.facilities.setLevel(id, level, false); this.emit({ type: 'structure' }); }
   /** 動作確認用の要約 */
@@ -1274,7 +1322,7 @@ export class ToyTownSim {
     const b = this.encounter?.boss;
     return {
       time: this.time, phase: this.phase, idle: this.idle, goal: this.goal(), vehicles: this.traffic.vehicles.length, map: MAP.id, epoch: this.epoch, bossWins: this.bossWins,
-      boss: b ? { act: b.act, x: b.x, power: this.encounter!.power } : null, parade: this.parade?.progress ?? null, animal: this.animal?.phase ?? null, rascal: this.rascal?.stage ?? null, squirt: this.squirt?.stage ?? null, chasing: !!this.rascal?.officer,
+      boss: b ? { act: b.act, x: b.x, power: this.encounter!.power, fighters: this.battle?.fighters.length ?? 0 } : null, parade: this.parade?.progress ?? null, animal: this.animal?.phase ?? null, rascal: this.rascal?.stage ?? null, squirt: this.squirt?.stage ?? null, chasing: !!this.rascal?.officer,
       levels: Object.fromEntries(this.facilities.list.map((f) => [f.def.id, f.level])), halted: this.facilities.list.filter((f) => f.halted).map((f) => f.def.id),
       standing: this.people.list.filter((p) => p.state !== 'down').length,
       incidents: this.incidents.list.map((i) => ({ id: i.id, kind: i.kind, state: i.state, progress: i.progress, unit: i.unit, people: i.people })),
