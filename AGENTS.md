@@ -1,6 +1,8 @@
 # AGENTS.md
 
-「ことことタウン」の開発を引き継ぐコーディングエージェント向けの指示です。
+「ことことワールド」（Kotokoto World）の開発を引き継ぐコーディングエージェント向けの指示です。
+
+「ことことタウン」は、最初のマップ（`kotokoto`）の名前。ゲーム全体の名前と取りちがえない。リポジトリ名・公開URL・localStorage のキー（`kotokoto-town:…`）は旧名のまま変えない。変えると進み具合が失われる。
 
 ## 守ること
 
@@ -63,6 +65,7 @@ node scripts/screenshots.mjs <出力先>             # 主要な87場面を撮�
 
 ## 注意
 
+- アイコンは `npm run icons` で書き出す。手で直さない。絵を変えたら `?v=` を上げる（`scripts/icons.mjs`）。
 - `src/audio/manifest.ts` は生成ファイル。手で直さない。
 - Playwright は、開発環境に入っていたブラウザに合わせて 1.65.1 に固定している。上げるときは `npx playwright install` が必要。
 - 同じプロジェクトで `vite preview` を2つ同時に起動できないため、E2Eは `scripts/serve.mjs` を使う。
