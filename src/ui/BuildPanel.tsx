@@ -102,6 +102,7 @@ export function BuildPanel({
     <div className="bpanel-wrap" data-testid="build-panel">
       {/* 上部：進行バー（完成前は作品の正体を明かさない） */}
       <div className="hud bprogress" data-testid="build-progress" data-stage={prog.stage + 1} data-pct={prog.pct}>
+        <button className="btn round bpanel-close" aria-label="とじる" data-testid="build-panel-close" onClick={() => { audio.play('tap'); onClose(); }}><Close /></button>
         <div className="bprogress-head">
           <span className="bstage-pill">{prog.stage + 1}だんかいめ</span>
           <b>{prog.isStageComplete ? stageDef.revealName : 'なにが できるかな？'}</b>

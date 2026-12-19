@@ -17,23 +17,71 @@ const DAY_LENGTH = 260;
 export const view = {
   /** ピンチやホイールでの拡大と、ずらした量 */
   zoom: 1, panX: 0, panZ: 0,
-  /** 同一ワールド内のカメラ視点（画面遷移ではない） */
-  camMode: 'town' as CameraMode,
   /** 隣接建築エリアのワールド範囲（ないマップは null） */
   buildDef: null as BuildWorkDef | null,
+  /** カメラが今見ているワールド中心座標（距離減衰や画面外判定に使う。ゲーム状態とは無関係） */
+  focusX: 0, focusZ: 0,
+  /** デバッグ・案内用のカメラ基準ターゲット（null は通常の街中心） */
+  anchor: null as 'town' | 'build' | 'all' | null,
   /** デバッグ用：時刻を固定する（0〜1） */
   fixedDay: null as number | null,
   /** デバッグ用：船の航路を線で見せる */
   routes: false,
 };
+
+/** 現在のカメラ位置からワールド上の点 (wx, wz) までの水平距離（音量調整用） */
+export function cameraDistTo(wx: number, wz: number): number {
+  return Math.hypot(view.focusX - wx, view.focusZ - wz);
+}
+
+/** 現在のカメラ基準から見て、指定ワールド座標が画面内にあるか返す（画面サイズ含む） */
+export function projectPoint(x: number, y: number, z: number): { x: number; y: number; w: number; h: number; inView: boolean } | null {
+  if (!cam) return null;
+  const v = new THREE.Vector3(x, y, z).project(cam.camera);
+  const sx = (v.x * 0.5 + 0.5) * cam.w;
+  const sy = (0.5 - v.y * 0.5) * cam.h;
+  const pad = 32;
+  const inView = sx >= -pad && sx <= cam.w + pad && sy >= -pad && sy <= cam.h + pad && v.z >= -1 && v.z <= 1;
+  return { x: sx, y: sy, w: cam.w, h: cam.h, inView };
+}
+
+/** 街・建築現場・全体など、指定した場所へカメラを滑らかに寄せる（ゲームモードは変えない） */
 export function setCamMode(mode: CameraMode) {
-  view.camMode = mode;
   view.zoom = 1;
-  view.panX = 0;
-  view.panZ = 0;
-  // 明示的なカメラ操作時は、通常案内の自動フォーカスを解除して操作を優先する
+  const bDef = view.buildDef;
+  if (mode === 'build' && bDef) {
+    view.panX = bDef.site.offset[0];
+    view.panZ = bDef.site.offset[1] + 0.4;
+    view.zoom = 1.05;
+    view.anchor = 'build';
+  } else if (mode === 'all' && bDef) {
+    const [ox, oz] = bDef.site.offset;
+    const x0 = Math.min(-TRAY.halfX, ox - bDef.site.tray.halfX);
+    const x1 = Math.max(TRAY.halfX, ox + bDef.site.tray.halfX);
+    const z0 = Math.min(-TRAY.halfZ, oz - bDef.site.tray.halfZ);
+    const z1 = Math.max(TRAY.halfZ, oz + bDef.site.tray.halfZ);
+    view.panX = (x0 + x1) / 2;
+    view.panZ = (z0 + z1) / 2;
+    view.zoom = 0.62;
+    view.anchor = 'all';
+  } else {
+    view.panX = 0;
+    view.panZ = 0;
+    view.zoom = 1;
+    view.anchor = null;
+  }
+  clampPan();
   const g = useGame.getState();
   if (g.focus) g.setFocus(null);
+}
+
+/** ワールド座標 (wx, wz) が画面の中央付近に見えるように滑らかに移動する */
+export function panToWorld(wx: number, wz: number, zoom?: number) {
+  view.panX = wx;
+  view.panZ = wz;
+  if (zoom !== undefined) view.zoom = clamp(zoom, 0.55, 3);
+  view.anchor = null;
+  clampPan();
 }
 let cam: { camera: THREE.Camera; w: number; h: number } | null = null;
 /** 街の中の場所が、画面のどこに見えるか（コインが飛ぶ演出に使う） */
@@ -155,8 +203,8 @@ export function Lights({ shadows, buildDef }: { shadows: boolean; buildDef?: Bui
 
 const V = new THREE.Vector3();
 /**
- * 同一ワールドを見渡す共通カメラ。
- * 'town'（既存タウン）/ 'build'（隣接建築エリア）/ 'all'（両方同時）を滑らかに補間する。
+ * 街と建築現場をひとつながりの遊び場として自由に見渡す共通カメラ。
+ * 初期位置は既存タウン中心。ドラッグ・ピンチでどこへでも移動でき、勝手に元へ戻らない。
  */
 export function CameraRig() {
   const sim = useSim();
@@ -169,38 +217,17 @@ export function CameraRig() {
     const now = performance.now() / 1000;
     const dt = Math.min(raw, 0.1), aspect = size.width / size.height, s = st.current;
     const wide = smooth((aspect - 0.7) / 0.75);
-    const bDef = view.buildDef;
-    const mode: CameraMode = bDef ? view.camMode : 'town';
 
-    const az = mode === 'all' ? lerp(0.85, 0.44, wide) : mode === 'build' ? lerp(0.56, 0.62, wide) : lerp(1.36, 0.62, wide);
-    const el = mode === 'all' ? lerp(0.82, 0.64, wide) : mode === 'build' ? lerp(0.7, 0.62, wide) : lerp(0.86, 0.68, wide);
+    const az = lerp(1.36, 0.62, wide);
+    const el = lerp(0.86, 0.68, wide);
     const right = V.set(Math.cos(az), 0, -Math.sin(az)).clone();
     const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
     const up = new THREE.Vector3().crossVectors(dir, right);
 
-    // 表示モードごとのワールド境界ボックス [x0, x1, z0, z1, topY, baseCx, baseCz]
-    let x0: number, x1: number, z0: number, z1: number, topY: number, baseCx: number, baseCz: number;
-    const tallTop = bDef?.site.theme === 'space' ? 13.8 : 10.6;
-    if (mode === 'build' && bDef) {
-      const [ox, oz] = bDef.site.offset;
-      const hx = lerp(11.8, bDef.site.tray.halfX + 0.8, wide);
-      const hz = lerp(11.0, bDef.site.tray.halfZ + 0.8, wide);
-      x0 = ox - hx; x1 = ox + hx; z0 = oz - hz; z1 = oz + hz; topY = tallTop;
-      baseCx = ox; baseCz = oz + 0.4;
-    } else if (mode === 'all' && bDef) {
-      const [ox, oz] = bDef.site.offset;
-      x0 = Math.min(-TRAY.halfX, ox - bDef.site.tray.halfX) - 0.8;
-      x1 = Math.max(TRAY.halfX, ox + bDef.site.tray.halfX) + 0.8;
-      z0 = Math.min(-TRAY.halfZ, oz - bDef.site.tray.halfZ) - 0.8;
-      z1 = Math.max(TRAY.halfZ, oz + bDef.site.tray.halfZ) + 0.8;
-      topY = bDef.site.theme === 'space' ? 13.0 : 10.2;
-      baseCx = (x0 + x1) / 2;
-      baseCz = (z0 + z1) / 2;
-    } else {
-      const hx = lerp(MAP.frame.x, TRAY.halfX + 0.6, wide), hz = lerp(MAP.frame.z, TRAY.halfZ + 0.6, wide);
-      x0 = -hx; x1 = hx; z0 = -hz; z1 = hz; topY = 3.4;
-      baseCx = 0; baseCz = (MAP.frame.cz ?? 0) * (1 - wide);
-    }
+    // 基準スケールは常に既存タウンが見やすいサイズ（全体表示に固定して縮小しない）
+    const hx = lerp(MAP.frame.x, TRAY.halfX + 0.6, wide), hz = lerp(MAP.frame.z, TRAY.halfZ + 0.6, wide);
+    const x0 = -hx, x1 = hx, z0 = -hz, z1 = hz, topY = 3.4;
+    const baseCx = 0, baseCz = (MAP.frame.cz ?? 0) * (1 - wide);
 
     let minX = Infinity, maxX = -Infinity, lo = Infinity, hi = -Infinity;
     for (const x of [x0, x1]) for (const z of [z0, z1]) for (const y of [0, topY]) {
@@ -211,31 +238,35 @@ export function CameraRig() {
     }
     const spanW = maxX - minX;
     const padX = 14;
-    const top = mode === 'build' ? lerp(86, 36, wide) : lerp(62, 22, wide);
-    const bottom = mode === 'build' ? lerp(155, 110, wide) : lerp(76, 56, wide);
+    const top = lerp(62, 22, wide);
+    const bottom = lerp(76, 56, wide);
     const targetFit = Math.max(4, Math.min((size.width - padX * 2) / spanW, (size.height - top - bottom) / (hi - lo)));
 
-    // フォーカス演出（建築画面を見ているときは、街の通常案内でカメラを奪わない）
+    // 案内フォーカス演出（一時的な注目。終われば pan を上書きせず元いた位置を維持）
     const focus = useGame.getState().focus;
-    const allowFocus = mode === 'town' || sim.phase === 'BOSS_INVASION' || sim.phase === 'SESSION_END_INVASION';
-    const active = focus && now < focus.until && !still && allowFocus;
+    const active = focus && now < focus.until && !still;
     if (focus && now >= focus.until) useGame.getState().setFocus(null);
 
     const rate = s.ready && !still ? 4.2 : 1e6;
     const targetCx = active ? focus.x : baseCx;
     const targetCz = active ? focus.z : baseCz;
-    const targetZoom = active ? Math.max(view.zoom, focus.zoom ?? 1.75) : view.zoom;
+    const targetPanX = active ? 0 : view.panX;
+    const targetPanZ = active ? 0 : view.panZ;
+    const targetZoom = active ? Math.max(view.zoom, focus.zoom ?? 1.45) : view.zoom;
 
     s.cx = damp(s.cx, targetCx, rate, dt || 0.016);
     s.cz = damp(s.cz, targetCz, rate, dt || 0.016);
-    s.panX = damp(s.panX, active ? 0 : view.panX, rate * 1.4, dt || 0.016);
-    s.panZ = damp(s.panZ, active ? 0 : view.panZ, rate * 1.4, dt || 0.016);
+    s.panX = damp(s.panX, targetPanX, rate * 1.4, dt || 0.016);
+    s.panZ = damp(s.panZ, targetPanZ, rate * 1.4, dt || 0.016);
     s.fit = damp(s.fit, targetFit, rate, dt || 0.016);
     s.zoom = damp(s.zoom, targetZoom, rate, dt || 0.016);
     s.ready = true;
 
+    view.focusX = s.cx + s.panX;
+    view.focusZ = s.cz + s.panZ;
+
     const mid = (lo + hi) / 2 + (bottom - top) / 2 / s.fit * -1;
-    const center = new THREE.Vector3(s.cx + s.panX, 0, s.cz + s.panZ).addScaledVector(up, mid * (1 / s.zoom));
+    const center = new THREE.Vector3(view.focusX, 0, view.focusZ).addScaledVector(up, mid * (1 / s.zoom));
     // どすん、と小さく揺れる。動きを減らす設定では揺らさない
     if (!still && sim.quake > 0.01) center.addScaledVector(up, Math.sin(now * 34) * sim.quake * 0.13).addScaledVector(right, Math.sin(now * 27) * sim.quake * 0.05);
     camera.position.copy(center).addScaledVector(dir, 110);
@@ -251,19 +282,18 @@ export function CameraRig() {
 }
 
 export function setZoom(z: number) {
-  view.zoom = clamp(z, 0.75, 3);
+  const minZ = view.buildDef ? 0.52 : 0.75;
+  view.zoom = clamp(z, minZ, 3);
   clampPan();
 }
-export function pan(dx: number, dz: number) { view.panX += dx; view.panZ += dz; clampPan(); }
+export function pan(dx: number, dz: number) { view.panX += dx; view.panZ += dz; view.anchor = null; clampPan(); }
 function clampPan() {
   const bDef = view.buildDef;
   const minX = bDef ? Math.min(-TRAY.halfX, bDef.site.offset[0] - bDef.site.tray.halfX) : -TRAY.halfX;
   const maxX = bDef ? Math.max(TRAY.halfX, bDef.site.offset[0] + bDef.site.tray.halfX) : TRAY.halfX;
   const minZ = bDef ? Math.min(-TRAY.halfZ, bDef.site.offset[1] - bDef.site.tray.halfZ) : -TRAY.halfZ;
   const maxZ = bDef ? Math.max(TRAY.halfZ, bDef.site.offset[1] + bDef.site.tray.halfZ) : TRAY.halfZ;
-  const spanX = (maxX - minX) / 2;
-  const spanZ = (maxZ - minZ) / 2;
-  const lim = Math.max(0.45, 1 - 1 / (view.zoom + 0.45));
-  view.panX = clamp(view.panX, -spanX * lim * 1.15, spanX * lim * 1.15);
-  view.panZ = clamp(view.panZ, -spanZ * lim * 1.2, spanZ * lim * 1.2);
+  const pad = bDef ? 6 : 0;
+  view.panX = clamp(view.panX, minX + (bDef ? 4 : -pad), maxX - (bDef ? 4 : -pad));
+  view.panZ = clamp(view.panZ, minZ + (bDef ? 4 : -pad), maxZ - (bDef ? 4 : -pad));
 }

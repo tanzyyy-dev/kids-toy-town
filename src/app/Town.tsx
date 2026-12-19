@@ -2,15 +2,16 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { audio, voice } from '../audio/engine';
 import { TownVoice } from '../audio/townVoice';
 import { worksForMap } from '../game/build';
-import { isBuildUnlocked, stageProgress, workSaveOf } from '../game/build/logic';
+import { isBuildUnlocked, workSaveOf } from '../game/build/logic';
 import { BuildSiteSim } from '../game/build/sim';
 import { buyFacility, endSessionIfDue, isStale } from '../game/core/bind';
 import { facilityDef, MAP } from '../game/maps';
-import type { ToyTownSim } from '../game/sim';
+import type { Goal, ToyTownSim } from '../game/sim';
 import { useGame } from '../game/state/store';
 import { GameCanvas, type GameCanvasBuild } from '../game/world/GameCanvas';
-import { setCamMode, view, type CameraMode } from '../game/world/Stage';
+import { cameraDistTo, panToWorld, projectPoint, setCamMode } from '../game/world/Stage';
 import { BuildPanel } from '../ui/BuildPanel';
+import { BuildWorldSign } from '../ui/BuildWorldSign';
 import { Hud } from '../ui/Hud';
 import { Blocks, Boss, Star } from '../ui/icons';
 import { Settings } from '../ui/Settings';
@@ -19,8 +20,13 @@ import { sayWarning } from '../ui/Top';
 const FacilityPanel = lazy(() => import('../ui/FacilityPanel'));
 const closePanels = () => { if (useGame.getState().panel !== 'none') useGame.getState().setPanel('none'); };
 const look = (x: number, z: number, sec: number, zoom: number) => useGame.getState().setFocus({ x, z, zoom, until: performance.now() / 1000 + sec });
+const isBossPhase = (p: ToyTownSim['phase']) =>
+  p === 'BOSS_INVASION' || p === 'DEVASTATED' || p === 'BOSS_READY' || p === 'BOSS_BATTLE' || p === 'VICTORY_PARADE' || p === 'SESSION_END_INVASION' || p === 'COOLDOWN';
 
-/** 遊んでいるあいだの画面。同じ3Dワールドに既存タウンと隣接建築エリアを共存させる */
+/**
+ * 遊んでいるあいだの画面。街も建築現場もひとつの遊び場として扱い、カメラモードを持たない。
+ * - 建築パネルの開閉状態と、ゲーム進行状態（HUD/ボス/BGM）を完全に分離する。
+ */
 export default function Town({ sim, covered, onEnd, onStale, onMap, onReady: ready1 }: { sim: ToyTownSim; covered: boolean; onEnd: () => void; onStale: () => void; onMap: () => void; onReady: () => void }) {
   const panel = useGame((s) => s.panel);
   const save = useGame((s) => s.save);
@@ -29,10 +35,8 @@ export default function Town({ sim, covered, onEnd, onStale, onMap, onReady: rea
   const [notice, setNotice] = useState(false);
   const [unlockedToast, setUnlockedToast] = useState(false);
   const [buildToast, setBuildToast] = useState<number | null>(null);
-  const [camMode, setCamModeState] = useState<CameraMode>('town');
   const [showBuildPanel, setShowBuildPanel] = useState(false);
-  const camModeRef = useRef<CameraMode>('town');
-  camModeRef.current = camMode;
+  const pendingToastRef = useRef<number | null>(null);
 
   const mapWorks = worksForMap(MAP.id);
   const unlocked = isBuildUnlocked(save);
@@ -48,22 +52,51 @@ export default function Town({ sim, covered, onEnd, onStale, onMap, onReady: rea
     });
   }, [buildDef]);
 
-  const changeCam = useCallback((mode: CameraMode, openPanel?: boolean) => {
-    setCamModeState(mode);
-    setCamMode(mode);
-    if (openPanel !== undefined) setShowBuildPanel(openPanel);
-    else setShowBuildPanel(mode === 'build');
+  const showToast = useCallback((stage: number) => {
+    setBuildToast(stage);
+    window.setTimeout(() => setBuildToast((cur) => (cur === stage ? null : cur)), 9000);
+  }, []);
+
+  /** 建築現場へカメラを滑らかに寄せ、必要なら建築パネルを開く（ゲームモードは変えない） */
+  const focusBuildSite = useCallback((openPanel: boolean) => {
+    if (!buildDef) return;
+    const [ox, oz] = buildDef.site.offset;
+    panToWorld(ox, oz + 0.4, 1.0);
+    if (openPanel && !isBossPhase(sim.phase)) setShowBuildPanel(true);
+  }, [buildDef, sim]);
+
+  /** 建築現場を直接タップしたとき：パネルを開く（ボス対応中は優先しない） */
+  const onTapBuildSite = useCallback(() => {
+    if (!buildDef) return;
+    closePanels();
+    if (!isBossPhase(sim.phase)) {
+      audio.play('tap');
+      setShowBuildPanel(true);
+    }
+  }, [buildDef, sim]);
+
+  /** 目標ボタンを押したとき、対象が画面外ならそっと視界に入れる */
+  const onGoalFocus = useCallback((g: Goal) => {
+    const p = projectPoint(g.x, 1, g.z);
+    if (!p || !p.inView) panToWorld(g.x, g.z, 1.0);
   }, []);
 
   useEffect(() => {
     if (!buildSim || !buildDef) return;
-    if (__DEBUG_TOOLS__) Object.assign(window, { __buildSim: buildSim, __setCam: changeCam });
-    // 建築エリアの効果音だけを遅延読み込み（BGMは既存タウンのまま変えない）
+    if (__DEBUG_TOOLS__) {
+      Object.assign(window, {
+        __buildSim: buildSim,
+        __setCam: (mode: 'town' | 'build' | 'all') => setCamMode(mode),
+        __openBuildPanel: (open: boolean) => setShowBuildPanel(open),
+      });
+    }
+    // 建築エリアの効果音だけを遅延読み込み（BGMはゲーム状態のみに従う）
     audio.enter([...MAP.sfx, ...buildDef.sfx], MAP.id);
     const off = buildSim.on((e) => {
       if (e.type === 'sfx') {
-        // 街側を見ているあいだは、隣の工事音を少しやさしく鳴らす
-        const distScale = camModeRef.current === 'town' ? 0.42 : camModeRef.current === 'all' ? 0.72 : 1;
+        // カメラと建築現場の距離から自然に音量を調整する（モードには依存しない）
+        const d = cameraDistTo(buildDef.site.offset[0], buildDef.site.offset[1]);
+        const distScale = Math.max(0.38, Math.min(1, 1 - Math.max(0, d - 18) / 36));
         audio.play(e.name, e.rate, (e.volume ?? 1) * distScale);
       } else if (e.type === 'arrived') {
         voice.say('common/build-arrived');
@@ -74,26 +107,22 @@ export default function Town({ sim, covered, onEnd, onStale, onMap, onReady: rea
       } else if (e.type === 'stage_complete') {
         const st = buildDef.stages[e.stage];
         if (st) for (const v of st.celebration.voices) voice.say(v);
-        if (camModeRef.current === 'town') {
-          setBuildToast(e.stage);
-          window.setTimeout(() => setBuildToast((cur) => (cur === e.stage ? null : cur)), 9000);
+        if (isBossPhase(sim.phase)) {
+          pendingToastRef.current = e.stage;
+        } else {
+          showToast(e.stage);
         }
       }
     });
     return () => { off(); };
-  }, [buildSim, buildDef, changeCam]);
-
-  // 街の通常演出（施設・再戦・パレード）で建築中カメラを奪われない
-  useEffect(() => {
-    if (__DEBUG_TOOLS__) Object.assign(window, { __setCam: changeCam });
-  }, [changeCam]);
+  }, [buildSim, buildDef, sim, showToast]);
 
   useEffect(() => {
     audio.enter(buildDef ? [...MAP.sfx, ...buildDef.sfx] : MAP.sfx, MAP.id);
     audio.setTrack(MAP.bgm[sim.mood]);
     const guide = new TownVoice(sim, MAP.voice, (id, o) => voice.say(id, o), () => voice.forget());
     guide.opened();
-    const id = setInterval(() => { if (!document.hidden) guide.look(useGame.getState().panel !== 'none' || view.camMode === 'build'); }, 500);
+    const id = setInterval(() => { if (!document.hidden) guide.look(useGame.getState().panel !== 'none'); }, 500);
     const off = sim.on((e) => {
       guide.event(e);
       if (e.type === 'sfx') audio.play(e.name, e.rate, e.volume);
@@ -101,14 +130,21 @@ export default function Town({ sim, covered, onEnd, onStale, onMap, onReady: rea
       else if (e.type === 'wipe') setWipe((n) => n + 1);
       else if (e.type === 'facility') useGame.getState().openFacility(e.id);
       else if (e.type === 'phase') {
-        if (e.phase === 'SESSION_END_INVASION' || e.phase === 'BOSS_BATTLE' || e.phase === 'VICTORY_PARADE') closePanels();
-        // セッション終了の襲来だけは必須演出として街へ戻す。通常はプレイヤーの見ている場所を優先
+        if (isBossPhase(e.phase)) {
+          closePanels();
+          setShowBuildPanel(false);
+        }
         if (e.phase === 'SESSION_END_INVASION') {
           if (buildSim) buildSim.paused = true;
-          changeCam('town', false);
+          setCamMode('town');
+        }
+        if (e.phase === 'PEACEFUL' && pendingToastRef.current !== null) {
+          const st = pendingToastRef.current;
+          pendingToastRef.current = null;
+          showToast(st);
         }
         // 最初に助ける人のところへ、すこし寄る
-        if (e.phase === 'DEVASTATED' && camModeRef.current === 'town') { const g = sim.goal(); if (g) look(g.x, g.z, 3.2, 1.7); }
+        if (e.phase === 'DEVASTATED') { const g = sim.goal(); if (g) look(g.x, g.z, 3.2, 1.5); }
       }
     });
     return () => { clearInterval(id); off(); };
@@ -173,23 +209,22 @@ export default function Town({ sim, covered, onEnd, onStale, onMap, onReady: rea
       def: buildDef,
       owned: buildWs.owned,
       getSave: getBuildSave,
-      onTapUnowned: () => changeCam('build', true),
+      onTapSite: onTapBuildSite,
     };
-  }, [buildDef, buildSim, buildWs, getBuildSave, changeCam]);
-
-  const buildProg = buildDef && buildWs ? stageProgress(buildDef, buildWs) : null;
+  }, [buildDef, buildSim, buildWs, getBuildSave, onTapBuildSite]);
 
   return (
-    <main className="app" data-ready={ready && !covered} data-map={MAP.id} data-cam={camMode}>
+    <main className="app" data-ready={ready && !covered} data-map={MAP.id}>
       <GameCanvas sim={sim} build={canvasBuild} onTouch={closePanels} onReady={onReady} />
-      <Hud
-        sim={sim}
-        onMap={onMap}
-        camMode={camMode}
-        buildInfo={buildDef && buildWs && buildProg ? { owned: buildWs.owned, pct: buildProg.pct, done: buildProg.isFinalComplete, stage: buildProg.stage } : null}
-        onCam={changeCam}
-        showGoal={camMode === 'town' && !showBuildPanel}
-      />
+      <Hud sim={sim} onMap={onMap} onGoalFocus={onGoalFocus} />
+      {buildDef && (
+        <BuildWorldSign
+          def={buildDef}
+          hidden={panel !== 'none' || sim.phase === 'SESSION_END_INVASION' || sim.phase === 'COOLDOWN'}
+          onTapSign={onTapBuildSite}
+          onTapEdge={() => focusBuildSite(true)}
+        />
+      )}
       {buildDef && showBuildPanel && panel === 'none' && (
         <BuildPanel
           def={buildDef}
@@ -200,12 +235,12 @@ export default function Town({ sim, covered, onEnd, onStale, onMap, onReady: rea
       {panel === 'facility' && <Suspense fallback={null}><FacilityPanel onBuy={onBuy} /></Suspense>}
       {panel === 'settings' && <Settings />}
       {notice && <div className="notice" role="status" data-testid="notice"><span><Boss /></span><b>もうすこししたら<br />おやすみの じかん</b></div>}
-      {buildToast !== null && (
+      {buildToast !== null && !isBossPhase(sim.phase) && (
         <button
           className="notice bdone-toast"
           role="status"
           data-testid="build-complete-toast"
-          onClick={() => { setBuildToast(null); changeCam('build', true); }}
+          onClick={() => { setBuildToast(null); focusBuildSite(true); }}
         >
           <span><Blocks /></span><b>できたよ！ みにいこう！</b>
         </button>

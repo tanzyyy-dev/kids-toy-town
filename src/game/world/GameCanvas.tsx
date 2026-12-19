@@ -45,7 +45,7 @@ function Touch({
   build,
 }: {
   onTouch: () => void;
-  build?: { sim: BuildSiteSim; def: BuildWorkDef; owned: boolean; getSave: () => BuildWorkSave; onTapUnowned: () => void } | null;
+  build?: GameCanvasBuild | null;
 }) {
   const sim = useSim();
   const { camera, gl, size } = useThree();
@@ -57,41 +57,48 @@ function Touch({
 
     const pick = (px: number, py: number) => {
       const zoom = (camera as THREE.OrthographicCamera).zoom;
-      // まず隣接建築エリアのギミックや未購入プレートのタップ判定
-      if (build) {
-        if (!build.owned) {
-          const [wx, wz] = build.def.site.offset;
-          v.set(wx, 0.5, wz).project(camera);
-          const d = Math.hypot((v.x * 0.5 + 0.5) * size.width - px, (-v.y * 0.5 + 0.5) * size.height - py);
-          if (d < Math.max(9.5 * zoom, 56)) { build.onTapUnowned(); return; }
-        } else {
-          const ws = build.getSave();
-          let bestG: string | null = null, bestGS = 1;
-          for (const st of build.def.stages) {
-            for (const g of st.gimmicks) {
-              if (!ws.gimmicks.includes(g.id)) continue;
-              const [wx, wz] = buildLocalToWorld(build.def, build.def.site.origin[0] + g.at[0], build.def.site.origin[1] + g.at[2]);
-              v.set(wx, g.at[1], wz).project(camera);
-              const d = Math.hypot((v.x * 0.5 + 0.5) * size.width - px, (-v.y * 0.5 + 0.5) * size.height - py);
-              const sc = d / Math.max(g.r * zoom, 32);
-              if (sc < bestGS) { bestGS = sc; bestG = g.id; }
-            }
+      // 1. 完成作品のギミック判定（最優先。建築パネルではなくギミックを動かす）
+      let bestG: string | null = null, bestGS = 1;
+      if (build && build.owned) {
+        const ws = build.getSave();
+        for (const st of build.def.stages) {
+          for (const g of st.gimmicks) {
+            if (!ws.gimmicks.includes(g.id)) continue;
+            const [wx, wz] = buildLocalToWorld(build.def, build.def.site.origin[0] + g.at[0], build.def.site.origin[1] + g.at[2]);
+            v.set(wx, g.at[1], wz).project(camera);
+            const d = Math.hypot((v.x * 0.5 + 0.5) * size.width - px, (-v.y * 0.5 + 0.5) * size.height - py);
+            const sc = d / Math.max(g.r * zoom, 32);
+            if (sc < bestGS) { bestGS = sc; bestG = g.id; }
           }
-          if (bestG) { build.sim.tapGimmick(bestG); return; }
         }
       }
-      let best: string | null = null, score = 1;
+
+      // 2. 既存タウンの「さわれるもの」（カメラ位置にかかわらず常に有効）
+      let bestT: string | null = null, bestTS = 1;
       for (const t of sim.tappables()) {
         v.set(t.x, t.y, t.z).project(camera);
         const d = Math.hypot((v.x * 0.5 + 0.5) * size.width - px, (-v.y * 0.5 + 0.5) * size.height - py);
         const s = d / Math.max(t.r * zoom, 26);
-        if (s < score) { score = s; best = t.id; }
+        if (s < bestTS) { bestTS = s; bestT = t.id; }
       }
-      if (best) { sim.tap(best); return; }
-      // 何もない地面でも、小さな星で返事をする
+
+      // 近い方（重なった場合はギミック優先）を発火
+      if (bestG && (!bestT || bestGS <= bestTS)) { build!.sim.tapGimmick(bestG); return; }
+      if (bestT) { sim.tap(bestT); return; }
+
+      // 3. 地面へのレイキャスト：建築エリアの土台内なら建築パネルを開く（画面遷移なし）
       v.set((px / size.width) * 2 - 1, -(py / size.height) * 2 + 1, -1).unproject(camera);
       const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
       v.addScaledVector(dir, (0.3 - v.y) / dir.y);
+      if (build) {
+        const [ox, oz] = build.def.site.offset;
+        const { halfX, halfZ } = build.def.site.tray;
+        if (Math.abs(v.x - ox) <= halfX + 0.6 && Math.abs(v.z - oz) <= halfZ + 0.6) {
+          build.onTapSite();
+          return;
+        }
+      }
+      // 何もない地面でも、小さな星で返事をする
       sim.tapGround(v.x, v.z);
     };
     const pos = (e: PointerEvent) => { const r = el.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
@@ -155,7 +162,7 @@ export interface GameCanvasBuild {
   def: BuildWorkDef;
   owned: boolean;
   getSave: () => BuildWorkSave;
-  onTapUnowned: () => void;
+  onTapSite: () => void;
 }
 
 export function GameCanvas({
@@ -178,7 +185,7 @@ export function GameCanvas({
   }, []);
   view.buildDef = build?.def ?? null;
   useEffect(() => {
-    return () => { view.buildDef = null; view.camMode = 'town'; };
+    return () => { view.buildDef = null; view.anchor = null; view.panX = 0; view.panZ = 0; view.zoom = 1; };
   }, []);
   return (
     <Canvas
