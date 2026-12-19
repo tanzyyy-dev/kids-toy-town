@@ -340,7 +340,7 @@ const stages: readonly BuildStageDef[] = [
 export const soraRocket: BuildWorkDef = {
   id: 'sora-rocket',
   mapId: 'sora',
-  lotPrice: 2500,
+  lotPrice: 500,
   blockPrice: 20,
   freeBlocks: 5,
   stages,

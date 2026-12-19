@@ -4,14 +4,16 @@ import {
   advanceWorkStage,
   buildLocalToWorld,
   buyBlocks,
+  defaultWorkSave,
   hasClearedBaseTowns,
   isBuildUnlocked,
   markBlockPlaced,
   parseBuilds,
   quoteBlocks,
+  stageBlocks,
   stageProgress,
-  worldToBuildLocal,
   workSaveOf,
+  worldToBuildLocal,
 } from '../game/build/logic';
 import { DECOR, DECOR_R } from '../game/build/decor';
 import { LANES, laneAt } from '../game/build/paths';
@@ -92,7 +94,7 @@ describe('全4タウンの建築作品データ（パラメータ化検証）', 
     expect(new Set(allIds).size).toBe(300);
 
     // 共通経済仕様
-    expect(def.lotPrice).toBe(2500);
+    expect(def.lotPrice).toBe(500);
     expect(def.blockPrice).toBe(20);
     expect(def.freeBlocks).toBe(5);
 
@@ -144,7 +146,7 @@ describe('全4タウンの独立進行・共通コイン・ギミック', () => 
       const r = store.getState().buyBuildLot(id);
       expect(r.ok).toBe(true);
       if (r.ok) expect(r.freeAdded).toBe(5);
-      expect(store.getState().save.coins).toBe(12_000 - (i + 1) * 2500);
+      expect(store.getState().save.coins).toBe(12_000 - (i + 1) * 500);
       // 重複購入不可
       expect(store.getState().buyBuildLot(id)).toEqual({ ok: false, reason: 'owned' });
     }
@@ -164,7 +166,7 @@ describe('全4タウンの独立進行・共通コイン・ギミック', () => 
     expect(workSaveOf(store.getState().save, 'kotokoto-castle').owned).toBe(true);
   });
 
-  it.each(ALL_WORKS.map((w) => [w.id, w] as const))('%s: 全3段階300個・8400コイン・全ギミック反応・ボス保護', (_id, def) => {
+  it.each(ALL_WORKS.map((w) => [w.id, w] as const))('%s: 全3段階300個・第1段階まで1400コイン・大完成まで6400コイン・全ギミック反応・ボス保護', (_id, def) => {
     const { store } = makeStore(20_000, def.mapId);
     clearBase(store);
     store.getState().buyBuildLot(def.id);
@@ -177,9 +179,10 @@ describe('全4タウンの独立進行・共通コイン・ギミック', () => 
       for (const id of ws.queue) {
         store.getState().placeBuildBlock(def.id, id);
       }
+      if (st === 0) expect(store.getState().save.coins).toBe(20_000 - 1400);
       if (st < 2) expect(store.getState().advanceBuildStage(def.id)).toBe(true);
     }
-    expect(store.getState().save.coins).toBe(20_000 - 8400);
+    expect(store.getState().save.coins).toBe(20_000 - 6400);
     const finalProg = stageProgress(def, workSaveOf(store.getState().save, def.id));
     expect(finalProg.isFinalComplete).toBe(true);
     expect(finalProg.overallPlaced).toBe(300);
@@ -253,8 +256,8 @@ describe('用地・ブロック購入', () => {
   beforeEach(noon);
   afterEach(() => clock.reset());
 
-  it('用地購入で2500コイン消費し、無料ブロック5個が1回だけ付与される', () => {
-    const { store } = makeStore(2500);
+  it('用地購入で500コイン消費し、無料ブロック5個が1回だけ付与される', () => {
+    const { store } = makeStore(500);
     clearBase(store);
     const r = store.getState().buyBuildLot(WORK_ID);
     expect(r.ok).toBe(true);
@@ -269,11 +272,24 @@ describe('用地・ブロック購入', () => {
     expect(store.getState().save.coins).toBe(0);
   });
 
+  it('2,500コインで買った土地は、そのまま使える。差額も無料ブロックも、あらためては渡さない', () => {
+    const { store, storage } = makeStore(40);
+    clearBase(store);
+    const free = stageBlocks(kotokotoCastle, 0).slice(0, 5).map((b) => b.id);
+    const old = { ...defaultWorkSave(), owned: true, freeGranted: true, purchased: free, queue: free, stats: { blocksBought: 0, blocksPlaced: 0, coinsSpent: 2500 } };
+    store.getState().mutate((s) => ({ ...s, builds: { ...s.builds, unlocked: true, works: { [WORK_ID]: old } } }));
+    const again = createGameStore(storage);
+    expect(again.getState().save.coins).toBe(40);
+    expect(workSaveOf(again.getState().save, WORK_ID)).toEqual(old);
+    expect(again.getState().buyBuildLot(WORK_ID)).toEqual({ ok: false, reason: 'owned' });
+    expect(again.getState().save.coins).toBe(40);
+  });
+
   it('コイン不足で用地もブロックも購入できない', () => {
-    const { store } = makeStore(2499);
+    const { store } = makeStore(499);
     clearBase(store);
     expect(store.getState().buyBuildLot(WORK_ID)).toEqual({ ok: false, reason: 'coins' });
-    setCoins(store, 2500);
+    setCoins(store, 500);
     store.getState().buyBuildLot(WORK_ID);
     expect(store.getState().buyBuildBlocks(WORK_ID, 1)).toEqual({ ok: false, reason: 'coins' });
   });

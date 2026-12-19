@@ -363,7 +363,7 @@ const stages: readonly BuildStageDef[] = [
 export const yamaDino: BuildWorkDef = {
   id: 'yama-dino',
   mapId: 'yama',
-  lotPrice: 2500,
+  lotPrice: 500,
   blockPrice: 20,
   freeBlocks: 5,
   stages,

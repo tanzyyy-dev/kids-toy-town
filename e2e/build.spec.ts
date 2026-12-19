@@ -71,16 +71,16 @@ for (const t of TOWNS) {
     await expect(page.getByTestId('build-lot-panel')).toBeVisible();
     expect(await page.evaluate(() => (window as unknown as { __town?: { uid: number } }).__town?.uid)).toBe(simUidBefore);
 
-    // 用地購入（2,500消費＋無料5個付与）＋ネタバレなし確認
+    // 用地購入（500消費＋無料5個付与）＋ネタバレなし確認
     await page.getByTestId('buy-lot-open').click();
     await page.getByTestId('buy-lot-confirm').click();
-    await expect(page.getByTestId('coins')).toHaveAttribute('data-value', '2500');
+    await expect(page.getByTestId('coins')).toHaveAttribute('data-value', '4500');
     await expect(page.getByTestId('build-progress')).toContainText('なにが できるかな？');
     await expect(page.getByTestId('build-progress')).not.toContainText(t.spoiler);
 
     // ブロック購入（1個＝20コイン）
     await page.getByTestId('buy-block-1').click();
-    await expect(page.getByTestId('coins')).toHaveAttribute('data-value', '2480');
+    await expect(page.getByTestId('coins')).toHaveAttribute('data-value', '4480');
 
     // シナリオA＆B: 建築現場を見てパネルを開いたままボス襲来を起こす！
     await page.evaluate(() => {
@@ -145,7 +145,7 @@ test('v6.5 全4タウン横断：自由カメラ移動で位置が保持され�
   await openBuildByWorld(page);
   await page.getByTestId('buy-lot-open').click();
   await page.getByTestId('buy-lot-confirm').click();
-  await expect(page.getByTestId('coins')).toHaveAttribute('data-value', '7500');
+  await expect(page.getByTestId('coins')).toHaveAttribute('data-value', '9500');
 
   // みなとへ移動して用地購入（コイン共有、やまの購入状態は維持）
   await page.evaluate(() => (window as unknown as { __go?: (m: string | null) => void }).__go?.('minato'));
@@ -153,7 +153,7 @@ test('v6.5 全4タウン横断：自由カメラ移動で位置が保持され�
   await openBuildByWorld(page);
   await page.getByTestId('buy-lot-open').click();
   await page.getByTestId('buy-lot-confirm').click();
-  await expect(page.getByTestId('coins')).toHaveAttribute('data-value', '5000');
+  await expect(page.getByTestId('coins')).toHaveAttribute('data-value', '9000');
 
   // TOP画面に戻り、4タウン分の建築バッジが表示されていること
   await page.evaluate(() => (window as unknown as { __go?: (m: string | null) => void }).__go?.(null));

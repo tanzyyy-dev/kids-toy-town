@@ -426,7 +426,7 @@ const STAGES: readonly BuildStageDef[] = [
 export const kotokotoCastle: BuildWorkDef = {
   id: 'kotokoto-castle',
   mapId: 'kotokoto',
-  lotPrice: 2500,
+  lotPrice: 500,
   blockPrice: 20,
   freeBlocks: 5,
   stages: STAGES,
