@@ -3,8 +3,8 @@ import type { SoundSettings } from '../persistence/save';
 import { BGM_LOOP } from './manifest';
 
 /** 同じ音が重なってうるさくならないように、音ごとに間隔をあける（秒） */
-const MIN_GAP: Partial<Record<SfxName, number>> = { horn: 0.16, tap: 0.04, topple: 0.2, cat: 0.5, dog: 0.45, siren: 3, engine: 0.4, hammer: 1.2, construction: 2, splash: 2, helicopter: 3, repair: 0.3, waves: 6, shiphorn: 0.5, shipengine: 2, winch: 1.5, container: 0.2, octopus: 0.5, splashdown: 0.18, gull: 2, seal: 1, dock: 1, train: 1.2, duck: 0.4, coin: 0.1, roar: 1, stomp: 0.2, tumble: 0.15, getup: 0.2, cheer: 1.5, fire: 1, bucket: 1.4, rescue: 0.2, buildstart: 1 };
-const GAIN: Partial<Record<SfxName, number>> = { siren: 0.55, horn: 0.7, engine: 0.5, construction: 0.5, helicopter: 0.4, tap: 0.6, topple: 0.75, hammer: 0.6, splash: 0.5, roar: 0.7, cheer: 0.6, fire: 0.5, bucket: 0.5 };
+const MIN_GAP: Partial<Record<SfxName, number>> = { horn: 0.16, tap: 0.04, topple: 0.2, cat: 0.5, dog: 0.45, siren: 3, engine: 0.4, hammer: 1.2, construction: 2, splash: 2, helicopter: 3, repair: 0.3, waves: 6, shiphorn: 0.5, shipengine: 2, winch: 1.5, container: 0.2, octopus: 0.5, splashdown: 0.18, gull: 2, seal: 1, dock: 1, train: 1.2, duck: 0.4, coin: 0.1, roar: 1, stomp: 0.2, tumble: 0.15, getup: 0.2, cheer: 1.5, fire: 1, bucket: 1.4, rescue: 0.2, buildstart: 1, takeoff: 2, landing: 1.5, propeller: 2, planetug: 2, bigbird: 0.6, flap: 0.25, chirp: 0.4, flyby: 1.5 };
+const GAIN: Partial<Record<SfxName, number>> = { siren: 0.55, horn: 0.7, engine: 0.5, construction: 0.5, helicopter: 0.4, tap: 0.6, topple: 0.75, hammer: 0.6, splash: 0.5, roar: 0.7, cheer: 0.6, fire: 0.5, bucket: 0.5, takeoff: 0.55, landing: 0.5, propeller: 0.5, planetug: 0.4, bigbird: 0.7, flap: 0.55, flyby: 0.5 };
 const BGM_GAIN = 0.55;
 /** BGMのファイル名。manifest.ts にループ点がある */
 export type Track = keyof typeof BGM_LOOP;

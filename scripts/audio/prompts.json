@@ -39,7 +39,15 @@
     "splashdown": {"seconds": 3, "seeds": [471, 472, 473], "prompt": "Single round cartoon water splash, plop into water, cute, clean foley, no music, no speech"},
     "gull": {"seconds": 3, "seeds": [481, 482, 483], "prompt": "A seagull calling softly twice, distant and gentle, clean recording, no music, no speech"},
     "seal": {"seconds": 2, "seeds": [491, 492, 493, 494], "prompt": "A cute baby seal barking once, playful short honk, clean recording, no music, no speech"},
-    "bell": {"seconds": 3, "seeds": [501, 502, 503], "prompt": "Small ship bell rung twice, warm soft brass ding ding, gentle, no music, no speech"}
+    "bell": {"seconds": 3, "seeds": [501, 502, 503], "prompt": "Small ship bell rung twice, warm soft brass ding ding, gentle, no music, no speech"},
+    "takeoff": {"seconds": 4, "seeds": [511, 512, 513], "prompt": "Small toy airplane taking off, soft airy whoosh rising gently and fading away, warm and quiet, not a loud jet, no music, no speech"},
+    "landing": {"seconds": 3, "seeds": [521, 522, 523], "prompt": "Toy airplane landing, soft air whoosh then one tiny rubber tire chirp and a gentle roll, cute foley, no music, no speech"},
+    "propeller": {"seconds": 3, "seeds": [531, 532, 533], "prompt": "Small toy propeller airplane engine humming softly, light friendly purring buzz, steady, no music, no speech"},
+    "planetug": {"seconds": 3, "seeds": [541, 542, 543], "prompt": "Small electric airport tractor whirring softly with three gentle reversing beeps, toy-like, quiet, no music, no speech"},
+    "bigbird": {"seconds": 3, "seeds": [551, 552, 553, 554], "prompt": "Cute silly giant cartoon bird call, round friendly coo coo squawk, funny and soft, clean recording, no music, no speech"},
+    "flap": {"seconds": 2, "seeds": [561, 562, 563], "prompt": "Big soft feathery wing flap, two gentle whooshes of air, cartoon foley, no music, no speech"},
+    "chirp": {"seconds": 2, "seeds": [571, 572, 573], "prompt": "A tiny baby bird chirping three short cheerful tweets, clean recording, no music, no speech"},
+    "flyby": {"seconds": 4, "seeds": [581, 582, 583], "prompt": "Toy airplanes flying by in formation, soft gentle swoosh passing from far to near to far, airy and bright, no music, no speech"}
   },
   "bgm": {
     "town": {"seconds": 84, "bpm": 96, "seeds": [2026, 2027], "prompt": "Warm gentle instrumental background music for a miniature toy town. Soft marimba, ukulele, glockenspiel, light pizzicato strings, warm upright bass and soft brushes. Bright, calm, cozy, simple hummable melody, steady even dynamics, no vocals, no big intro or ending, loopable"},
@@ -52,6 +60,10 @@
     "port": {"seconds": 84, "bpm": 92, "seeds": [9026, 9027], "prompt": "Relaxed sunny instrumental background music for a miniature toy harbor town. Accordion, ukulele, soft steel drum, marimba, gentle upright bass, brushed drums, breezy swaying seaside feeling, simple hummable melody, steady even dynamics, no vocals, loopable"},
     "tako": {"seconds": 54, "bpm": 118, "seeds": [9126, 9127], "prompt": "Comical bubbly instrumental music for a silly giant toy octopus playing pranks in a harbor. Tuba, bass clarinet, vibraslap, xylophone, wobbly slide whistle, pizzicato strings, mischievous and funny, not scary, steady even dynamics, no vocals, loopable"},
     "portwork": {"seconds": 84, "bpm": 114, "seeds": [9226, 9227], "prompt": "Uplifting cheerful instrumental work song for rebuilding a toy harbor together. Accordion, ukulele, hand claps, marimba, tin whistle, stomping bass drum softly, optimistic sea shanty feeling, simple melody, steady even dynamics, no vocals, loopable"},
-    "portparade": {"seconds": 48, "bpm": 118, "seeds": [9326, 9327], "prompt": "Joyful toy boat parade instrumental. Small brass band, tin whistle, accordion, snare drum, glockenspiel, festive seaside celebration, gentle volume, steady even dynamics, no vocals, loopable"}
+    "portparade": {"seconds": 48, "bpm": 118, "seeds": [9326, 9327], "prompt": "Joyful toy boat parade instrumental. Small brass band, tin whistle, accordion, snare drum, glockenspiel, festive seaside celebration, gentle volume, steady even dynamics, no vocals, loopable"},
+    "sky": {"seconds": 84, "bpm": 100, "seeds": [9426, 9427], "prompt": "Bright airy instrumental background music for a miniature toy airport on a sunny day. Ukulele, vibraphone, soft flute, light pizzicato strings, gentle upright bass, brushed drums, floating open sky feeling, simple hummable melody, steady even dynamics, no vocals, loopable"},
+    "poppo": {"seconds": 54, "bpm": 116, "seeds": [9526, 9527], "prompt": "Comical waddling instrumental music for a silly giant fluffy toy bird playing pranks at an airport. Bassoon, tuba, kazoo, pizzicato strings, slide whistle, woodblock, mischievous and funny, not scary, steady even dynamics, no vocals, loopable"},
+    "skywork": {"seconds": 84, "bpm": 116, "seeds": [9626, 9627], "prompt": "Uplifting cheerful instrumental music for repairing a toy airport together. Ukulele, marimba, hand claps, flute, glockenspiel, light bass and shakers, hopeful teamwork feeling getting ready to fly again, simple melody, steady even dynamics, no vocals, loopable"},
+    "airshow": {"seconds": 48, "bpm": 124, "seeds": [9726, 9727], "prompt": "Joyful soaring instrumental music for a toy airplane air show celebration. Small brass band, piccolo, glockenspiel, light snare drum, strings lifting upward, festive and bright, gentle volume, steady even dynamics, no vocals, loopable"}
   }
 }

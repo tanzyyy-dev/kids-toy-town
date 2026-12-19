@@ -10,4 +10,8 @@ export const BGM_LOOP = {
   tako: { start: 0.25, length: 32.5312 },
   portwork: { start: 0.25, length: 67.6397 },
   portparade: { start: 0.25, length: 32.4847 },
+  sky: { start: 0.25, length: 57.6087 },
+  poppo: { start: 0.25, length: 45.9059 },
+  skywork: { start: 0.25, length: 65.0855 },
+  airshow: { start: 0.25, length: 28.7231 },
 } as const;

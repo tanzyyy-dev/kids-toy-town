@@ -39,7 +39,15 @@
     "splashdown": { "seed": 473, "level": -18, "lowpass": 6000 },
     "gull": { "seed": 482, "level": -23, "lowpass": 5000 },
     "seal": { "seed": 492, "level": -18 },
-    "bell": { "seed": 502, "level": -20, "lowpass": 7000 }
+    "bell": { "seed": 502, "level": -20, "lowpass": 7000 },
+    "takeoff": { "seed": 512, "level": -21, "lowpass": 5000, "fade": 1 },
+    "landing": { "seed": 521, "level": -21, "lowpass": 5000, "max": 1.1, "fade": 0.4 },
+    "propeller": { "seed": 531, "level": -23, "lowpass": 4500, "max": 2.6, "fade": 0.9 },
+    "planetug": { "seed": 541, "level": -23, "lowpass": 5000, "max": 2, "fade": 0.6 },
+    "bigbird": { "seed": 552, "level": -18, "lowpass": 5000, "max": 1.5, "fade": 0.4 },
+    "flap": { "seed": 562, "level": -18, "lowpass": 5000, "max": 0.7, "fade": 0.3 },
+    "chirp": { "seed": 572, "level": -22, "lowpass": 7000 },
+    "flyby": { "seed": 582, "level": -21, "lowpass": 5000, "fade": 1 }
   },
-  "bgm": {"town": {"seed": 2026}, "parade": {"seed": 4027}, "invasion": {"seed": 5027}, "recovery": {"seed": 6027}, "battle": {"seed": 7026}, "top": {"seed": 8026}, "port": {"seed": 9027}, "tako": {"seed": 9127}, "portwork": {"seed": 9226}, "portparade": {"seed": 9327}}
+  "bgm": {"town": {"seed": 2026}, "parade": {"seed": 4027}, "invasion": {"seed": 5027}, "recovery": {"seed": 6027}, "battle": {"seed": 7026}, "top": {"seed": 8026}, "port": {"seed": 9027}, "tako": {"seed": 9127}, "portwork": {"seed": 9226}, "portparade": {"seed": 9327}, "sky": {"seed": 9426}, "poppo": {"seed": 9526}, "skywork": {"seed": 9626}, "airshow": {"seed": 9727}}
 }
