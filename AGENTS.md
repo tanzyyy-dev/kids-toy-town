@@ -58,7 +58,7 @@ node scripts/screenshots.mjs <出力先>             # 主要な87場面を撮�
 
 テストの成功だけで、見た目が良いと判断しない。PC・縦画面・横画面のスクリーンショットを実際に見る。
 
-`?debug` を付けると、フェーズ・事件・施設・時刻・コインを操作できる。開発版とE2E版では `window.__town`（シミュレーション）、`__view`（カメラ）、`__game`（保存データ）、`__debug`（`level` / `maxAll` / `at(分)`）、`__go(マップID か null)`、`__audio`、`__clock` も使える。本番ビルドには入らない。
+`?debug` を付けると、フェーズ・事件・施設・時刻・コインを操作でき、休憩の解除や全マップのクリアもできる（[DEBUG.md](docs/DEBUG.md)）。パネルは `App` に置き、街がいる操作は `DebugTown`、セーブへの操作は `state/debug.ts` に書く。開発版とE2E版では `window.__town`（シミュレーション）、`__view`（カメラ）、`__game`（保存データ）、`__debug`（`level` / `maxAll` / `at(分)`）、`__go(マップID か null)`、`__audio`、`__clock` も使える。本番ビルドには入らない。
 
 ## 注意
 

@@ -41,7 +41,7 @@
 
 ```bash
 npm install
-npm run dev          # 開発サーバー。URLに ?debug を付けると場面や時刻を手動で変えられる
+npm run dev          # 開発サーバー。URLに ?debug を付けると、場面・時間・コインなどを手動で変えられる（docs/DEBUG.md）
 npm run build        # 型チェックして dist/ に書き出す
 npm run preview      # ビルド結果を確認する
 npm test             # ユニットテスト（最初から平和な街までの通しプレイを含む）
@@ -77,6 +77,7 @@ React / TypeScript / Vite / Three.js / React Three Fiber / Drei / zustand / Web 
 - [マップ・施設・事件の足し方](docs/MAP_DEVELOPMENT.md)
 - [セーブデータと移行](docs/SAVE_MIGRATION.md)
 - [音声の生成](docs/AUDIO_GENERATION.md)
+- [デバッグモード](docs/DEBUG.md)
 - [開発を引き継ぐエージェント向け](AGENTS.md)
 
 ## ライセンス

@@ -48,4 +48,4 @@
 
 ## 確かめかた
 
-`npm run dev` で `?debug` を付けて開き、`15min`・`30min`・`rest` などのボタンを押します。開発版では `__debug.at(15)` でも同じことができます。自動テストは [session.test.ts](../src/tests/session.test.ts) と [session.spec.ts](../e2e/session.spec.ts)、マップをまたぐ場合は [maps.test.ts](../src/tests/maps.test.ts) と [maps.spec.ts](../e2e/maps.spec.ts) です。
+`npm run dev` で `?debug` を付けて開き、「デバッグ」の `15min`・`30min`・`rest` などのボタンを押します。休憩は「休憩解除」で終わらせられます（[DEBUG.md](DEBUG.md)）。開発版では `__debug.at(15)` でも同じことができます。自動テストは [session.test.ts](../src/tests/session.test.ts) と [session.spec.ts](../e2e/session.spec.ts)、マップをまたぐ場合は [maps.test.ts](../src/tests/maps.test.ts) と [maps.spec.ts](../e2e/maps.spec.ts) です。
