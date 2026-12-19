@@ -51,8 +51,9 @@ node scripts/screenshots.mjs <出力先>             # 主要な87場面を撮�
 - セーブは `store.mutate` を通す（ほかのタブの変更を消さないため）。報酬は事件のIDごとに1回だけ。
 - 平和なときの「おてつだい」（`on: 'job'`）は、うれしい仕事だけにする。1件ずつ、頼まれなければ静かに引き上げ、損をさせない。
 - ブロック建築は `src/game/build/` にまとめる。作品のデータは `works/`、走る飾りのコースは `paths.ts`、まわりの景観は `decor.ts`（完成前の `base` に、作品の正体が分かる物を置かない）。完成前に、作品の名前や正体を画面や声で出さない。`Town.tsx` でセーブ全体を購読しない（[BUILD_SYSTEM.md](docs/BUILD_SYSTEM.md)）。
+- 再戦の撃ち合いは `systems/boss/battle.ts` に任せる。ボスの体力は `encounter.power` の1つだけで、攻撃が当たったとき（`land()`）にだけ減らす。見せかけの体力を別に持たない。マップごとの違いは `boss.battle` の `body`・`counter`・`finale`、武器は `config/battle.ts` の `ARMS` に書く。反撃は見た目だけで、街・コイン・勝敗に影響させない。
 - 小さな事件は `sim.stage(kind)`（寸劇つき）で起こす。`raise` は、いたずらの瞬間と怪獣だけが使う。
-- CSSのクラス名は、ボタンの種類（`rescue` `repair` `build` `boss` `cheer`）とぶつけない。
+- CSSのクラス名は、ボタンの種類（`rescue` `repair` `build` `boss` `attack` `special`）とぶつけない。
 - どの事件も、施設がなくても人の手で解決できるようにする。進めなくなる条件を作らない。
 - 新しいマテリアルを足す前に、共有の `plastic` で描けないか考える。
 - モデルの正面は +z、地面は y=0。左側通行。

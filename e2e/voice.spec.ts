@@ -58,7 +58,7 @@ test('「こえ」だけを止められて、開き直しても残る。試聴�
   await page.getByTestId('debug-voice-id').selectOption('yama/boss'); await page.getByTestId('debug-voice-play').click();
   await expect(page.getByTestId('debug-voice-state')).toContainText('声: yama/boss'); await expect(page.getByTestId('debug-voice-state')).toContainText(/大きさ 4\d%/);
   await page.getByTestId('debug-voice-stop').click(); await expect(page.getByTestId('debug-voice-state')).toContainText('声: -'); await expect(page.getByTestId('debug-voice-state')).toContainText(/大きさ (99|100)%/);
-  await page.getByTestId('debug-voice-low-high').click(); await expect.poll(() => said(page)).toContain('common/win');
+  await page.getByTestId('debug-voice-low-high').click(); await expect.poll(() => said(page)).toContain('common/battle-win');
 });
 
 test('音声が1つも読めなくても、街は進む', async ({ page }) => {

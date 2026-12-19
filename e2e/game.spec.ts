@@ -72,7 +72,27 @@ test('コインが足りないと建てられない', async ({ page }) => {
   expect((await snap(page)).levels.works).toBe(2);
 });
 
-test('再戦 → 応援 → 勝利パレード → 平和な街', async ({ page }) => {
+test('再戦 → 攻撃 → 必殺技 → 勝利。連打しても必殺技は1回だけ', async ({ page }) => {
+  await open(page);
+  await debug(page, 'maxAll()');
+  await town(page, (t) => t.debugPhase('BOSS_BATTLE'));
+  const goal = page.getByTestId('goal');
+  const left = async () => Number(await page.getByTestId('power').getAttribute('data-left'));
+  await expect(goal).toHaveText('こうげき！');
+  await expect.poll(left, { timeout: 25_000 }).toBeLessThan(0.97);
+  await town(page, (t) => (t as unknown as { debugBattle(w: string): void }).debugBattle('ready'));
+  await expect(goal).toHaveText('ひっさつわざ！');
+  await goal.dblclick({ force: true });
+  await expect(page.getByTestId('finale')).toBeVisible();
+  // 必殺技のあいだは、ボタンを出さない
+  await expect(goal).toBeHidden();
+  await expect.poll(left, { timeout: 10_000 }).toBe(0);
+  await expect.poll(() => phase(page), { timeout: 25_000 }).toBe('VICTORY_PARADE');
+  expect((await snap(page) as unknown as { bossWins: number }).bossWins).toBe(1);
+  await expect(page.getByTestId('power')).toBeHidden();
+});
+
+test('再戦 → 攻撃 → 勝利パレード → 平和な街', async ({ page }) => {
   await open(page);
   await debug(page, 'maxAll()');
   await town(page, (t) => t.debugPhase('BOSS_READY'));
@@ -81,7 +101,7 @@ test('再戦 → 応援 → 勝利パレード → 平和な街', async ({ page 
   await goal.click({ force: true });
   await expect.poll(() => phase(page)).toBe('BOSS_BATTLE');
   await expect(page.getByTestId('power')).toBeVisible();
-  await expect(goal).toHaveAttribute('data-goal', 'cheer');
+  await expect(goal).toHaveAttribute('data-goal', 'attack');
   await goal.click({ force: true });
   await town(page, (t) => { t.speed = 6; });
   await expect.poll(() => phase(page), { timeout: 25_000 }).toBe('VICTORY_PARADE');
@@ -115,6 +135,11 @@ test('最初のタップまで音声を読まず、タップすると読み込�
   // 声は、このマップだけのものを先に読む。共通の声は、使うときに1つずつ
   expect(audio.filter((a) => a.includes('voice/')).every((a) => a.startsWith('200 voice/kotokoto/'))).toBe(true);
   expect(audio).toContain('200 bgm/town.mp3');
+  // 戦いの音は、再戦の準備ができてから読む
+  expect(audio.some((a) => a.includes('se/bigboom'))).toBe(false);
+  await debug(page, 'maxAll()');
+  await town(page, (t) => t.debugPhase('BOSS_READY'));
+  await expect.poll(() => ['zap', 'beam', 'jetwater', 'boom', 'bigboom', 'shockwave', 'charge', 'finisher'].filter((n) => audio.includes(`200 se/${n}.mp3`)).length).toBe(8);
 });
 
 test('記録の初期化は、長押ししたときだけ', async ({ page }) => {
