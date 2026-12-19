@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { audio, voice } from '../audio/engine';
+import { worksForMap } from '../game/build';
+import { isBuildUnlocked, stageProgress, workSaveOf } from '../game/build/logic';
 import { BALANCE } from '../game/config/balance';
 import { MAPS } from '../game/maps';
 import { useGame } from '../game/state/store';
-import type { MapSave } from '../persistence/save';
+import type { MapSave, SaveData } from '../persistence/save';
 import { Gift, SessionClock, SettingsButton, SoundButton, useCounting } from './Hud';
-import { Boss, Coin, Help, House, Star, Wrench } from './icons';
+import { Blocks, Boss, Coin, Help, House, Star, Wrench } from './icons';
 import { mapArt } from './mapArt';
 import { Rest, useSession } from './Rest';
 import { Settings } from './Settings';
@@ -25,6 +27,22 @@ function Badge({ map, m }: { map: string; m: MapSave }) {
   const s = stageOf(m);
   const [icon, text] = { new: [<Star key="i" on />, 'はじめて'], repair: [<Wrench key="i" />, 'なおしている とちゅう'], grow: [<House key="i" />, 'しせつが そだっている'], won: [<Boss key="i" map={map} sleepy />, 'おいかえした'], peace: [<Help key="i" />, 'へいわ'] }[s] as [React.ReactElement, string];
   return <span className="badge" data-stage={s}><i>{icon}</i><span>{text}</span></span>;
+}
+/** 建築エリアの状態バッジ（完成前に作品の正体や名前は出さない） */
+function BuildBadge({ mapId, save }: { mapId: string; save: SaveData }) {
+  if (!isBuildUnlocked(save)) return null;
+  const works = worksForMap(mapId);
+  if (works.length === 0) return null;
+  const w = works[0]!;
+  const ws = workSaveOf(save, w.id);
+  const p = stageProgress(w, ws);
+  const label = !ws.owned ? 'あたらしい' : p.isFinalComplete ? '★かんせい' : p.isStageComplete ? `${p.stage + 1}だんかい` : `${p.pct}%`;
+  return (
+    <span className="bbadge" data-testid={`map-build-${mapId}`} data-state={!ws.owned ? 'unowned' : p.isFinalComplete ? 'done' : 'building'}>
+      <i><Blocks /></i>
+      <span>{label}</span>
+    </span>
+  );
 }
 
 /** 街の模型の絵。手が空いたときに、街とまったく同じ模型から1枚だけ描く */
@@ -47,10 +65,10 @@ export const sayWarning = (left: number) => { if (left > 13.5 * 60_000) voice.sa
 
 /** はじめの画面。おもちゃ屋さんの棚から、今日の箱を選ぶ。30分の時計は、最初の箱を選ぶまで始まらない */
 export function Top({ onPick, busy }: { onPick: (id: string) => void; busy: boolean }) {
-  const status = useSession(), coins = useGame((s) => s.save.coins), maps = useGame((s) => s.save.maps), panel = useGame((s) => s.panel), shown = useCounting(coins), pics = useDioramas(busy);
+  const status = useSession(), save = useGame((s) => s.save), coins = save.coins, maps = save.maps, panel = useGame((s) => s.panel), shown = useCounting(coins), pics = useDioramas(busy);
   useEffect(() => {
     // TOPにいるあいだに30分が過ぎたときも、最後に遊んだマップだけに終わりを反映する
-    const check = () => { if (document.hidden) return; const g = useGame.getState(), s = g.session(); if (g.endSession() && g.session().kind === 'rest') goodNight(); if (s.kind === 'play' && s.warning && !g.save.session?.warned) { g.markWarned(); sayWarning(s.left); } if (s.kind !== 'rest') g.checkDaily(); };
+    const check = () => { if (document.hidden) return; const g = useGame.getState(), s = g.session(); if (g.endSession() && g.session().kind === 'rest') goodNight(); if (s.kind === 'play' && s.warning && !g.save.session?.warned) { g.markWarned(); sayWarning(s.left); } if (s.kind !== 'rest') g.checkDaily(); g.syncUnlock(); };
     check();
     const id = setInterval(check, 1000);
     document.getElementById('boot')?.classList.add('done');
@@ -75,12 +93,12 @@ export function Top({ onPick, busy }: { onPick: (id: string) => void; busy: bool
       <div className="hud top-right">{status.kind === 'play' && <SessionClock left={status.left / BALANCE.session.play} warning={status.warning} />}<SoundButton /><SettingsButton /></div>
       <h1 className="logo" aria-label="ことことワールド">{TITLE.map((c, i) => <span key={i} aria-hidden style={{ background: TILES[i], rotate: `${[-4, 3, -2, 4, -3, 2, -4, 3][i]}deg` }}>{c}</span>)}</h1>
       <p className="ask">{status.kind === 'over' ? 'おはよう！ ' : ''}きょうは どこで あそぶ？</p>
-      <div className="shelf" style={{ '--n': Object.keys(MAPS).length } as React.CSSProperties}>
+      <div className={`shelf ${Object.keys(MAPS).length > 4 ? 'shelf-many' : ''}`} style={{ '--n': Math.min(Object.keys(MAPS).length, 4) } as React.CSSProperties}>
         {Object.values(MAPS).map((d) => {
           const a = mapArt(d.id);
           return (
             <button key={d.id} className="toybox" data-testid={`map-${d.id}`} style={{ '--c': a.color, '--d': a.dark, '--sky': a.sky } as React.CSSProperties} aria-label={d.name} onClick={() => onPick(d.id)}>
-              <span className="window">{pics[d.id] ? <img src={pics[d.id]} alt="" draggable={false} /> : <a.Scene />}<Badge map={d.id} m={maps[d.id]!} /></span>
+              <span className="window">{pics[d.id] ? <img src={pics[d.id]} alt="" draggable={false} /> : <a.Scene />}<Badge map={d.id} m={maps[d.id]!} /><BuildBadge mapId={d.id} save={save} /></span>
               <span className="label"><a.Ride /><b>{d.name}</b></span>
             </button>
           );

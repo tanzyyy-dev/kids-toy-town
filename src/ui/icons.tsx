@@ -69,3 +69,19 @@ export const Rock = () => <svg viewBox="0 0 64 64" className="ico" aria-hidden><
 export const Bag = () => <svg viewBox="0 0 64 64" className="ico" aria-hidden><circle cx="32" cy="32" r="30" fill="#fff" /><circle cx="32" cy="32" r="25" fill="#b07be0" /><path d="M25 23v-3q0-4 4-4h6q4 0 4 4v3" stroke="#fff" strokeWidth="4" fill="none" /><rect x="15" y="22" width="34" height="25" rx="5" fill="#fff" /><path d="M23 22v25M41 22v25" stroke="#b07be0" strokeWidth="3" /></svg>;
 /** マップえらびへ。ひらいた地図 */
 export const MapIcon = () => <svg viewBox="0 0 40 40" className="ico" aria-hidden><path d="M4 10l10-4 12 4 10-4v24l-10 4-12-4-10 4z" fill="#8fd67f" stroke="#3a4a63" strokeWidth="2.6" strokeLinejoin="round" /><path d="M26 10l10-4v24l-10 4z" fill="#7cc8ee" stroke="#3a4a63" strokeWidth="2.6" strokeLinejoin="round" /><path d="M14 6v24" stroke="#3a4a63" strokeWidth="2.6" /><path d="M20 12c-6 0-6 7 0 13 6-6 6-13 0-13z" fill="#f2544f" stroke="#fff" strokeWidth="1.8" /><circle cx="20" cy="17" r="2" fill="#fff" /></svg>;
+/** ブロック建築エリアのアイコン（完成形を明かさない、カラフルな積み木） */
+export const Blocks = () => (
+  <svg viewBox="0 0 64 64" className="ico" aria-hidden>
+    <circle cx="32" cy="32" r="30" fill="#fff" />
+    <circle cx="32" cy="32" r="25" fill="#7ac6f5" />
+    <rect x="14" y="34" width="18" height="14" rx="3" fill="#ff7a66" />
+    <rect x="17" y="30" width="5" height="5" rx="1.5" fill="#ff7a66" />
+    <rect x="24" y="30" width="5" height="5" rx="1.5" fill="#ff7a66" />
+    <rect x="32" y="34" width="18" height="14" rx="3" fill="#ffcf3a" />
+    <rect x="35" y="30" width="5" height="5" rx="1.5" fill="#ffcf3a" />
+    <rect x="42" y="30" width="5" height="5" rx="1.5" fill="#ffcf3a" />
+    <rect x="22" y="20" width="20" height="14" rx="3" fill="#4fbf7a" />
+    <rect x="26" y="16" width="5" height="5" rx="1.5" fill="#4fbf7a" />
+    <rect x="34" y="16" width="5" height="5" rx="1.5" fill="#4fbf7a" />
+  </svg>
+);

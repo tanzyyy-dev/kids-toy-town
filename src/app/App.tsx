@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { audio, voice } from '../audio/engine';
+import { getBuildWork } from '../game/build';
 import { clock } from '../game/core/clock';
 import type { ToyTownSim } from '../game/sim';
 import { useGame } from '../game/state/store';
@@ -11,6 +12,7 @@ import { useOnlyTab } from './onlyTab';
 /** 3Dの部分は、最初のマップを選ぶまで読まない。TOPをすぐに出すため */
 const town = () => import('./Town');
 const Town = lazy(town);
+const BuildView = lazy(() => import('../ui/BuildView'));
 /** 街の中ではなく、ここに置く。街がしまわれる休憩やTOPでも使えるように */
 const DebugPanel = __DEBUG_TOOLS__ ? lazy(() => import('../ui/DebugPanel')) : null;
 const param = (n: string) => (__DEBUG_TOOLS__ ? new URLSearchParams(location.search).get(n) : null);
@@ -23,12 +25,18 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
  */
 function Game() {
   const [sim, setSim] = useState<ToyTownSim | null>(null);
+  const [buildId, setBuildId] = useState<string | null>(null);
   const [cover, setCover] = useState<{ to: string | null; out: boolean } | null>(null);
   const now = useRef<ToyTownSim | null>(null), busy = useRef(false), since = useRef(0), alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   const leave = useCallback((save: boolean) => {
-    if (!now.current) return;
+    setBuildId(null);
+    if (!now.current) {
+      voice.enter(null); audio.leave();
+      const g = useGame.getState(); g.setPanel('none'); g.setFocus(null);
+      return;
+    }
     if (save) now.current.suspend();
     now.current = null;
     voice.enter(null); audio.leave();
@@ -59,6 +67,25 @@ function Game() {
     await wait(COVER_OUT);
     setCover(null); busy.current = false;
   }, []);
+  const onEnterBuild = useCallback(async (workId: string) => {
+    if (busy.current || !getBuildWork(workId)) return;
+    const g = useGame.getState();
+    g.endSession();
+    if (g.session().kind === 'rest') return;
+    busy.current = true; since.current = performance.now();
+    audio.play('engine', 1.1, 0.55); audio.setTrack(null);
+    setCover({ to: null, out: false });
+    await wait(COVER_IN);
+    if (now.current) { now.current.suspend(); now.current = null; }
+    setSim(null);
+    setBuildId(workId);
+  }, []);
+  const onBackFromBuild = useCallback(async () => {
+    const def = buildId ? getBuildWork(buildId) : undefined;
+    if (busy.current) return;
+    setBuildId(null);
+    await go(def?.mapId ?? 'kotokoto');
+  }, [buildId, go]);
   const onMap = useCallback(async () => {
     if (busy.current) return;
     busy.current = true;
@@ -77,12 +104,23 @@ function Game() {
 
   // デバッグ用：?map=minato で、TOPを通らずに始める
   useEffect(() => { const id = param('map'); if (id) void go(id); }, [go]);
-  const jump = useCallback(async (id: string | null) => { if (now.current) await onMap(); if (id) await go(id); }, [go, onMap]);
-  useEffect(() => { if (__DEBUG_TOOLS__) Object.assign(window, { __go: (id: string | null) => void jump(id) }); }, [jump]);
+  const jump = useCallback(async (id: string | null) => { if (now.current || buildId) await onMap(); if (id) await go(id); }, [buildId, go, onMap]);
+  useEffect(() => { if (__DEBUG_TOOLS__) Object.assign(window, { __go: (id: string | null) => void jump(id), __build: (id: string) => void onEnterBuild(id) }); }, [jump, onEnterBuild]);
+  const buildDef = buildId ? getBuildWork(buildId) : undefined;
   return (
     <>
-      {sim ? <Suspense fallback={null}><Town key={sim.uid} sim={sim} covered={!!cover} onEnd={onEnd} onStale={onStale} onMap={onMap} onReady={onReady} /></Suspense> : <Top onPick={go} busy={!!cover} />}
-      {DebugPanel && <Suspense fallback={null}><DebugPanel sim={sim} tools={{ busy: !!cover, go: jump, leave }} /></Suspense>}
+      {buildDef ? (
+        <Suspense fallback={null}>
+          <BuildView key={buildDef.id} def={buildDef} covered={!!cover} onBackTown={onBackFromBuild} onTop={onMap} onEnd={onEnd} onReady={onReady} />
+        </Suspense>
+      ) : sim ? (
+        <Suspense fallback={null}>
+          <Town key={sim.uid} sim={sim} covered={!!cover} onEnd={onEnd} onStale={onStale} onMap={onMap} onBuild={onEnterBuild} onReady={onReady} />
+        </Suspense>
+      ) : (
+        <Top onPick={go} busy={!!cover} />
+      )}
+      {DebugPanel && <Suspense fallback={null}><DebugPanel sim={sim} activeWorkId={buildId} tools={{ busy: !!cover, go: jump, leave, enterBuild: onEnterBuild }} /></Suspense>}
       {cover && <Cover to={cover.to} out={cover.out} />}
     </>
   );
