@@ -14,4 +14,8 @@ export const BGM_LOOP = {
   poppo: { start: 0.25, length: 45.9059 },
   skywork: { start: 0.25, length: 65.0855 },
   airshow: { start: 0.25, length: 28.7231 },
+  mountain: { start: 0.25, length: 63.9245 },
+  gorori: { start: 0.25, length: 39.2649 },
+  railwork: { start: 0.25, length: 68.5685 },
+  railparade: { start: 0.25, length: 30.9986 },
 } as const;

@@ -3,5 +3,6 @@ export const COMMON_SFX = ['engine', 'horn', 'siren', 'construction', 'cat', 'do
   'roar', 'stomp', 'tumble', 'getup', 'cheer', 'fire', 'bucket', 'rescue', 'buildstart', 'builddone', 'surrender', 'fanfare', 'rest'] as const;
 /** 1つのマップだけで使う音。マップに入るときに読む（maps/<id>/index.ts の sfx） */
 export const MAP_SFX = ['train', 'duck', 'waves', 'shiphorn', 'shipengine', 'dock', 'winch', 'container', 'octopus', 'splashdown', 'gull', 'seal', 'bell',
-  'takeoff', 'landing', 'propeller', 'planetug', 'bigbird', 'flap', 'chirp', 'flyby'] as const;
+  'takeoff', 'landing', 'propeller', 'planetug', 'bigbird', 'flap', 'chirp', 'flyby',
+  'railrun', 'crossing', 'ropeway', 'rockfall', 'gorilla', 'drumming'] as const;
 export type SfxName = (typeof COMMON_SFX)[number] | (typeof MAP_SFX)[number];

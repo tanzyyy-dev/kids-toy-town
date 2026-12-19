@@ -47,7 +47,13 @@
     "bigbird": { "seed": 552, "level": -18, "lowpass": 5000, "max": 1.5, "fade": 0.4 },
     "flap": { "seed": 562, "level": -18, "lowpass": 5000, "max": 0.7, "fade": 0.3 },
     "chirp": { "seed": 572, "level": -22, "lowpass": 7000 },
-    "flyby": { "seed": 582, "level": -21, "lowpass": 5000, "fade": 1 }
+    "flyby": { "seed": 582, "level": -21, "lowpass": 5000, "fade": 1 },
+    "railrun": { "seed": 601, "level": -24, "lowpass": 4500, "max": 3, "fade": 1 },
+    "crossing": { "seed": 613, "level": -23, "lowpass": 5000, "max": 1.8, "fade": 0.6 },
+    "ropeway": { "seed": 621, "level": -25, "lowpass": 4000, "max": 2.6, "fade": 0.8 },
+    "rockfall": { "seed": 631, "level": -18, "lowpass": 5000, "max": 2, "fade": 0.5 },
+    "gorilla": { "seed": 642, "level": -18, "lowpass": 4500, "max": 2.4, "fade": 0.5 },
+    "drumming": { "seed": 651, "level": -18, "max": 1.9, "fade": 0.3 }
   },
-  "bgm": {"town": {"seed": 2026}, "parade": {"seed": 4027}, "invasion": {"seed": 5027}, "recovery": {"seed": 6027}, "battle": {"seed": 7026}, "top": {"seed": 8026}, "port": {"seed": 9027}, "tako": {"seed": 9127}, "portwork": {"seed": 9226}, "portparade": {"seed": 9327}, "sky": {"seed": 9426}, "poppo": {"seed": 9526}, "skywork": {"seed": 9626}, "airshow": {"seed": 9727}}
+  "bgm": {"town": {"seed": 2026}, "parade": {"seed": 4027}, "invasion": {"seed": 5027}, "recovery": {"seed": 6027}, "battle": {"seed": 7026}, "top": {"seed": 8026}, "port": {"seed": 9027}, "tako": {"seed": 9127}, "portwork": {"seed": 9226}, "portparade": {"seed": 9327}, "sky": {"seed": 9426}, "poppo": {"seed": 9526}, "skywork": {"seed": 9626}, "airshow": {"seed": 9727}, "mountain": {"seed": 9826}, "gorori": {"seed": 9926}, "railwork": {"seed": 10027}, "railparade": {"seed": 10127}}
 }
