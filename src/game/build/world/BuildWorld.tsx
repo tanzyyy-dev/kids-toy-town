@@ -124,7 +124,7 @@ function CraneAndTruck({ sim, def }: { sim: BuildSiteSim; def: BuildWorkDef }) {
   useFrame(() => {
     const c = sim.crane;
     if (jibRef.current) jibRef.current.rotation.y = c.yaw;
-    if (trolleyRef.current) trolleyRef.current.position.set(0, 0.1, clamp(c.reach, 1.5, 16.5));
+    if (trolleyRef.current) trolleyRef.current.position.set(0, 0.1, clamp(c.reach, 1.5, 17.2));
     const drop = Math.max(0.4, craneTopY - c.hookY);
     if (cableRef.current) {
       cableRef.current.position.y = -drop / 2 + 0.3;

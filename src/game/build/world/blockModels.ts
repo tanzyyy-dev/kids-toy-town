@@ -95,8 +95,16 @@ export const buildSiteGroundModel = (site: BuildSiteLayout) =>
 
     // おもちゃの白いトレイ
     k.slab(roundRect(X * 2 + 0.9, Z * 2 + 0.9, 3.2), 0.5, bandColor, tableY, { bevel: 0.16 });
-    k.slab(roundRect(X * 2 + 1.5, Z * 2 + 1.5, 3.5), 0.62, C.tray, tableY + 0.42, { bevel: 0.2 });
-    k.slab(roundRect(X * 2, Z * 2, 2.8), 0.16, baseGrass, -0.1, { rough: 0.86 });
+    if (site.theme === 'ship') {
+      // 港の海盆：白い縁の中に、みなとタウンと同じ青い水を張る
+      const rim = roundRect(X * 2 + 1.5, Z * 2 + 1.5, 3.5);
+      rim.holes.push(roundRect(X * 2, Z * 2, 2.8));
+      k.slab(rim, 0.74, C.tray, tableY + 0.42, { bevel: 0.14 });
+      k.slab(roundRect(X * 2, Z * 2, 2.8), 0.24, '#56c2eb', -0.44, { rough: 0.18 });
+    } else {
+      k.slab(roundRect(X * 2 + 1.5, Z * 2 + 1.5, 3.5), 0.62, C.tray, tableY + 0.42, { bevel: 0.2 });
+      k.slab(roundRect(X * 2, Z * 2, 2.8), 0.16, baseGrass, -0.1, { rough: 0.86 });
+    }
 
     // 親タウンの土台とカチッとつながるジョイント橋プレート
     if (isNorth) {
@@ -118,31 +126,28 @@ export const buildSiteGroundModel = (site: BuildSiteLayout) =>
     // テーマ別の中央エリア造形
     const [ox, oz] = site.origin;
     if (site.theme === 'ship') {
-      // 港の海盆と造船ドック（海面は -0.42、岸壁のふちが囲む）
-      k.slab(roundRect(22.0, 12.2, 2.2, ox, oz + 1.0), 0.18, '#53bce6', -0.42, { rough: 0.18 });
-      // 北側の岸壁（コンクリート床と安全しましま）
-      k.slab(roundRect(28.0, 8.2, 1.4, 0, -9.8), 0.14, '#c7ceda', -0.02, { rough: 0.85 });
-      for (let i = -8; i <= 8; i++) {
-        k.flat(0.65, 0.24, i % 2 === 0 ? C.yellow : C.dark, i * 1.15, 0.125, oz - 5.1);
+      // 北側の岸壁（コンクリート床と安全しましま。南側はそのまま青い海が広がる）
+      k.slab(roundRect(X * 2 - 0.1, 9.0, 2.2, 0, -10.0), 0.62, '#c7ceda', -0.5, { rough: 0.85 });
+      for (let i = -9; i <= 9; i++) {
+        k.flat(0.65, 0.24, i % 2 === 0 ? C.yellow : C.dark, i * 1.15, 0.125, -5.65);
       }
       // 岸壁のボラード（係留柱）
       for (const bx of [-7.5, -3.5, 3.5, 7.5]) {
-        k.cyl(0.22, 0.26, 0.5, C.dark, [bx, 0.26, oz - 5.4], { seg: 10 })
-          .cyl(0.28, 0.28, 0.14, C.yellow, [bx, 0.52, oz - 5.4], { seg: 10 });
+        k.cyl(0.22, 0.26, 0.5, C.dark, [bx, 0.26, -5.9], { seg: 10 })
+          .cyl(0.28, 0.28, 0.14, C.yellow, [bx, 0.52, -5.9], { seg: 10 });
       }
-      // 南の波よけ縁と小さな灯浮標
-      k.box(22.2, 0.38, 1.1, C.white, [ox, 0.02, oz + 7.2], 0.18);
-      k.cyl(0.28, 0.32, 0.65, C.red, [ox - 9.8, 0.15, oz + 5.8], { seg: 10 })
-        .ball(0.16, '#fff3a0', [ox - 9.8, 0.58, oz + 5.8], { glow: 'always', lo: true });
-      k.cyl(0.28, 0.32, 0.65, C.green, [ox + 9.8, 0.15, oz + 5.8], { seg: 10 })
-        .ball(0.16, '#a0ffbd', [ox + 9.8, 0.58, oz + 5.8], { glow: 'always', lo: true });
+      // 小さな灯浮標（青い海に浮かぶ）
+      k.cyl(0.32, 0.36, 0.62, C.red, [ox - 10.6, 0.05, oz + 5.8], { seg: 10 })
+        .ball(0.18, '#fff3a0', [ox - 10.6, 0.48, oz + 5.8], { glow: 'always', lo: true });
+      k.cyl(0.32, 0.36, 0.62, C.green, [ox + 10.6, 0.05, oz + 5.8], { seg: 10 })
+        .ball(0.18, '#a0ffbd', [ox + 10.6, 0.48, oz + 5.8], { glow: 'always', lo: true });
       // 海に浮かぶかわいい波もよう
-      for (const [wx, wz, len] of [[-7.2, 3.4, 2.2], [6.8, 4.1, 2.6], [-4.5, 5.8, 1.8], [3.2, 5.9, 2.0], [9.0, 2.2, 1.5]] as const) {
-        k.flat(len, 0.14, '#a6e4fa', ox + wx, -0.22, oz + wz);
+      for (const [wx, wz, len] of [[-9.2, 2.8, 2.4], [8.8, 3.6, 2.6], [-5.2, 7.6, 2.4], [4.5, 8.2, 2.6], [10.4, 1.4, 1.8], [-11.4, 8.5, 2.0], [1.2, 10.5, 2.2]] as const) {
+        k.flat(len, 0.18, '#a6e4fa', ox + wx, -0.18, oz + wz);
       }
       // 桟橋・渡り板（北岸から船の側へ）
-      k.box(1.9, 0.24, 2.6, '#d99c61', [ox - 2.6, 0.18, oz - 4.2], 0.05);
-      for (let i = 0; i < 4; i++) k.box(1.92, 0.06, 0.16, '#b57b43', [ox - 2.6, 0.32, oz - 5.1 + i * 0.6], 0.02);
+      k.box(1.9, 0.24, 3.2, '#d99c61', [ox - 2.6, 0.16, oz - 4.1], 0.05);
+      for (let i = 0; i < 5; i++) k.box(1.92, 0.06, 0.16, '#b57b43', [ox - 2.6, 0.3, oz - 5.2 + i * 0.56], 0.02);
     } else if (site.theme === 'space') {
       // 宇宙開発のコンクリートエプロン
       k.slab(roundRect(24.0, 18.8, 2.0, ox, oz + 0.2), 0.1, '#d8dde6', 0.02, { rough: 0.82 });
@@ -232,12 +237,13 @@ export const buildSiteGroundModel = (site: BuildSiteLayout) =>
     const roadCz = (uz + tz) / 2;
     const roadW = Math.abs(ux - tx) + 3.2;
     const roadD = Math.abs(uz - tz) + 3.6;
-    k.slab(roundRect(roadW, roadD, 0.7, roadCx, roadCz), 0.07, C.roadEdge, 0.03, { rough: 0.8 });
-    k.slab(roundRect(roadW - 0.3, roadD - 0.7, 0.55, roadCx, roadCz), 0.08, C.road, 0.04, { rough: 0.82 });
+    const roadBaseY = site.theme === 'ship' ? 0.055 : 0.03;
+    k.slab(roundRect(roadW, roadD, 0.7, roadCx, roadCz), 0.07, C.roadEdge, roadBaseY, { rough: 0.8 });
+    k.slab(roundRect(roadW - 0.3, roadD - 0.7, 0.55, roadCx, roadCz), 0.08, C.road, roadBaseY + 0.01, { rough: 0.82 });
     const horiz = Math.abs(ux - tx) >= Math.abs(uz - tz);
     if (horiz) {
       const x0 = Math.min(ux, tx) + 0.8, x1 = Math.max(ux, tx) - 0.8;
-      for (let x = x0; x <= x1; x += 1.6) k.flat(0.75, 0.14, C.mark, x, 0.125, roadCz);
+      for (let x = x0; x <= x1; x += 1.6) k.flat(0.75, 0.14, C.mark, x, roadBaseY + 0.095, roadCz);
     }
     const gx = tx + (tx < 0 ? 0.2 : -0.2);
     const gz = tz;

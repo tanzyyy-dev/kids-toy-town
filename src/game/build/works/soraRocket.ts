@@ -249,10 +249,10 @@ function buildRocketBlocks(): [BlockDef[], BlockDef[], BlockDef[]] {
   b2.add(2, 'battlement', P.white, cx, 2.79, cz + 1.35, 1.8, 0.42, 0.34);
   b2.add(2, 'battlement', P.white, cx, 2.79, cz - 1.35, 1.8, 0.42, 0.34);
 
-  // ソーラーパネル発電ファーム (30個) x=6.8..9.6, z=-4..+2
+  // ソーラーパネル発電ファーム (30個) x=6.0..8.5, z=-3.8..+2.4
   for (let r = 0; r < 5; r++) {
     for (let c = 0; c < 3; c++) {
-      const px = 6.9 + c * 1.25;
+      const px = 6.0 + c * 1.25;
       const pz = -3.8 + r * 1.55;
       b2.add(2, 'brick', P.slate, px, 0, pz, 0.36, 0.55, 0.36);
       b2.add(2, 'slab', (r + c) % 2 === 0 ? P.solar : P.blue, px, 0.55, pz, 1.12, 0.22, 1.32);
@@ -353,7 +353,7 @@ export const soraRocket: BuildWorkDef = {
     unloadAt: [-7.0, 6.8],
     truckEnter: [-15.5, 6.8],
     truckExit: [-15.5, 6.8],
-    craneAt: [-8.6, -2.5],
+    craneAt: [-7.6, -2.5],
     workers: [
       [-6.5, 4.6],
       [2.6, 6.6],

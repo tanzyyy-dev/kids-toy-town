@@ -158,8 +158,8 @@ details { font-size: 13px; line-height: 1.7; overflow: auto; } summary { cursor:
 .bbadge[data-state='done'] { color: #c77b0a; background: #fff4c2f5; }
 .shelf-many { flex-wrap: wrap; overflow-y: auto; max-height: 68vh; align-content: flex-start; padding-bottom: 36px; }
 
-.bprogress { top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); flex-direction: column; gap: 6px; width: min(390px, calc(100vw - 260px)); min-width: 220px; padding: 10px 16px 12px; border-radius: 24px; background: var(--cream); box-shadow: 0 6px 0 var(--line), 0 10px 16px rgb(45 90 120 / .2); pointer-events: none; }
-.bprogress-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 15px; line-height: 1.2; }
+.bprogress { top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); flex-direction: column; gap: 6px; width: min(460px, calc(100vw - 260px)); min-width: 220px; padding: 10px 16px 12px; border-radius: 24px; background: var(--cream); box-shadow: 0 6px 0 var(--line), 0 10px 16px rgb(45 90 120 / .2); pointer-events: none; }
+.bprogress-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: clamp(13px, 1.8vw, 15px); line-height: 1.2; }
 .bprogress-head b { flex: 1; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bprogress-head strong { font-size: 20px; font-variant-numeric: tabular-nums; color: #2e8a57; }
 .bstage-pill { flex: none; padding: 3px 10px; border-radius: 14px; background: #e3f3ff; color: #2b6ea3; font-size: 12px; font-weight: 900; }

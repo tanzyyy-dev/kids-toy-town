@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { getBuildWork, worksForMap } from '../game/build';
+import { BUILD_WORKS, getBuildWork, worksForMap } from '../game/build';
 import {
   advanceWorkStage,
   buildLocalToWorld,
@@ -14,9 +14,12 @@ import {
   workSaveOf,
 } from '../game/build/logic';
 import { BuildSiteSim } from '../game/build/sim';
-import { BASE_TOWNS } from '../game/build/types';
+import { BASE_TOWNS, type BuildWorkDef } from '../game/build/types';
 import { kotokotoCastle } from '../game/build/works/kotokotoCastle';
 import { kotokoto } from '../game/maps/kotokoto';
+import { minato } from '../game/maps/minato';
+import { sora } from '../game/maps/sora';
+import { yama } from '../game/maps/yama';
 import { BALANCE } from '../game/config/balance';
 import { clock } from '../game/core/clock';
 import { debugAddBlocks, debugCompleteStage, debugResetWork, debugSetStagePct, setCoins } from '../game/state/debug';
@@ -24,12 +27,19 @@ import { createGameStore } from '../game/state/store';
 import { defaultSave, parseSave, SAVE_KEY } from '../persistence/save';
 import { memoryStorage, noon } from './play';
 
+const ALL_WORKS: readonly BuildWorkDef[] = Object.values(BUILD_WORKS);
+const PARENT_TRAYS: Record<string, { halfX: number; halfZ: number }> = {
+  kotokoto: kotokoto.tray,
+  minato: minato.tray,
+  sora: sora.tray,
+  yama: yama.tray,
+};
 const WORK_ID = kotokotoCastle.id;
 
-function makeStore(coins = 5000) {
+function makeStore(coins = 5000, mapId = 'kotokoto') {
   const storage = memoryStorage();
   const store = createGameStore(storage);
-  store.getState().enterMap('kotokoto');
+  store.getState().enterMap(mapId);
   setCoins(store, coins);
   return { store, storage };
 }
@@ -46,41 +56,143 @@ function clearBase(store: ReturnType<typeof createGameStore>) {
   }));
 }
 
-function makeSim(store: ReturnType<typeof createGameStore>) {
-  return new BuildSiteSim(kotokotoCastle, {
-    get: () => workSaveOf(store.getState().save, WORK_ID),
-    place: (blockId) => store.getState().placeBuildBlock(WORK_ID, blockId),
-    markCelebrated: (stage) => store.getState().markBuildCelebrated(WORK_ID, stage),
+function makeSim(store: ReturnType<typeof createGameStore>, def: BuildWorkDef = kotokotoCastle) {
+  return new BuildSiteSim(def, {
+    get: () => workSaveOf(store.getState().save, def.id),
+    place: (blockId) => store.getState().placeBuildBlock(def.id, blockId),
+    markCelebrated: (stage) => store.getState().markBuildCelebrated(def.id, stage),
   });
 }
 
-describe('ことことタウンの建築作品データ', () => {
-  it('第1段階50個・第2段階100個・第3段階150個・合計300個の一意なブロック', () => {
-    expect(kotokotoCastle.stages).toHaveLength(3);
-    expect(kotokotoCastle.stages[0]!.blocks).toHaveLength(50);
-    expect(kotokotoCastle.stages[1]!.blocks).toHaveLength(100);
-    expect(kotokotoCastle.stages[2]!.blocks).toHaveLength(150);
-    const allIds = kotokotoCastle.stages.flatMap((s) => s.blocks.map((b) => b.id));
-    expect(new Set(allIds).size).toBe(300);
-    expect(worksForMap('kotokoto').map((w) => w.id)).toEqual([WORK_ID]);
-    // 他タウンには未実装の仮作品を登録しない
-    expect(worksForMap('minato')).toEqual([]);
-    expect(worksForMap('sora')).toEqual([]);
-    expect(worksForMap('yama')).toEqual([]);
-  });
-
-  it('ブロック価格は20コイン、用地価格は2500コイン、初回無料ブロックは5個', () => {
-    expect(kotokotoCastle.lotPrice).toBe(2500);
-    expect(kotokotoCastle.blockPrice).toBe(20);
-    expect(kotokotoCastle.freeBlocks).toBe(5);
-  });
-
-  it('各段階に最低1つ以上の新しいギミックがあり、前段階のブロックは重複しない', () => {
-    for (const s of kotokotoCastle.stages) {
-      expect(s.gimmicks.length).toBeGreaterThanOrEqual(1);
+describe('全4タウンの建築作品データ（パラメータ化検証）', () => {
+  it('基本4タウンすべてに1作品ずつ登録されている', () => {
+    expect(ALL_WORKS.map((w) => w.id).sort()).toEqual([
+      'kotokoto-castle',
+      'minato-ship',
+      'sora-rocket',
+      'yama-dino',
+    ]);
+    for (const town of BASE_TOWNS) {
+      expect(worksForMap(town)).toHaveLength(1);
     }
-    const gimmickIds = kotokotoCastle.stages.flatMap((s) => s.gimmicks.map((g) => g.id));
+  });
+
+  it.each(ALL_WORKS.map((w) => [w.id, w] as const))('%s: 50+100+150=300個の一意なブロック・価格・ギミック・非重複配置', (_id, def) => {
+    expect(def.stages).toHaveLength(3);
+    expect(def.stages[0]!.blocks).toHaveLength(50);
+    expect(def.stages[1]!.blocks).toHaveLength(100);
+    expect(def.stages[2]!.blocks).toHaveLength(150);
+    const allIds = def.stages.flatMap((s) => s.blocks.map((b) => b.id));
+    expect(new Set(allIds).size).toBe(300);
+
+    // 共通経済仕様
+    expect(def.lotPrice).toBe(2500);
+    expect(def.blockPrice).toBe(20);
+    expect(def.freeBlocks).toBe(5);
+
+    // 各段階に最低1つ以上の新しいギミックがあり、IDが一意
+    for (const s of def.stages) {
+      expect(s.gimmicks.length).toBeGreaterThanOrEqual(1);
+      expect(s.revealName.length).toBeGreaterThan(0);
+    }
+    const gimmickIds = def.stages.flatMap((s) => s.gimmicks.map((g) => g.id));
     expect(new Set(gimmickIds).size).toBe(gimmickIds.length);
+
+    // 親タウンのトレイと重ならない配置（東側 or 北側）
+    const pTray = PARENT_TRAYS[def.mapId]!;
+    const [ox, oz] = def.site.offset;
+    const bTray = def.site.tray;
+    const disjointX = ox - bTray.halfX > pTray.halfX || ox + bTray.halfX < -pTray.halfX;
+    const disjointZ = oz - bTray.halfZ > pTray.halfZ || oz + bTray.halfZ < -pTray.halfZ;
+    expect(disjointX || disjointZ).toBe(true);
+
+    // 座標変換の往復一致
+    const [lx, lz] = def.site.unloadAt;
+    const [wx, wz] = buildLocalToWorld(def, lx, lz);
+    const [rlx, rlz] = worldToBuildLocal(def, wx, wz);
+    expect(rlx).toBeCloseTo(lx);
+    expect(rlz).toBeCloseTo(lz);
+
+    // 全ブロックがクレーンの最大リーチ（17.2）内に収まる
+    const [kx, kz] = def.site.craneAt;
+    const [bx, bz] = def.site.origin;
+    for (const blk of def.stages.flatMap((s) => s.blocks)) {
+      const dist = Math.hypot(bx + blk.pos[0] - kx, bz + blk.pos[2] - kz);
+      expect(dist).toBeLessThanOrEqual(17.2);
+    }
+  });
+});
+
+describe('全4タウンの独立進行・共通コイン・ギミック', () => {
+  beforeEach(noon);
+  afterEach(() => clock.reset());
+
+  it('好きな順番で用地を購入でき、コインを共有し、進捗が完全に独立する', () => {
+    const { store } = makeStore(12_000, 'yama');
+    clearBase(store);
+
+    // yama -> sora -> minato -> kotokoto の順で自由購入
+    const order = ['yama-dino', 'sora-rocket', 'minato-ship', 'kotokoto-castle'];
+    for (let i = 0; i < order.length; i++) {
+      const id = order[i]!;
+      const r = store.getState().buyBuildLot(id);
+      expect(r.ok).toBe(true);
+      if (r.ok) expect(r.freeAdded).toBe(5);
+      expect(store.getState().save.coins).toBe(12_000 - (i + 1) * 2500);
+      // 重複購入不可
+      expect(store.getState().buyBuildLot(id)).toEqual({ ok: false, reason: 'owned' });
+    }
+
+    // yama だけブロックを購入・設置しても他作品に影響しない
+    store.getState().buyBuildBlocks('yama-dino', 5);
+    expect(workSaveOf(store.getState().save, 'yama-dino').purchased).toHaveLength(10);
+    expect(workSaveOf(store.getState().save, 'sora-rocket').purchased).toHaveLength(5);
+    expect(workSaveOf(store.getState().save, 'minato-ship').purchased).toHaveLength(5);
+    expect(workSaveOf(store.getState().save, 'kotokoto-castle').purchased).toHaveLength(5);
+
+    // 1作品だけリセットしても他3作品の進捗は消えない
+    debugResetWork(store, 'sora-rocket');
+    expect(workSaveOf(store.getState().save, 'sora-rocket').owned).toBe(false);
+    expect(workSaveOf(store.getState().save, 'yama-dino').owned).toBe(true);
+    expect(workSaveOf(store.getState().save, 'minato-ship').owned).toBe(true);
+    expect(workSaveOf(store.getState().save, 'kotokoto-castle').owned).toBe(true);
+  });
+
+  it.each(ALL_WORKS.map((w) => [w.id, w] as const))('%s: 全3段階300個・8400コイン・全ギミック反応・ボス保護', (_id, def) => {
+    const { store } = makeStore(20_000, def.mapId);
+    clearBase(store);
+    store.getState().buyBuildLot(def.id);
+    for (let st = 0; st < 3; st++) {
+      while (stageProgress(def, workSaveOf(store.getState().save, def.id)).remainingToBuy > 0) {
+        const res = store.getState().buyBuildBlocks(def.id, 10);
+        expect(res.ok).toBe(true);
+      }
+      const ws = workSaveOf(store.getState().save, def.id);
+      for (const id of ws.queue) {
+        store.getState().placeBuildBlock(def.id, id);
+      }
+      if (st < 2) expect(store.getState().advanceBuildStage(def.id)).toBe(true);
+    }
+    expect(store.getState().save.coins).toBe(20_000 - 8400);
+    const finalProg = stageProgress(def, workSaveOf(store.getState().save, def.id));
+    expect(finalProg.isFinalComplete).toBe(true);
+    expect(finalProg.overallPlaced).toBe(300);
+
+    // 全ギミックをタップしてSFX/演出が発火すること
+    const sim = makeSim(store, def);
+    for (const g of def.stages.flatMap((s) => s.gimmicks)) {
+      expect(sim.tapGimmick(g.id)).toBe(true);
+    }
+
+    // ボス襲来で親タウンが壊滅しても作品は壊れない
+    store.getState().mutate((s) => ({
+      ...s,
+      maps: { ...s.maps, [def.mapId]: { ...s.maps[def.mapId]!, phase: 'DEVASTATED', epoch: 2 } },
+    }));
+    const after = workSaveOf(store.getState().save, def.id);
+    expect(after.owned).toBe(true);
+    expect(after.placed).toHaveLength(300);
+    expect(after.completedStages).toEqual([0, 1, 2]);
   });
 });
 
@@ -111,7 +223,6 @@ describe('解放条件', () => {
     expect(hasClearedBaseTowns(store.getState().save)).toBe(true);
     expect(isBuildUnlocked(store.getState().save)).toBe(true);
     expect(store.getState().syncUnlock()).toBe(true);
-    // 2回目は newlyUnlocked = false
     expect(store.getState().syncUnlock()).toBe(false);
   });
 
@@ -147,7 +258,6 @@ describe('用地・ブロック購入', () => {
     expect(ws.freeGranted).toBe(true);
     expect(ws.purchased).toHaveLength(5);
     expect(ws.queue).toHaveLength(5);
-    // 重複購入不可
     expect(store.getState().buyBuildLot(WORK_ID)).toEqual({ ok: false, reason: 'owned' });
     expect(store.getState().save.coins).toBe(0);
   });
@@ -164,13 +274,11 @@ describe('用地・ブロック購入', () => {
   it('1・5・10個購入と、残り必要数を超えて購入しない制御', () => {
     const { store } = makeStore(10_000);
     clearBase(store);
-    store.getState().buyBuildLot(WORK_ID); // 無料5個付与済み -> 残り45個
+    store.getState().buyBuildLot(WORK_ID);
     expect(store.getState().buyBuildBlocks(WORK_ID, 1)).toMatchObject({ ok: true, bought: 1, cost: 20 });
     expect(store.getState().buyBuildBlocks(WORK_ID, 5)).toMatchObject({ ok: true, bought: 5, cost: 100 });
     expect(store.getState().buyBuildBlocks(WORK_ID, 10)).toMatchObject({ ok: true, bought: 10, cost: 200 });
-    // 5 + 1 + 5 + 10 = 21個購入済み、残り29個
     expect(stageProgress(kotokotoCastle, workSaveOf(store.getState().save, WORK_ID)).remainingToBuy).toBe(29);
-    // 26個追加 -> 残り3個
     expect(buyBlocks(store.getState().save, WORK_ID, 26).ok).toBe(true);
     store.getState().buyBuildBlocks(WORK_ID, 10);
     store.getState().buyBuildBlocks(WORK_ID, 10);
@@ -181,7 +289,6 @@ describe('用地・ブロック購入', () => {
     const last = store.getState().buyBuildBlocks(WORK_ID, 10);
     expect(last).toMatchObject({ ok: true, bought: 3, cost: 60 });
     expect(store.getState().save.coins).toBe(coinsBefore - 60);
-    // これ以上は購入不可
     expect(store.getState().buyBuildBlocks(WORK_ID, 1)).toEqual({ ok: false, reason: 'complete' });
   });
 
@@ -195,27 +302,6 @@ describe('用地・ブロック購入', () => {
     expect(prog.placed).toBe(0);
     expect(prog.pct).toBe(0);
   });
-
-  it('全300ブロックの総支払額は無料5個を除き8400コイン', () => {
-    const { store } = makeStore(20_000);
-    clearBase(store);
-    store.getState().buyBuildLot(WORK_ID);
-    for (let st = 0; st < 3; st++) {
-      while (stageProgress(kotokotoCastle, workSaveOf(store.getState().save, WORK_ID)).remainingToBuy > 0) {
-        const res = store.getState().buyBuildBlocks(WORK_ID, 10);
-        expect(res.ok).toBe(true);
-      }
-      const ws = workSaveOf(store.getState().save, WORK_ID);
-      for (const id of ws.queue) {
-        store.getState().placeBuildBlock(WORK_ID, id);
-      }
-      if (st < 2) expect(store.getState().advanceBuildStage(WORK_ID)).toBe(true);
-    }
-    expect(store.getState().save.coins).toBe(20_000 - 8400);
-    const finalProg = stageProgress(kotokotoCastle, workSaveOf(store.getState().save, WORK_ID));
-    expect(finalProg.isFinalComplete).toBe(true);
-    expect(finalProg.overallPlaced).toBe(300);
-  });
 });
 
 describe('自動組み立てシミュレーションと3段階成長', () => {
@@ -225,12 +311,11 @@ describe('自動組み立てシミュレーションと3段階成長', () => {
   it('トラック搬入→クレーン→設置の順に進み、二重設置しない', () => {
     const { store } = makeStore(10_000);
     clearBase(store);
-    store.getState().buyBuildLot(WORK_ID); // 5個がキューに入る
+    store.getState().buyBuildLot(WORK_ID);
     const sim = makeSim(store);
     const events: string[] = [];
     sim.on((e) => events.push(e.type === 'sfx' ? `sfx:${e.name}` : e.type));
 
-    // 1フレームずつ進めて5個すべて設置されることを確認
     for (let i = 0; i < 400; i++) {
       sim.update(0.1);
       if (workSaveOf(store.getState().save, WORK_ID).placed.length === 5) break;
@@ -242,7 +327,6 @@ describe('自動組み立てシミュレーションと3段階成長', () => {
     expect(events).toContain('sfx:blocksnap');
     expect(stageProgress(kotokotoCastle, ws).pct).toBe(10);
 
-    // 二重設置を試みても無視される
     const dup = markBlockPlaced(store.getState().save, WORK_ID, ws.placed[0]!);
     expect(dup.placed).toBe(false);
     expect(workSaveOf(dup.save, WORK_ID).placed).toHaveLength(5);
@@ -251,14 +335,13 @@ describe('自動組み立てシミュレーションと3段階成長', () => {
   it('途中でリロードしても未設置ブロックを失わず、続きから再開できる', () => {
     const { store, storage } = makeStore(10_000);
     clearBase(store);
-    store.getState().buyBuildLot(WORK_ID); // 5個
+    store.getState().buyBuildLot(WORK_ID);
     const sim = makeSim(store);
     for (let i = 0; i < 90; i++) sim.update(0.1);
     const mid = workSaveOf(store.getState().save, WORK_ID);
     expect(mid.placed.length).toBeGreaterThan(0);
     expect(mid.placed.length).toBeLessThan(5);
 
-    // リロード相当
     const store2 = createGameStore(storage);
     const sim2 = makeSim(store2);
     for (let i = 0; i < 300; i++) {
@@ -276,7 +359,6 @@ describe('自動組み立てシミュレーションと3段階成長', () => {
     debugSetStagePct(store, WORK_ID, 98);
     const before = workSaveOf(store.getState().save, WORK_ID);
     expect(before.placed).toHaveLength(49);
-    // 残り1個を追加して sim で設置
     debugAddBlocks(store, WORK_ID, 1);
     const sim = makeSim(store);
     const news: string[] = [];
@@ -289,7 +371,6 @@ describe('自動組み立てシミュレーションと3段階成長', () => {
     expect(ws1.gimmicks).toContain('inner-gate');
     expect(news).toEqual(['done:0']);
 
-    // 明示的に次段階へ
     const adv = advanceWorkStage(store.getState().save, WORK_ID);
     expect(adv.ok).toBe(true);
     expect(adv.stage).toBe(1);
@@ -324,7 +405,6 @@ describe('セッション・休憩・既存セーブ移行', () => {
     expect(store.getState().buyBuildBlocks(WORK_ID, 5)).toEqual({ ok: false, reason: 'coins' });
     expect(store.getState().placeBuildBlock(WORK_ID, before.queue[0]!).placed).toBe(false);
     expect(store.getState().endSession()).toBe(true);
-    // 建築作品はそのまま、親タウンの終了処理は1回だけ
     expect(workSaveOf(store.getState().save, WORK_ID)).toEqual(before);
     expect(store.getState().endSession()).toBe(false);
   });
@@ -338,7 +418,6 @@ describe('セッション・休憩・既存セーブ移行', () => {
     expect(parsed.coins).toBe(1234);
     expect(parsed.builds).toEqual({ unlocked: false, unlockCelebrated: false, works: {} });
 
-    // 不正IDや重複IDを含むデータ
     const messy = parseBuilds({
       unlocked: true,
       works: {
@@ -360,18 +439,7 @@ describe('セッション・休憩・既存セーブ移行', () => {
     expect(getBuildWork('nope')).toBeUndefined();
   });
 
-  it('v6.1: 建築エリアは親タウンと重ならず、座標変換が往復一致する', () => {
-    const leftEdge = kotokotoCastle.site.offset[0] - kotokotoCastle.site.tray.halfX;
-    expect(leftEdge).toBeGreaterThan(kotokoto.tray.halfX);
-    const [wx, wz] = buildLocalToWorld(kotokotoCastle, -9.2, 3.8);
-    expect(wx).toBeCloseTo(kotokotoCastle.site.offset[0] - 9.2);
-    expect(wz).toBeCloseTo(3.8);
-    const [lx, lz] = worldToBuildLocal(kotokotoCastle, wx, wz);
-    expect(lx).toBeCloseTo(-9.2);
-    expect(lz).toBeCloseTo(3.8);
-  });
-
-  it('v6.1: セッション終了で pause された sim は進行せず、ボス襲来でも作品が壊れない', () => {
+  it('v6.1: セッション終了で pause された sim は進行しない', () => {
     const { store } = makeStore(10_000);
     clearBase(store);
     store.getState().buyBuildLot(WORK_ID);
@@ -379,13 +447,5 @@ describe('セッション・休憩・既存セーブ移行', () => {
     sim.paused = true;
     for (let i = 0; i < 100; i++) sim.update(0.1);
     expect(workSaveOf(store.getState().save, WORK_ID).placed).toHaveLength(0);
-
-    // 親タウンが壊滅しても建築データは保護される
-    store.getState().mutate((s) => ({
-      ...s,
-      maps: { ...s.maps, kotokoto: { ...s.maps.kotokoto!, phase: 'DEVASTATED', epoch: 2 } },
-    }));
-    expect(workSaveOf(store.getState().save, WORK_ID).owned).toBe(true);
-    expect(workSaveOf(store.getState().save, WORK_ID).queue).toHaveLength(5);
   });
 });

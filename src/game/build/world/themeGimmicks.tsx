@@ -93,13 +93,13 @@ export function ShipGimmicks({ sim, def, getSave }: { sim: BuildSiteSim; def: Bu
       const sp = gm.shipParadeOn ? 0.95 : 0.38;
       if (b1.current) {
         const a1 = gm.shipParadeT * sp + t * 0.25;
-        b1.current.position.set(Math.cos(a1) * 8.4, -0.26 + Math.sin(t * 3) * 0.04, 1.2 + Math.sin(a1) * 3.8);
-        b1.current.rotation.y = Math.atan2(-Math.sin(a1) * 8.4, Math.cos(a1) * 3.8);
+        b1.current.position.set(Math.cos(a1) * 8.4, -0.18 + Math.sin(t * 3) * 0.04, 1.8 + Math.sin(a1) * 4.2);
+        b1.current.rotation.y = Math.atan2(-Math.sin(a1) * 8.4, Math.cos(a1) * 4.2);
       }
       if (b2.current) {
         const a2 = gm.shipParadeT * sp + t * 0.25 + PI;
-        b2.current.position.set(Math.cos(a2) * 8.4, -0.26 + Math.sin(t * 3 + 1.5) * 0.04, 1.2 + Math.sin(a2) * 3.8);
-        b2.current.rotation.y = Math.atan2(-Math.sin(a2) * 8.4, Math.cos(a2) * 3.8);
+        b2.current.position.set(Math.cos(a2) * 8.4, -0.18 + Math.sin(t * 3 + 1.5) * 0.04, 1.8 + Math.sin(a2) * 4.2);
+        b2.current.rotation.y = Math.atan2(-Math.sin(a2) * 8.4, Math.cos(a2) * 4.2);
       }
     }
   });
