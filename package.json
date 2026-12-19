@@ -15,7 +15,9 @@
     "test:e2e": "npm run build && npm run build:e2e && playwright test",
     "perf": "node scripts/perf.mjs",
     "audio:generate": "node scripts/audio/generate.mjs",
-    "audio:process": "python3 scripts/audio/find_loop.py && python3 scripts/audio/process.py"
+    "audio:process": "python3 scripts/audio/find_loop.py && python3 scripts/audio/process.py",
+    "voice:generate": "python3 scripts/audio/voice.py generate",
+    "voice:build": "python3 scripts/audio/voice.py build"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

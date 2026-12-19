@@ -1,0 +1,64 @@
+{
+  "model": {
+    "version": "v5",
+    "quant": "fp16",
+    "backend": "mlx"
+  },
+  "styles": {
+    "bright": {
+      "tag": "[cheerful, clear]",
+      "caption": "明るく元気で、親しみやすい。小さな子どもに話しかけるように、はっきりと、ゆっくりめに話す。"
+    },
+    "calm": {
+      "tag": "[gentle, cheerful, clear]",
+      "caption": "やさしく、あたたかい笑顔で、親しみやすい。小さな子どもに話しかけるように、はっきりと、ゆっくりめに話す。"
+    }
+  },
+  "seeds": [11, 12, 13, 14, 15, 16],
+  "lines": {
+    "common/ask": { "text": "きょうは、どこであそぶ？", "say": "今日は、どこで遊ぶ？", "style": "bright", "seed": 12 },
+    "common/welcome": { "text": "おかえり！ またあそぼうね！", "say": "おかえり！また遊ぼうね！", "style": "bright", "seed": 14 },
+    "common/go": { "text": "さあ、しゅっぱつ！", "say": "さあ、しゅっぱーつ！", "style": "bright", "seed": 12 },
+    "common/trouble": { "text": "たいへんだー！", "say": "たいへんだー！", "style": "bright", "seed": 16 },
+    "common/rebuild": { "text": "みんなで、まちをなおそう！", "say": "みんなで、街を直そう！", "style": "bright", "seed": 16 },
+    "common/again": { "text": "みんなで、もういちどなおそう！", "say": "みんなで、もう一度、直そう！", "style": "bright", "seed": 11 },
+    "common/return": { "text": "またあそびにきたみたい！", "say": "また、遊びに来たみたい！", "style": "bright", "seed": 16 },
+    "common/guide-rescue": { "text": "こまっているひとを、タッチしてね！", "say": "困っている人を、タッチしてね！", "style": "bright", "seed": 12 },
+    "common/guide-repair": { "text": "こわれたところを、タッチしてね！", "say": "壊れたところを、タッチしてね！", "style": "bright", "seed": 11 },
+    "common/guide-build": { "text": "あたらしいたてものを、たてよう！", "say": "新しい建物を、建てよう！", "style": "bright", "seed": 11 },
+    "common/guide-upgrade": { "text": "たてものを、もっとつよくしよう！", "say": "建物を、もっと強くしよう！", "style": "bright", "seed": 11 },
+    "common/guide-boss": { "text": "さあ、みんなで、おいかえそう！", "say": "さあ、みんなで、追い返そう！", "style": "bright", "seed": 15 },
+    "common/guide-cheer": { "text": "おうえんボタンを、おしてね！", "say": "応援ボタンを、押してね！", "style": "bright", "seed": 15 },
+    "common/ready": { "text": "みんなのちからが、そろったよ！", "say": "みんなの力が、そろったよ！", "style": "bright", "seed": 15 },
+    "common/battle": { "text": "みんなで、がんばろう！", "say": "みんなで、がんばろう！", "style": "bright", "seed": 15 },
+    "common/win": { "text": "やったー！ だいせいこう！", "say": "やったー！大成功！", "style": "bright", "seed": 15 },
+    "common/parade": { "text": "おいわいのパレードだよ！", "say": "お祝いのパレードだよ！", "style": "bright", "seed": 11 },
+    "common/peace": { "text": "まちが、へいわになったね！", "say": "街が、平和になったね！", "style": "bright", "seed": 16 },
+    "common/thanks": { "text": "たすけてくれて、ありがとう！", "say": "助けてくれて、ありがとう！", "style": "bright", "seed": 15 },
+    "common/fixed": { "text": "なおったよ！", "say": "直ったよ！", "style": "bright", "seed": 12 },
+    "common/yatta": { "text": "やったね！", "say": "やったね！", "style": "bright", "seed": 16 },
+    "common/coin": { "text": "コインゲット！", "say": "コイン、ゲット！", "style": "bright", "seed": 11 },
+    "common/built": { "text": "あたらしいたてものが、できたよ！", "say": "新しい建物が、できたよ！", "style": "bright", "seed": 12 },
+    "common/stronger": { "text": "もっとつよくなったよ！", "say": "もっと、強くなったよ！", "style": "bright", "seed": 12 },
+    "common/cars": { "text": "はたらくくるまが、ふえたよ！", "say": "働く車が、増えたよ！", "style": "bright", "seed": 16 },
+    "common/job": { "text": "おてつだい、おねがい！", "say": "お手伝い、お願い！", "style": "bright", "seed": 11 },
+    "common/job-done": { "text": "ありがとう！ たすかったよ！", "say": "ありがとう！助かったよ！", "style": "bright", "seed": 12 },
+    "common/warn": { "text": "あと、じゅうごふんで、おやすみだよ！", "say": "あと、十五分で、お休みだよ！", "style": "calm", "seed": 13 },
+    "common/end": { "text": "きょうも、いっぱいあそんだね！", "say": "今日も、いっぱい遊んだね！", "style": "calm", "seed": 11 },
+    "common/rest": { "text": "みんなで、ひとやすみしよう！", "say": "みんなで、ひと休みしよう！", "style": "calm", "seed": 11 },
+    "common/later": { "text": "またあとで、あそぼうね！", "say": "また、あとで遊ぼうね！", "style": "calm", "seed": 15 },
+    "kotokoto/boss": { "text": "モコドンが、きたよ！", "say": "モコドンが、来たよ！", "style": "bright", "seed": 12 },
+    "kotokoto/fire": { "text": "しょうぼうしゃ、しゅつどう！", "say": "消防車、出動！", "style": "bright", "seed": 14 },
+    "kotokoto/peace": { "text": "まちが、きれいになったね！", "say": "街が、きれいになったね！", "style": "bright", "seed": 15 },
+    "minato/boss": { "text": "タコポンが、きたよ！", "say": "タコポンが、来たよ！", "style": "bright", "seed": 12 },
+    "minato/ship": { "text": "おふねが、しゅっぱつするよ！", "say": "お船が、出発するよ！", "style": "bright", "seed": 12 },
+    "minato/peace": { "text": "みなとが、なおったよ！", "say": "港が、直ったよ！", "style": "bright", "seed": 16 },
+    "sora/boss": { "text": "ソラポッポが、きたよ！", "say": "ソラポッポが、来たよ！", "style": "bright", "seed": 16 },
+    "sora/reopen": { "text": "ひこうきが、とべるようになったよ！", "say": "飛行機が、飛べるようになったよ！", "style": "bright", "seed": 16 },
+    "sora/parade": { "text": "ひこうきのパレードだよ！", "say": "飛行機のパレードだよ！", "style": "bright", "seed": 12 },
+    "yama/boss": { "text": "ヤマゴロンが、きたよ！", "say": "ヤマゴロンが、来たよ！", "style": "bright", "seed": 14 },
+    "yama/reopen": { "text": "でんしゃが、またはしったよ！", "say": "電車が、また走ったよ！", "style": "bright", "seed": 12 },
+    "yama/ropeway": { "text": "ロープウェイが、うごいたよ！", "say": "ロープウェイが、動いたよ！", "style": "bright", "seed": 11 },
+    "yama/parade": { "text": "でんしゃのパレードだよ！", "say": "電車のパレードだよ！", "style": "bright", "seed": 12 }
+  }
+}
