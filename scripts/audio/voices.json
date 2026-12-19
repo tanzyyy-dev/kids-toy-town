@@ -9,6 +9,10 @@
       "tag": "[cheerful, clear]",
       "caption": "明るく元気で、親しみやすい。小さな子どもに話しかけるように、はっきりと、ゆっくりめに話す。"
     },
+    "hero": {
+      "tag": "[excited, energetic, clear]",
+      "caption": "わくわくして、力いっぱい元気に。ヒーローを応援するように、はっきりと、いきおいよく話す。"
+    },
     "calm": {
       "tag": "[gentle, cheerful, clear]",
       "caption": "やさしく、あたたかい笑顔で、親しみやすい。小さな子どもに話しかけるように、はっきりと、ゆっくりめに話す。"
@@ -16,6 +20,14 @@
   },
   "seeds": [11, 12, 13, 14, 15, 16],
   "lines": {
+    "common/battle-start": { "text": "みんなで、たたかうよ！", "say": "みんなで、戦うよ！", "style": "hero", "seed": 14 },
+    "common/guide-attack": { "text": "こうげきボタンを、おしてね！", "say": "攻撃ボタンを、押してね！", "style": "bright", "seed": 11 },
+    "common/battle-attack": { "text": "こうげきだー！", "say": "攻撃だー！", "style": "hero", "seed": 11 },
+    "common/battle-nice": { "text": "いいぞ！", "say": "いいぞ！", "style": "hero", "seed": 14 },
+    "common/battle-almost": { "text": "もうすこし！", "say": "もう少し！", "style": "hero", "seed": 12 },
+    "common/battle-special": { "text": "いまだ！ ひっさつわざ！", "say": "今だ！必殺技！", "style": "hero", "seed": 14 },
+    "common/battle-go": { "text": "いっけー！", "say": "いっけー！", "style": "hero", "seed": 15 },
+    "common/battle-win": { "text": "やったー！ だいしょうり！", "say": "やったー！大勝利！", "style": "hero", "seed": 15 },
     "common/ask": { "text": "きょうは、どこであそぶ？", "say": "今日は、どこで遊ぶ？", "style": "bright", "seed": 12 },
     "common/welcome": { "text": "おかえり！ またあそぼうね！", "say": "おかえり！また遊ぼうね！", "style": "bright", "seed": 14 },
     "common/go": { "text": "さあ、しゅっぱつ！", "say": "さあ、しゅっぱーつ！", "style": "bright", "seed": 12 },
@@ -28,10 +40,7 @@
     "common/guide-build": { "text": "あたらしいたてものを、たてよう！", "say": "新しい建物を、建てよう！", "style": "bright", "seed": 11 },
     "common/guide-upgrade": { "text": "たてものを、もっとつよくしよう！", "say": "建物を、もっと強くしよう！", "style": "bright", "seed": 11 },
     "common/guide-boss": { "text": "さあ、みんなで、おいかえそう！", "say": "さあ、みんなで、追い返そう！", "style": "bright", "seed": 15 },
-    "common/guide-cheer": { "text": "おうえんボタンを、おしてね！", "say": "応援ボタンを、押してね！", "style": "bright", "seed": 15 },
     "common/ready": { "text": "みんなのちからが、そろったよ！", "say": "みんなの力が、そろったよ！", "style": "bright", "seed": 15 },
-    "common/battle": { "text": "みんなで、がんばろう！", "say": "みんなで、がんばろう！", "style": "bright", "seed": 15 },
-    "common/win": { "text": "やったー！ だいせいこう！", "say": "やったー！大成功！", "style": "bright", "seed": 15 },
     "common/parade": { "text": "おいわいのパレードだよ！", "say": "お祝いのパレードだよ！", "style": "bright", "seed": 11 },
     "common/peace": { "text": "まちが、へいわになったね！", "say": "街が、平和になったね！", "style": "bright", "seed": 16 },
     "common/thanks": { "text": "たすけてくれて、ありがとう！", "say": "助けてくれて、ありがとう！", "style": "bright", "seed": 15 },

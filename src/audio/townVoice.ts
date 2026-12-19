@@ -13,7 +13,7 @@ export interface TownView {
   facilities: { get(id: string): { level: number }; list: readonly { level: number }[] };
 }
 type Say = (id: VoiceId, o?: SayOptions) => boolean;
-type Guide = 'rescue' | 'repair' | 'build' | 'upgrade' | 'boss' | 'cheer';
+type Guide = 'rescue' | 'repair' | 'build' | 'upgrade' | 'boss' | 'attack';
 /** 教えてもさわらないとき、もう1度だけ言うまでの秒数 */
 const REMIND = 25;
 
@@ -50,7 +50,9 @@ export class TownVoice {
       }
       case 'job': this.say('common/job', { still: () => this.sim.goal()?.type === 'job' }); break;
       case 'reopen': if (m.reopen) this.say(m.reopen); break;
-      case 'surrender': this.say('common/win'); break;
+      case 'surrender': this.say('common/battle-win'); break;
+      // 攻撃のたびには言わない。大事な場面だけ、その場面のあいだに言えるときに
+      case 'battle': this.say(`common/battle-${news.at}`, { still: () => this.sim.phase === 'BOSS_BATTLE' }); break;
       case 'depart': { const own = m.depart?.[news.by]; if (own && this.sim.phase !== 'BOSS_BATTLE') this.say(own); break; }
       case 'built':
         this.say(news.level > 1 ? 'common/stronger' : 'common/built');
@@ -64,7 +66,7 @@ export class TownVoice {
       case 'BOSS_INVASION': this.say(this.map.boss); if (again) this.say('common/return'); break;
       case 'DEVASTATED': if (again) this.say('common/again'); else { this.say('common/trouble'); this.say('common/rebuild'); } break;
       case 'BOSS_READY': this.say('common/ready'); break;
-      case 'BOSS_BATTLE': this.say('common/battle'); break;
+      case 'BOSS_BATTLE': this.say('common/battle-start'); break;
       case 'VICTORY_PARADE': this.say(this.map.parade ?? 'common/parade'); break;
       case 'PEACEFUL': this.say(this.map.peace ?? 'common/peace'); break;
       case 'SESSION_END_INVASION': this.say('common/end'); this.say(this.map.boss); break;
@@ -82,7 +84,7 @@ export class TownVoice {
   }
   private guide(): Guide | null {
     const g = this.sim.goal();
-    if (!g || g.type === 'job') return null;
+    if (!g || g.type === 'job' || g.type === 'special') return null;
     return g.type === 'build' && this.sim.facilities.get(g.id).level > 0 ? 'upgrade' : g.type;
   }
   private isNew(g: Guide): boolean {

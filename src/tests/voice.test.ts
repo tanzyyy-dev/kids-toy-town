@@ -63,7 +63,7 @@ describe('声の順番', () => {
     v.say('common/rebuild'); v.say('common/guide-rescue', { still: () => ok }); ok = false; end(1); expect(v.now).toBeNull();
     expect(out.log).toEqual(['common/end', 'common/rebuild']);
     out.slow = true; v.say('common/ready'); end(0); // 読みこみに失敗
-    v.say('common/battle'); const late = out['open']; v.enter('top'); out.loaded(late);
+    v.say('common/battle-start'); const late = out['open']; v.enter('top'); out.loaded(late);
     expect(out.log).toEqual(['common/end', 'common/rebuild']); expect(v.now).toBeNull();
   });
   it('場面を出ると止まり、休憩中は休憩のあいさつだけになる', () => {
@@ -129,8 +129,8 @@ describe('街の出来事と声', () => {
     for (const f of g.sim.facilities.list) g.sim.debugLevel(f.def.id, f.def.levels.length);
     const l = listen(g);
     g.sim.debugPhase('BOSS_READY'); go(g, 'PEACEFUL', 400, l.look);
-    const order = l.asked.filter((x) => ['common/ready', 'common/battle', 'common/win', own.parade ?? 'common/parade', own.peace ?? 'common/peace'].includes(x));
-    expect(order).toEqual(['common/ready', 'common/battle', 'common/win', own.parade ?? 'common/parade', own.peace ?? 'common/peace']);
+    const order = l.asked.filter((x) => ['common/ready', 'common/battle-start', 'common/battle-win', own.parade ?? 'common/parade', own.peace ?? 'common/peace'].includes(x));
+    expect(order).toEqual(['common/ready', 'common/battle-start', 'common/battle-win', own.parade ?? 'common/parade', own.peace ?? 'common/peace']);
     g.store.getState().mutate((s) => ({ ...s, session: { ...s.session!, startedAt: 1, endsAt: 2 } }));
     const n = l.asked.length; step(g, 1); expect(l.asked.slice(n)).toEqual(['common/end', own.boss]);
     for (const v of l.asked) expect(v.startsWith('common/') || v.startsWith(`${id}/`), v).toBe(true);
