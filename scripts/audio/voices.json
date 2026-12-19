@@ -59,6 +59,18 @@
     "yama/boss": { "text": "ヤマゴロンが、きたよ！", "say": "ヤマゴロンが、来たよ！", "style": "bright", "seed": 14 },
     "yama/reopen": { "text": "でんしゃが、またはしったよ！", "say": "電車が、また走ったよ！", "style": "bright", "seed": 12 },
     "yama/ropeway": { "text": "ロープウェイが、うごいたよ！", "say": "ロープウェイが、動いたよ！", "style": "bright", "seed": 11 },
-    "yama/parade": { "text": "でんしゃのパレードだよ！", "say": "電車のパレードだよ！", "style": "bright", "seed": 12 }
+    "yama/parade": { "text": "でんしゃのパレードだよ！", "say": "電車のパレードだよ！", "style": "bright", "seed": 12 },
+    "common/build-unlock1": { "text": "みんなのまちが、へいわになったね！", "say": "みんなの街が、平和になったね！", "style": "bright", "seed": 13 },
+    "common/build-unlock2": { "text": "こんどは、なにかつくってみよう！", "say": "今度は、何か作ってみよう！", "style": "bright", "seed": 16 },
+    "common/build-open": { "text": "なにができるか、おたのしみ！", "say": "何ができるか、お楽しみ！", "style": "bright", "seed": 11 },
+    "common/build-buy": { "text": "ブロックをかってみよう！", "say": "ブロックを買ってみよう！", "style": "bright", "seed": 12 },
+    "common/build-arrived": { "text": "ブロックがとどいたよ！", "say": "ブロックが届いたよ！", "style": "bright", "seed": 15 },
+    "common/build-progress": { "text": "どんどんできてきたね！", "say": "どんどんできてきたね！", "style": "bright", "seed": 13 },
+    "common/build-almost": { "text": "あとすこしだよ！", "say": "あと少しだよ！", "style": "bright", "seed": 16 },
+    "common/build-stage1": { "text": "わあ！ かんせいしたね！", "say": "わあ！完成したね！", "style": "bright", "seed": 12 },
+    "common/build-grow": { "text": "もっとおおきくしてみよう！", "say": "もっと大きくしてみよう！", "style": "bright", "seed": 12 },
+    "common/build-stage2": { "text": "すごい！ こんなにおおきくなったよ！", "say": "すごい！こんなに大きくなったよ！", "style": "bright", "seed": 16 },
+    "common/build-stage3": { "text": "だいかんせい！", "say": "大完成！", "style": "bright", "seed": 12 },
+    "common/build-together": { "text": "みんなでつくったね！", "say": "みんなで作ったね！", "style": "bright", "seed": 12 }
   }
 }

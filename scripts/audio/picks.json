@@ -53,7 +53,10 @@
     "ropeway": { "seed": 621, "level": -25, "lowpass": 4000, "max": 2.6, "fade": 0.8 },
     "rockfall": { "seed": 631, "level": -18, "lowpass": 5000, "max": 2, "fade": 0.5 },
     "gorilla": { "seed": 642, "level": -18, "lowpass": 4500, "max": 2.4, "fade": 0.5 },
-    "drumming": { "seed": 651, "level": -18, "max": 1.9, "fade": 0.3 }
+    "drumming": { "seed": 651, "level": -18, "max": 1.9, "fade": 0.3 },
+    "blocksnap": { "seed": 701, "level": -17, "lowpass": 8000 },
+    "blockbuy": { "seed": 711, "level": -17 },
+    "firework": { "seed": 722, "level": -19, "lowpass": 6500, "max": 2.0, "fade": 0.5 }
   },
   "bgm": {"town": {"seed": 2026}, "parade": {"seed": 4027}, "invasion": {"seed": 5027}, "recovery": {"seed": 6027}, "battle": {"seed": 7026}, "top": {"seed": 8026}, "port": {"seed": 9027}, "tako": {"seed": 9127}, "portwork": {"seed": 9226}, "portparade": {"seed": 9327}, "sky": {"seed": 9426}, "poppo": {"seed": 9526}, "skywork": {"seed": 9626}, "airshow": {"seed": 9727}, "mountain": {"seed": 9826}, "gorori": {"seed": 9926}, "railwork": {"seed": 10027}, "railparade": {"seed": 10127}}
 }

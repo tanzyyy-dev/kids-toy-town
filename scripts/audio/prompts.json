@@ -53,7 +53,10 @@
     "ropeway": {"seconds": 4, "seeds": [621, 622, 623], "prompt": "Small cable car motor humming softly and starting to glide, gentle mechanical whirr with one little chime, quiet, no music, no speech"},
     "rockfall": {"seconds": 3, "seeds": [631, 632, 633], "prompt": "Small round toy stones tumbling down a wooden slope, light bouncing clonks, playful foley, not loud, no music, no speech"},
     "gorilla": {"seconds": 3, "seeds": [641, 642, 643, 644], "prompt": "Cute silly cartoon gorilla saying ooh ooh aah, round friendly funny voice, soft, clean recording, no music"},
-    "drumming": {"seconds": 2, "seeds": [651, 652, 653], "prompt": "Cartoon chest beating, four quick soft hollow tom drum thumps, bouncy and funny, no music, no speech"}
+    "drumming": {"seconds": 2, "seeds": [651, 652, 653], "prompt": "Cartoon chest beating, four quick soft hollow tom drum thumps, bouncy and funny, no music, no speech"},
+    "blocksnap": {"seconds": 1, "seeds": [701, 702, 703], "prompt": "Single crisp cute toy plastic building block snapping into place, soft playful click clack, dry studio foley, no music, no speech"},
+    "blockbuy": {"seconds": 2, "seeds": [711, 712, 713], "prompt": "Happy toy cash register chime with soft plastic block pop, short bright friendly game purchase sound, no speech"},
+    "firework": {"seconds": 3, "seeds": [721, 722, 723], "prompt": "Gentle cute cartoon firework pop and sparkling twinkle chime, soft warm celebratory sound, not loud or scary, no speech"}
   },
   "bgm": {
     "town": {"seconds": 84, "bpm": 96, "seeds": [2026, 2027], "prompt": "Warm gentle instrumental background music for a miniature toy town. Soft marimba, ukulele, glockenspiel, light pizzicato strings, warm upright bass and soft brushes. Bright, calm, cozy, simple hummable melody, steady even dynamics, no vocals, no big intro or ending, loopable"},
