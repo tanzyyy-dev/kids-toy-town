@@ -17,13 +17,13 @@
 ## コマンド
 
 ```bash
-npm run dev         # http://localhost:5173/?debug&seed=1（&map=minato や &map=sora を付けると、TOPを通らずに始まる）
+npm run dev         # http://localhost:5173/?debug&seed=1（&map=minato・&map=sora・&map=yama を付けると、TOPを通らずに始まる）
 npm run typecheck
 npm test                                          # 一部だけなら npx vitest run play session
 npm run test:e2e
 npm run build && npm run build:e2e                # 次の2つの前に必要
 npm run perf -- pc sora                           # pc / phone / moves / memory。マップを省くと、ことことタウン
-node scripts/screenshots.mjs <出力先>             # 主要な58場面を撮る（約4分。2つ目の引数で絞れる。例：23-,24-）
+node scripts/screenshots.mjs <出力先>             # 主要な87場面を撮る（約6分。2つ目の引数で絞れる。例：23-,24-）
 ```
 
 `perf` の `pc`・`phone`・`moves` は、ほかの重い処理と同時に動かさないこと。
@@ -40,6 +40,9 @@ node scripts/screenshots.mjs <出力先>             # 主要な58場面を撮�
 - 動いている街は、いつも1つだけ。`MAP` は動いている間に差し替わるので、値をモジュールの先頭で計算して持たない（必要なら `perMap` を使う）。
 - 船は `SeaSystem` に任せる。水の範囲（`sea.water`）から出さない。
 - 飛行機は `AirSystem` に任せる。滑走路は1機ずつ、駐機場は降りる前に予約する。滑走路と誘導路は、逆向きの一方通行のまま保つ（[AIR_TRAFFIC.md](docs/AIR_TRAFFIC.md)）。
+- 列車・踏切・ロープウェイは `RailwaySystem` と `RopewaySystem` に任せる。列車は輪を一方通行、区間は1つずつ予約する。脱線やゴンドラの落下は描かない（[RAILWAY.md](docs/RAILWAY.md)）。
+- 坂の高さ（`MAP.ground`）は描画だけで使う。経路や距離は平らなまま計算する。
+- `wreck` に、`rescue` 以外の人の事件を入れない。助けに行く人がいなくなる。
 - 現在時刻は `clock.now()` だけを使う。遊ぶ時間と休憩は絶対時刻で計算する。
 - フェーズの移り方は `core/phase.ts` だけで決める。
 - セーブは `store.mutate` を通す（ほかのタブの変更を消さないため）。報酬は事件のIDごとに1回だけ。
