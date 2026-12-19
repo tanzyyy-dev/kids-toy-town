@@ -135,7 +135,9 @@ describe('マップをまたいで共通のもの', () => {
     // 休憩が明けたら、どちらでも選べる
     expect(g.store.getState().enterMap('kotokoto')).toBe(true);
     expect(g.store.getState().save.maps.kotokoto!.phase).toBe('PEACEFUL');
-    expect(g.store.getState().session()).toMatchObject({ kind: 'play', left: T.play });
+    // 実際の時計も進むので、ちょうど30分とは限らない
+    const st = g.store.getState().session(); expect(st).toMatchObject({ kind: 'play', warning: false });
+    expect(st.kind === 'play' && T.play - st.left).toBeGreaterThanOrEqual(0); expect(st.kind === 'play' && T.play - st.left).toBeLessThan(1000);
     expect(g.store.getState().enterMap('minato')).toBe(true);
     expect(g.map.phase).toBe('DEVASTATED');
   });
