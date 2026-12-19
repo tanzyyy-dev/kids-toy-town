@@ -13,6 +13,7 @@ import {
   worldToBuildLocal,
   workSaveOf,
 } from '../game/build/logic';
+import { DECOR, DECOR_R } from '../game/build/decor';
 import { LANES, laneAt } from '../game/build/paths';
 import { BuildSiteSim } from '../game/build/sim';
 import { BASE_TOWNS, type BuildWorkDef } from '../game/build/types';
@@ -544,4 +545,66 @@ describe('v6.5 総点検の回帰テスト', () => {
     expect(elevation(-26, 0)).toBeLessThan(-0.9);
     expect(elevation(26, -17)).toBeLessThan(-0.9);
   });
+});
+
+describe('v6.6 完成後の片づけと景観', () => {
+  beforeEach(noon);
+  afterEach(() => clock.reset());
+
+  for (const def of ALL_WORKS) {
+    it(`${def.id}: 景観の物が、作品・道・周回コース・作業員・工事の物にぶつからず、土地からも出ない`, () => {
+      const s = def.site, l = LANES[s.theme], [ox, oz] = s.origin, { base, done } = DECOR[s.theme];
+      const gap = (x: number, z: number, hx: number, hz: number) => Math.hypot(Math.max(0, Math.abs(x) - hx), Math.max(0, Math.abs(z) - hz));
+      const blocks = def.stages.flatMap((st) => st.blocks).filter((b) => b.pos[1] < 2);
+      const [ux, uz] = s.unloadAt, [tx, tz] = s.truckEnter;
+      const roadX = (ux + tx) / 2, roadZ = (uz + tz) / 2, roadHX = Math.abs(ux - tx) / 2 + 1.6, roadHZ = Math.abs(uz - tz) / 2 + 1.8;
+      const all = [...base, ...done];
+      all.forEach(([kind, x, z], i) => {
+        const r = DECOR_R[kind], at = `${kind} ${x},${z}`;
+        expect(Math.abs(x) + r * 0.8, at).toBeLessThan(s.tray.halfX);
+        expect(Math.abs(z) + r * 0.8, at).toBeLessThan(s.tray.halfZ);
+        for (const b of blocks) {
+          const dx = x - ox - b.pos[0], dz = z - oz - b.pos[2], c = Math.cos(b.rotY), n = Math.sin(b.rotY);
+          expect(gap(dx * c - dz * n, dx * n + dz * c, b.scale[0] / 2, b.scale[2] / 2), `${at} ${b.id}`).toBeGreaterThan(r * 0.8);
+        }
+        for (let k = 0; k < 120; k++) { const p = laneAt(l, (k / 60) * Math.PI); expect(Math.hypot(p.x + ox - x, p.z + oz - z), `${at} lane`).toBeGreaterThan(l.r + r * 0.8); }
+        for (const [wx, wz] of s.workers) expect(Math.hypot(x - wx, z - wz), `${at} worker`).toBeGreaterThan(r * 0.8 + 0.3);
+        expect(gap(x - tx, z - tz, 1.1, 2.6), `${at} garage`).toBeGreaterThan(r * 0.5);
+        if (i < base.length) {
+          expect(gap(x - roadX, z - roadZ, roadHX, roadHZ), `${at} road`).toBeGreaterThan(r * 0.5);
+          expect(gap(x - s.craneAt[0], z - s.craneAt[1], 1.45, 1.45), `${at} crane`).toBeGreaterThan(r * 0.8);
+        }
+        all.slice(i + 1).forEach(([k2, x2, z2]) => expect(Math.hypot(x - x2, z - z2), `${at} / ${k2} ${x2},${z2}`).toBeGreaterThan((r + DECOR_R[k2]) * 0.7));
+      });
+    });
+
+    it(`${def.id}: 第3段階ができたあとだけ片づき、開きなおしても片づいたまま`, () => {
+      const { store, storage } = makeStore(10_000, def.mapId);
+      const bridge = (st: typeof store) => makeSim(st, def);
+      for (const stage of [0, 1]) {
+        debugCompleteStage(store, def.id, stage);
+        const sim = bridge(store);
+        for (let i = 0; i < 100; i++) sim.update(0.1);
+        expect(sim.tidy).toBe(0);
+      }
+      store.getState().advanceBuildStage(def.id);
+      debugSetStagePct(store, def.id, 99);
+      const before = workSaveOf(store.getState().save, def.id);
+      const total = def.stages.reduce((n, st) => n + st.blocks.length, 0);
+      expect(before.placed.length).toBeLessThan(total);
+      debugAddBlocks(store, def.id, total - before.placed.length);
+      const sim = bridge(store);
+      expect(sim.tidy).toBe(0);
+      let doneAt = -1, tidyAt = -1;
+      for (let i = 0; i < 900 && sim.tidy < 1; i++) {
+        sim.update(0.1);
+        if (doneAt < 0 && workSaveOf(store.getState().save, def.id).placed.length === total) doneAt = i;
+        if (tidyAt < 0 && sim.tidy > 0) { tidyAt = i; expect(sim.truck.visible).toBe(false); expect(sim.state).toBe('idle'); }
+      }
+      expect(sim.tidy).toBe(1);
+      expect(tidyAt - doneAt).toBeGreaterThan(20); // お祝いの始まりを見せてから
+      expect(tidyAt - doneAt).toBeLessThan(150);
+      expect(bridge(createGameStore(storage)).tidy).toBe(1);
+    });
+  }
 });

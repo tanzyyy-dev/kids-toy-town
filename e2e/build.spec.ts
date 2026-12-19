@@ -217,3 +217,77 @@ test('街で遊んでいる途中に解放されても、時間切れで建築�
   await expect.poll(() => town(page, (t) => t.snapshot().phase)).toBe('SESSION_END_INVASION');
   expect(await page.evaluate(() => (window as unknown as { __buildSim: { paused: boolean } }).__buildSim.paused)).toBe(true);
 });
+
+type Cam = { focusX: number; focusZ: number; panX: number; zoom: number; glide: unknown };
+const cam = (page: Page) => page.evaluate(() => { const v = (window as unknown as { __view: Cam }).__view; return { x: v.focusX, z: v.focusZ, panX: v.panX, zoom: v.zoom, glide: !!v.glide }; });
+/** 建築エリアを見ているところから始める */
+async function atSite(page: Page) {
+  await seed(page, SEED_CLEARED());
+  await page.goto('/?seed=1&map=kotokoto');
+  await ready(page);
+  await page.waitForFunction(() => '__setCam' in window);
+  await page.evaluate(() => (window as unknown as { __setCam(m: string): void }).__setCam('build'));
+  await expect.poll(async () => (await cam(page)).x).toBeGreaterThan(40);
+}
+
+test('v6.6: 建築エリアを見ているときに怪獣が来たら、1回だけ街へカメラが動く。そのあとは自由に動かせる', async ({ page }) => {
+  await atSite(page);
+  await town(page, (t) => t.debugPhase('BOSS_INVASION'));
+  await page.waitForTimeout(250);
+  expect((await cam(page)).x).toBeGreaterThan(15); // 急に切りかわらない
+  await expect.poll(async () => Math.abs((await cam(page)).x)).toBeLessThan(1);
+  await expect.poll(async () => (await cam(page)).glide).toBe(false);
+  // 自分で建築エリアへもどったら、街が壊れたあとも引きもどさない
+  await page.mouse.move(1000, 600);
+  await page.mouse.down();
+  await page.mouse.move(300, 400, { steps: 12 });
+  await page.mouse.up();
+  await page.evaluate(() => (window as unknown as { __setCam(m: string): void }).__setCam('build'));
+  await expect.poll(async () => (await cam(page)).x).toBeGreaterThan(40);
+  await town(page, (t) => { t.speed = 6; });
+  await expect.poll(() => town(page, (t) => t.snapshot().phase), { timeout: 20_000 }).toMatch(/DEVASTATED|RECOVERY/);
+  await page.waitForTimeout(1500);
+  expect((await cam(page)).x).toBeGreaterThan(40);
+});
+
+test('v6.6: カメラが街へ動いている途中でさわったら、そこで止まる。街を見ているときは動かない', async ({ page }) => {
+  await atSite(page);
+  await town(page, (t) => t.debugPhase('BOSS_INVASION'));
+  await page.waitForFunction(() => { const v = (window as unknown as { __view: Cam }).__view; return v.glide && v.panX < 34; });
+  await page.mouse.move(640, 300);
+  await page.mouse.down();
+  await page.mouse.up();
+  const stopped = await cam(page);
+  expect(stopped.glide).toBe(false);
+  expect(stopped.panX).toBeGreaterThan(0.5);
+  await page.waitForTimeout(1200);
+  expect((await cam(page)).panX).toBe(stopped.panX);
+
+  await page.evaluate(() => { (window as unknown as { __setCam(m: string): void }).__setCam('town'); Object.assign((window as unknown as { __view: Cam }).__view, { panX: 5, zoom: 1.4 }); });
+  await expect.poll(async () => (await cam(page)).x).toBeLessThan(6);
+  await town(page, (t) => t.debugPhase('BOSS_INVASION'));
+  await page.waitForTimeout(800);
+  expect(await cam(page)).toMatchObject({ panX: 5, zoom: 1.4, glide: false });
+});
+
+test('v6.6: つむ前のブロックの数と、大完成後の片づけを、開きなおしても正しく出す', async ({ page }) => {
+  const s = { ...SEED_CLEARED(), builds: { unlocked: true, unlockCelebrated: true, works: {} } };
+  await seed(page, s);
+  await page.goto('/?debug&seed=1&map=minato');
+  await ready(page);
+  await openBuildByWorld(page);
+  await page.getByTestId('buy-lot-open').click();
+  await page.getByTestId('buy-lot-confirm').click();
+  await expect(page.getByTestId('build-queue')).toHaveText(/^これから つむ ブロック \d+こ$/);
+  const tidy = () => page.evaluate(() => (window as unknown as { __buildSim: { tidy: number } }).__buildSim.tidy);
+  expect(await tidy()).toBe(0);
+  // 運びこみ中のブロックも最後まで積んでから片づくので、早送りする
+  await page.evaluate(() => { (window as unknown as { __buildSim: { speed: number } }).__buildSim.speed = 5; });
+  await page.getByTestId('debug-toggle').click();
+  await page.evaluate(() => (document.querySelector('[data-testid="debug-build-s3-minato-ship"]') as HTMLElement).click());
+  await expect.poll(tidy, { timeout: 15_000 }).toBe(1);
+  await page.goto('/?seed=1&map=minato');
+  await ready(page);
+  await page.waitForFunction(() => '__buildSim' in window);
+  expect(await tidy()).toBe(1);
+});

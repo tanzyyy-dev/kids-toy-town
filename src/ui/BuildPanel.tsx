@@ -112,7 +112,7 @@ export function BuildPanel({
           <i style={{ width: `${prog.pct}%` }} />
         </div>
         {prog.queued > 0 && !prog.isStageComplete && (
-          <span className="bqueue" data-testid="build-queue">まち {prog.queued}こ</span>
+          <span className="bqueue" data-testid="build-queue">これから つむ ブロック {prog.queued}こ</span>
         )}
       </div>
 

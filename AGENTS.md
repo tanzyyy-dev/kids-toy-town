@@ -50,7 +50,7 @@ node scripts/screenshots.mjs <出力先>             # 主要な87場面を撮�
 - 声は `VoiceGuide`（`audio/voice.ts`）に任せる。`sim` からは `news` で出来事だけを伝える。時間だけで鳴る声や、休憩中に繰り返す声を足さない（[AUDIO_GENERATION.md](docs/AUDIO_GENERATION.md)）。
 - セーブは `store.mutate` を通す（ほかのタブの変更を消さないため）。報酬は事件のIDごとに1回だけ。
 - 平和なときの「おてつだい」（`on: 'job'`）は、うれしい仕事だけにする。1件ずつ、頼まれなければ静かに引き上げ、損をさせない。
-- ブロック建築は `src/game/build/` にまとめる。作品のデータは `works/`、走る飾りのコースは `paths.ts`。完成前に、作品の名前や正体を画面や声で出さない。`Town.tsx` でセーブ全体を購読しない（[BUILD_SYSTEM.md](docs/BUILD_SYSTEM.md)）。
+- ブロック建築は `src/game/build/` にまとめる。作品のデータは `works/`、走る飾りのコースは `paths.ts`、まわりの景観は `decor.ts`（完成前の `base` に、作品の正体が分かる物を置かない）。完成前に、作品の名前や正体を画面や声で出さない。`Town.tsx` でセーブ全体を購読しない（[BUILD_SYSTEM.md](docs/BUILD_SYSTEM.md)）。
 - 小さな事件は `sim.stage(kind)`（寸劇つき）で起こす。`raise` は、いたずらの瞬間と怪獣だけが使う。
 - CSSのクラス名は、ボタンの種類（`rescue` `repair` `build` `boss` `cheer`）とぶつけない。
 - どの事件も、施設がなくても人の手で解決できるようにする。進めなくなる条件を作らない。
