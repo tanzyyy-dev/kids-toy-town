@@ -5,6 +5,7 @@ import { groundY } from '../config/layout';
 import { blobMaterial, nightUniform, plastic } from '../models/materials';
 import { tableToys } from '../models/scenery';
 import { useSim } from './context';
+import { view } from './Stage';
 
 /** どのマップの景色でも使う、つやのある物の設定 */
 export const SOLID = { material: plastic, castShadow: true, receiveShadow: true } as const;
@@ -40,5 +41,6 @@ function LampPools() {
 }
 /** 地面と、机の上のおもちゃ。街灯の明かり */
 export function Ground({ geo }: { geo: THREE.BufferGeometry }) {
-  return <><mesh geometry={geo} material={plastic} receiveShadow /><mesh geometry={tableToys()} material={plastic} /><LampPools /></>;
+  const hasEastBuild = !!view.buildDef;
+  return <><mesh geometry={geo} material={plastic} receiveShadow /><mesh geometry={tableToys(hasEastBuild)} material={plastic} /><LampPools /></>;
 }

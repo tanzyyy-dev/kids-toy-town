@@ -3,22 +3,38 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { TRAY } from '../config/layout';
+import type { BuildWorkDef } from '../build/types';
 import { MAP } from '../maps';
 import { nightUniform } from '../models/materials';
 import { useGame } from '../state/store';
 import { clamp, clamp01, damp, lerp, smooth } from '../../utils/math';
 import { reducedMotion, useSim } from './context';
 
+export type CameraMode = 'town' | 'build' | 'all';
+
 /** 1日の長さ（秒）。ほとんどが昼で、夕方と夜はみじかい */
 const DAY_LENGTH = 260;
 export const view = {
   /** ピンチやホイールでの拡大と、ずらした量 */
   zoom: 1, panX: 0, panZ: 0,
+  /** 同一ワールド内のカメラ視点（画面遷移ではない） */
+  camMode: 'town' as CameraMode,
+  /** 隣接建築エリアのワールド範囲（ないマップは null） */
+  buildDef: null as BuildWorkDef | null,
   /** デバッグ用：時刻を固定する（0〜1） */
   fixedDay: null as number | null,
   /** デバッグ用：船の航路を線で見せる */
   routes: false,
 };
+export function setCamMode(mode: CameraMode) {
+  view.camMode = mode;
+  view.zoom = 1;
+  view.panX = 0;
+  view.panZ = 0;
+  // 明示的なカメラ操作時は、通常案内の自動フォーカスを解除して操作を優先する
+  const g = useGame.getState();
+  if (g.focus) g.setFocus(null);
+}
 let cam: { camera: THREE.Camera; w: number; h: number } | null = null;
 /** 街の中の場所が、画面のどこに見えるか（コインが飛ぶ演出に使う） */
 export function toScreen(x: number, y: number, z: number) {
@@ -32,7 +48,7 @@ function nightness(p: number) {
   return smooth((p - 0.6) / 0.12) * (1 - smooth((p - 0.84) / 0.12));
 }
 
-export function Lights({ shadows }: { shadows: boolean }) {
+export function Lights({ shadows, hasBuild }: { shadows: boolean; hasBuild?: boolean }) {
   const sim = useSim();
   const sun = useRef<THREE.DirectionalLight>(null), sky = useRef<THREE.HemisphereLight>(null);
   const scene = useThree((s) => s.scene);
@@ -46,15 +62,23 @@ export function Lights({ shadows }: { shadows: boolean }) {
     cv.width = cv.height = 512;
     const g = cv.getContext('2d')!;
     g.fillStyle = '#fff'; g.fillRect(0, 0, 512, 512);
-    // トレイの影と、プレイマットの水玉
-    g.fillStyle = 'rgba(255,255,255,1)';
-    const px = (v: number) => 256 + v * 3.2;
+    // トレイの影（拡張建築エリアがあるときは隣にもう1枚ぶんの影を落とす）
+    const cx = hasBuild ? 18 : 0;
+    const sx = hasBuild ? 512 / 240 : 512 / 160;
+    const sz = hasBuild ? 512 / 180 : 512 / 160;
+    const px = (v: number) => 256 + (v - cx) * sx;
+    const pz = (v: number) => 256 + v * sz;
     g.filter = 'blur(9px)'; g.fillStyle = 'rgba(40,90,120,.42)';
-    g.beginPath(); g.roundRect(px(-TRAY.halfX - 1.4), px(-TRAY.halfZ - 1.2), (TRAY.halfX * 2 + 2.8) * 3.2, (TRAY.halfZ * 2 + 3.2) * 3.2, 14); g.fill();
+    g.beginPath(); g.roundRect(px(-TRAY.halfX - 1.4), pz(-TRAY.halfZ - 1.2), (TRAY.halfX * 2 + 2.8) * sx, (TRAY.halfZ * 2 + 3.2) * sz, 12); g.fill();
+    if (hasBuild && view.buildDef) {
+      const [ox, oz] = view.buildDef.site.offset;
+      const b = view.buildDef.site.tray;
+      g.beginPath(); g.roundRect(px(ox - b.halfX - 1.2), pz(oz - b.halfZ - 1.0), (b.halfX * 2 + 2.4) * sx, (b.halfZ * 2 + 2.6) * sz, 12); g.fill();
+    }
     g.filter = 'none';
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     return new THREE.MeshBasicMaterial({ map: t, toneMapped: false });
-  }, []);
+  }, [hasBuild]);
   const look = useRef({ n: 0, dust: 0, battle: 0, party: 0, peace: 0 });
   useFrame((_, raw) => {
     // 昼と夜がめぐるのは、平和になってから。パレードは夕暮れの明かりの中を進む
@@ -83,9 +107,11 @@ export function Lights({ shadows }: { shadows: boolean }) {
     <>
       <hemisphereLight ref={sky} args={['#eaf7ff', '#f3d9b5', 1.05]} />
       <directionalLight
-        ref={sun} position={[-13, 30, 19]} castShadow={shadows} intensity={2.5}
+        ref={sun} position={hasBuild ? [8, 34, 24] : [-13, 30, 19]} castShadow={shadows} intensity={2.5}
         shadow-mapSize={[2048, 2048]} shadow-bias={-0.0006} shadow-normalBias={0.04} shadow-radius={3.5}
-        shadow-camera-left={-27} shadow-camera-right={27} shadow-camera-top={24} shadow-camera-bottom={-24} shadow-camera-near={5} shadow-camera-far={70}
+        shadow-camera-left={hasBuild ? -52 : -27} shadow-camera-right={hasBuild ? 48 : 27}
+        shadow-camera-top={hasBuild ? 30 : 24} shadow-camera-bottom={hasBuild ? -30 : -24}
+        shadow-camera-near={5} shadow-camera-far={95}
       />
       {/* 写り込み用の照明。外部のHDR画像は使わない */}
       <Environment resolution={64} frames={1}>
@@ -94,60 +120,100 @@ export function Lights({ shadows }: { shadows: boolean }) {
         <Lightformer form="rect" intensity={2} color="#fff0dc" position={[-7, 4, 5]} rotation={[0, -0.9, 0]} scale={[4, 6, 1]} />
         <Lightformer form="rect" intensity={1.1} color="#ffd9c4" position={[7, 1, -3]} rotation={[0, 1.2, 0]} scale={[5, 4, 1]} />
       </Environment>
-      <mesh ref={table} rotation={[-Math.PI / 2, 0, 0]} position={[0, TRAY.tableY - 0.02, 0]} material={floor}><planeGeometry args={[160, 160]} /></mesh>
+      <mesh ref={table} rotation={[-Math.PI / 2, 0, 0]} position={[hasBuild ? 18 : 0, TRAY.tableY - 0.02, 0]} material={floor}><planeGeometry args={[hasBuild ? 240 : 160, 180]} /></mesh>
     </>
   );
 }
 
 const V = new THREE.Vector3();
-/** 街全体がちょうど入るように、斜め上から見下ろす。縦画面では街を回して、車が小さくなりすぎないようにする */
+/**
+ * 同一ワールドを見渡す共通カメラ。
+ * 'town'（既存タウン）/ 'build'（隣接建築エリア）/ 'all'（両方同時）を滑らかに補間する。
+ */
 export function CameraRig() {
   const sim = useSim();
   const camera = useThree((s) => s.camera) as THREE.OrthographicCamera;
   const size = useThree((s) => s.size);
-  const st = useRef({ x: 0, z: 0, mul: 1, ready: false });
+  const st = useRef({ cx: 0, cz: 0, panX: 0, panZ: 0, zoom: 1, fit: 18, ready: false });
   const still = useMemo(reducedMotion, []);
 
   useFrame((_, raw) => {
     const now = performance.now() / 1000;
     const dt = Math.min(raw, 0.1), aspect = size.width / size.height, s = st.current;
     const wide = smooth((aspect - 0.7) / 0.75);
-    const az = lerp(1.36, 0.62, wide), el = lerp(0.86, 0.68, wide);
+    const bDef = view.buildDef;
+    const mode: CameraMode = bDef ? view.camMode : 'town';
+
+    const az = mode === 'all' ? lerp(0.85, 0.44, wide) : mode === 'build' ? lerp(0.56, 0.62, wide) : lerp(1.36, 0.62, wide);
+    const el = mode === 'all' ? lerp(0.82, 0.64, wide) : mode === 'build' ? lerp(0.7, 0.62, wide) : lerp(0.86, 0.68, wide);
     const right = V.set(Math.cos(az), 0, -Math.sin(az)).clone();
     const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
     const up = new THREE.Vector3().crossVectors(dir, right);
-    // 縦画面は、まわりの線路を少し画面の外に出して街を大きく見せる
-    const hx = lerp(MAP.frame.x, TRAY.halfX + 0.6, wide), hz = lerp(MAP.frame.z, TRAY.halfZ + 0.6, wide);
-    let w = 0, lo = Infinity, hi = -Infinity;
-    for (const x of [-hx, hx]) for (const z of [-hz, hz]) for (const y of [0, 3.4]) {
-      if (y && z > 0) continue;
-      const p = new THREE.Vector3(x, y, z);
-      w = Math.max(w, Math.abs(p.dot(right)));
+
+    // 表示モードごとのワールド境界ボックス [x0, x1, z0, z1, topY, baseCx, baseCz]
+    let x0: number, x1: number, z0: number, z1: number, topY: number, baseCx: number, baseCz: number;
+    if (mode === 'build' && bDef) {
+      const [ox, oz] = bDef.site.offset;
+      const hx = lerp(11.8, bDef.site.tray.halfX + 0.8, wide);
+      const hz = lerp(11.0, bDef.site.tray.halfZ + 0.8, wide);
+      x0 = ox - hx; x1 = ox + hx; z0 = oz - hz; z1 = oz + hz; topY = 10.6;
+      baseCx = ox; baseCz = oz + 0.4;
+    } else if (mode === 'all' && bDef) {
+      const [ox, oz] = bDef.site.offset;
+      x0 = -TRAY.halfX - 0.8;
+      x1 = ox + bDef.site.tray.halfX + 0.8;
+      z0 = Math.min(-TRAY.halfZ, oz - bDef.site.tray.halfZ) - 0.8;
+      z1 = Math.max(TRAY.halfZ, oz + bDef.site.tray.halfZ) + 0.8;
+      topY = 10.2;
+      baseCx = (x0 + x1) / 2;
+      baseCz = (z0 + z1) / 2;
+    } else {
+      const hx = lerp(MAP.frame.x, TRAY.halfX + 0.6, wide), hz = lerp(MAP.frame.z, TRAY.halfZ + 0.6, wide);
+      x0 = -hx; x1 = hx; z0 = -hz; z1 = hz; topY = 3.4;
+      baseCx = 0; baseCz = (MAP.frame.cz ?? 0) * (1 - wide);
+    }
+
+    let minX = Infinity, maxX = -Infinity, lo = Infinity, hi = -Infinity;
+    for (const x of [x0, x1]) for (const z of [z0, z1]) for (const y of [0, topY]) {
+      if (y && z > (z0 + z1) / 2) continue;
+      const p = new THREE.Vector3(x - baseCx, y, z - baseCz);
+      minX = Math.min(minX, p.dot(right)); maxX = Math.max(maxX, p.dot(right));
       lo = Math.min(lo, p.dot(up)); hi = Math.max(hi, p.dot(up));
     }
-    const padX = 14, top = lerp(62, 22, wide), bottom = lerp(70, 22, wide);
-    const fit = Math.min((size.width - padX * 2) / (w * 2), (size.height - top - bottom) / (hi - lo));
+    const spanW = maxX - minX;
+    const padX = 14;
+    const top = mode === 'build' ? lerp(86, 36, wide) : lerp(62, 22, wide);
+    const bottom = mode === 'build' ? lerp(155, 110, wide) : lerp(76, 56, wide);
+    const targetFit = Math.max(4, Math.min((size.width - padX * 2) / spanW, (size.height - top - bottom) / (hi - lo)));
 
+    // フォーカス演出（建築画面を見ているときは、街の通常案内でカメラを奪わない）
     const focus = useGame.getState().focus;
-    const active = focus && now < focus.until && !still;
+    const allowFocus = mode === 'town' || sim.phase === 'BOSS_INVASION' || sim.phase === 'SESSION_END_INVASION';
+    const active = focus && now < focus.until && !still && allowFocus;
     if (focus && now >= focus.until) useGame.getState().setFocus(null);
-    const rate = s.ready ? 2.6 : 1e6;
-    s.x = damp(s.x, active ? focus.x : view.panX, active ? rate : rate * 1.6, dt || 0.016);
-    s.z = damp(s.z, active ? focus.z : view.panZ, active ? rate : rate * 1.6, dt || 0.016);
-    s.mul = damp(s.mul, active ? Math.max(view.zoom, focus.zoom ?? 1.75) : view.zoom, rate, dt || 0.016);
+
+    const rate = s.ready && !still ? 4.2 : 1e6;
+    const targetCx = active ? focus.x : baseCx;
+    const targetCz = active ? focus.z : baseCz;
+    const targetZoom = active ? Math.max(view.zoom, focus.zoom ?? 1.75) : view.zoom;
+
+    s.cx = damp(s.cx, targetCx, rate, dt || 0.016);
+    s.cz = damp(s.cz, targetCz, rate, dt || 0.016);
+    s.panX = damp(s.panX, active ? 0 : view.panX, rate * 1.4, dt || 0.016);
+    s.panZ = damp(s.panZ, active ? 0 : view.panZ, rate * 1.4, dt || 0.016);
+    s.fit = damp(s.fit, targetFit, rate, dt || 0.016);
+    s.zoom = damp(s.zoom, targetZoom, rate, dt || 0.016);
     s.ready = true;
 
-    // マップによっては、縦画面で見せる範囲のまんなかが少し南にある
-    const cz = (MAP.frame.cz ?? 0) * (1 - wide);
-    const mid = (lo + hi) / 2 + (bottom - top) / 2 / fit * -1;
-    const center = new THREE.Vector3(s.x, 0, s.z + cz).addScaledVector(up, mid * (1 / s.mul));
+    const mid = (lo + hi) / 2 + (bottom - top) / 2 / s.fit * -1;
+    const center = new THREE.Vector3(s.cx + s.panX, 0, s.cz + s.panZ).addScaledVector(up, mid * (1 / s.zoom));
     // どすん、と小さく揺れる。動きを減らす設定では揺らさない
     if (!still && sim.quake > 0.01) center.addScaledVector(up, Math.sin(now * 34) * sim.quake * 0.13).addScaledVector(right, Math.sin(now * 27) * sim.quake * 0.05);
-    camera.position.copy(center).addScaledVector(dir, 90);
+    camera.position.copy(center).addScaledVector(dir, 110);
     camera.up.set(0, 1, 0);
     camera.lookAt(center);
-    camera.zoom = fit * s.mul;
-    camera.near = 1; camera.far = 220;
+    camera.zoom = s.fit * s.zoom;
+    camera.near = 1; camera.far = 260;
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     cam = { camera, w: size.width, h: size.height };
@@ -156,12 +222,17 @@ export function CameraRig() {
 }
 
 export function setZoom(z: number) {
-  view.zoom = clamp(z, 1, 3);
+  view.zoom = clamp(z, 0.75, 3);
   clampPan();
 }
 export function pan(dx: number, dz: number) { view.panX += dx; view.panZ += dz; clampPan(); }
 function clampPan() {
-  const lim = 1 - 1 / (view.zoom + 0.35);
-  view.panX = clamp(view.panX, -TRAY.halfX * lim * 1.2, TRAY.halfX * lim * 1.2);
-  view.panZ = clamp(view.panZ, -TRAY.halfZ * lim * 1.2, TRAY.halfZ * lim * 1.2);
+  const bDef = view.buildDef;
+  const maxX = bDef ? bDef.site.offset[0] + bDef.site.tray.halfX : TRAY.halfX;
+  const minX = -TRAY.halfX;
+  const spanX = (maxX - minX) / 2;
+  const maxZ = bDef ? Math.max(TRAY.halfZ, bDef.site.offset[1] + bDef.site.tray.halfZ) : TRAY.halfZ;
+  const lim = Math.max(0.45, 1 - 1 / (view.zoom + 0.45));
+  view.panX = clamp(view.panX, -spanX * lim * 1.15, spanX * lim * 1.15);
+  view.panZ = clamp(view.panZ, -maxZ * lim * 1.2, maxZ * lim * 1.2);
 }

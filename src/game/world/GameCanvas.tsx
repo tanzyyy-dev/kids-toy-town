@@ -1,6 +1,10 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import type { BuildSiteSim } from '../build/sim';
+import type { BuildWorkDef, BuildWorkSave } from '../build/types';
+import { buildLocalToWorld } from '../build/logic';
+import { BuildWorld } from '../build/world/BuildWorld';
 import type { ToyTownSim } from '../sim';
 import { AnimalView } from './AnimalView';
 import { SimContext, useSim } from './context';
@@ -35,8 +39,14 @@ function Driver({ onQuality }: { onQuality: (q: number) => void }) {
   return null;
 }
 
-/** タップした場所にいちばん近い「さわれるもの」を選ぶ。小さな指でも当たりやすい。 */
-function Touch({ onTouch }: { onTouch: () => void }) {
+/** タップした場所にいちばん近い「さわれるもの」（タウン＆建築エリア共通）を選ぶ */
+function Touch({
+  onTouch,
+  build,
+}: {
+  onTouch: () => void;
+  build?: { sim: BuildSiteSim; def: BuildWorkDef; owned: boolean; getSave: () => BuildWorkSave; onTapUnowned: () => void } | null;
+}) {
   const sim = useSim();
   const { camera, gl, size } = useThree();
   useEffect(() => {
@@ -47,6 +57,29 @@ function Touch({ onTouch }: { onTouch: () => void }) {
 
     const pick = (px: number, py: number) => {
       const zoom = (camera as THREE.OrthographicCamera).zoom;
+      // まず隣接建築エリアのギミックや未購入プレートのタップ判定
+      if (build) {
+        if (!build.owned) {
+          const [wx, wz] = build.def.site.offset;
+          v.set(wx, 0.5, wz).project(camera);
+          const d = Math.hypot((v.x * 0.5 + 0.5) * size.width - px, (-v.y * 0.5 + 0.5) * size.height - py);
+          if (d < Math.max(9.5 * zoom, 56)) { build.onTapUnowned(); return; }
+        } else {
+          const ws = build.getSave();
+          let bestG: string | null = null, bestGS = 1;
+          for (const st of build.def.stages) {
+            for (const g of st.gimmicks) {
+              if (!ws.gimmicks.includes(g.id)) continue;
+              const [wx, wz] = buildLocalToWorld(build.def, build.def.site.origin[0] + g.at[0], build.def.site.origin[1] + g.at[2]);
+              v.set(wx, g.at[1], wz).project(camera);
+              const d = Math.hypot((v.x * 0.5 + 0.5) * size.width - px, (-v.y * 0.5 + 0.5) * size.height - py);
+              const sc = d / Math.max(g.r * zoom, 32);
+              if (sc < bestGS) { bestGS = sc; bestG = g.id; }
+            }
+          }
+          if (bestG) { build.sim.tapGimmick(bestG); return; }
+        }
+      }
       let best: string | null = null, score = 1;
       for (const t of sim.tappables()) {
         v.set(t.x, t.y, t.z).project(camera);
@@ -97,7 +130,7 @@ function Touch({ onTouch }: { onTouch: () => void }) {
       el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); el.removeEventListener('pointerleave', up);
       el.removeEventListener('wheel', wheel);
     };
-  }, [camera, gl, size, sim, onTouch]);
+  }, [camera, gl, size, sim, build, onTouch]);
   useEffect(() => {
     if (!__DEBUG_TOOLS__) return;
     // E2Eから「この物は画面のどこ？」を聞けるようにする
@@ -117,13 +150,35 @@ function Ready({ onReady }: { onReady: () => void }) {
   return null;
 }
 
-export function GameCanvas({ sim, onTouch, onReady }: { sim: ToyTownSim; onTouch: () => void; onReady: () => void }) {
+export interface GameCanvasBuild {
+  sim: BuildSiteSim;
+  def: BuildWorkDef;
+  owned: boolean;
+  getSave: () => BuildWorkSave;
+  onTapUnowned: () => void;
+}
+
+export function GameCanvas({
+  sim,
+  build,
+  onTouch,
+  onReady,
+}: {
+  sim: ToyTownSim;
+  build?: GameCanvasBuild | null;
+  onTouch: () => void;
+  onReady: () => void;
+}) {
   const [quality, setQuality] = useState(0);
   const [visible, setVisible] = useState(!document.hidden);
   useEffect(() => {
     const f = () => setVisible(!document.hidden);
     document.addEventListener('visibilitychange', f);
     return () => document.removeEventListener('visibilitychange', f);
+  }, []);
+  view.buildDef = build?.def ?? null;
+  useEffect(() => {
+    return () => { view.buildDef = null; view.camMode = 'town'; };
   }, []);
   return (
     <Canvas
@@ -134,9 +189,10 @@ export function GameCanvas({ sim, onTouch, onReady }: { sim: ToyTownSim; onTouch
       <SimContext.Provider value={sim}>
         <CameraRig />
         <Driver onQuality={setQuality} />
-        <Touch onTouch={onTouch} />
-        <Lights shadows={quality < 2} />
+        <Touch onTouch={onTouch} build={build} />
+        <Lights shadows={quality < 2} hasBuild={!!build} />
         <VIEW.Scene /><Facilities /><PropLayer /><Jobs /><VehicleLayer /><PeopleLayer /><AnimalView /><VIEW.Boss /><Troubles /><Particles />
+        {build && <BuildWorld sim={build.sim} def={build.def} owned={build.owned} getSave={build.getSave} />}
         <Ready onReady={onReady} />
       </SimContext.Provider>
     </Canvas>

@@ -97,6 +97,19 @@ export const buildSiteGroundModel = (site: BuildSiteLayout) =>
     k.slab(roundRect(10.4, 3.4, 0.6, -11.4, 6.2), 0.08, C.road, 0.04, { rough: 0.82 });
     for (let x = -15.4; x <= -7.6; x += 1.6) k.flat(0.75, 0.14, C.mark, x, 0.125, 6.2);
 
+    // トラック出入口のおもちゃの車庫ゲート（隣接タウンの線路と重ならない位置）
+    k.box(2.0, 2.4, 4.8, '#ffcf3a', [-15.5, 1.2, 6.4], 0.14)
+      .box(2.15, 0.45, 5.1, '#ff8a65', [-15.5, 2.45, 6.4], 0.12)
+      .box(0.5, 1.65, 3.4, '#4a5164', [-14.72, 0.82, 6.4], 0.04);
+
+    // 親タウンの土台とカチッとつながるジョイント橋プレート
+    for (const jz of [-5.8, 0, 5.8]) {
+      k.box(2.6, 0.56, 2.2, C.tray, [-17.4, -0.45, jz], 0.14)
+        .box(2.6, 0.34, 2.0, '#ffab66', [-17.4, -0.86, jz], 0.1)
+        .cyl(0.32, 0.32, 0.18, '#ffd24a', [-17.4, -0.08, jz - 0.5], { seg: 12 })
+        .cyl(0.32, 0.32, 0.18, '#ffd24a', [-17.4, -0.08, jz + 0.5], { seg: 12 });
+    }
+
     // 荷降ろし場（パレット＆安全コーン）
     const [ux, uz] = site.unloadAt;
     k.slab(roundRect(3.4, 3.2, 0.4, ux, uz), 0.09, '#f0d8a8', 0.04, { rough: 0.85 });
@@ -277,6 +290,30 @@ export const miniFloatGeo = (color: string) =>
       for (const sz of [-0.32, 0.32]) {
         k.cyl(0.14, 0.14, 0.12, C.tire, [sx, 0.14, sz], { rot: [0, 0, PI / 2], seg: 10 });
       }
+    }
+    return k.build();
+  });
+
+/** 用地購入前の拡張予定プレート（ネタバレなし・隣の土地を増やせることがひと目で分かる） */
+export const unownedLotGeo = (site: BuildSiteLayout) =>
+  once(`bsite-unowned:${site.tray.halfX}:${site.tray.halfZ}`, () => {
+    const k = new Kit();
+    const { halfX: X, halfZ: Z, tableY } = site.tray;
+    k.slab(roundRect(X * 2 + 0.4, Z * 2 + 0.4, 3.0), 0.38, '#dce9f2', tableY + 0.12, { bevel: 0.14 });
+    k.slab(roundRect(X * 2 - 0.6, Z * 2 - 0.6, 2.5), 0.14, '#e6f2e2', -0.08, { rough: 0.9 });
+    // ジョイント部分
+    for (const jz of [-5.8, 0, 5.8]) {
+      k.box(2.4, 0.4, 1.8, '#dce9f2', [-17.4, -0.5, jz], 0.1);
+    }
+    // 中央の大きな「＋」ブロック目印
+    k.cyl(3.2, 3.4, 0.24, '#fffdf6', [0, 0.14, 0], { seg: 28 });
+    k.box(3.4, 0.45, 1.05, '#ffcf3a', [0, 0.36, 0], 0.16);
+    k.box(1.05, 0.45, 3.4, '#ffcf3a', [0, 0.36, 0], 0.16);
+    // まわりのカラフルなガイドコーン
+    for (const [cx, cz] of [[-12, -10], [12, -10], [-12, 10], [12, 10]] as const) {
+      k.box(0.8, 0.14, 0.8, C.dark, [cx, 0.12, cz], 0.04)
+        .cyl(0.1, 0.32, 0.9, C.orange, [cx, 0.56, cz], { seg: 10 })
+        .cyl(0.16, 0.22, 0.2, C.white, [cx, 0.5, cz], { seg: 10 });
     }
     return k.build();
   });

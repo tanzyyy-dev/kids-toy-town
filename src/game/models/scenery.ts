@@ -18,8 +18,8 @@ export const treeModel = (type: 0 | 1) => once(`tree${type}`, () => {
   return k.build();
 });
 
-/** 机の上に置いてある、ほかのおもちゃ */
-export const tableToys = () => once('tableToys', () => {
+/** 机の上に置いてある、ほかのおもちゃ（拡張建築エリアがあるときは東側の物を避ける） */
+export const tableToys = (hasEastBuild = false) => once(hasEastBuild ? 'tableToys:ext' : 'tableToys', () => {
   const k = new Kit();
   const y = TRAY.tableY;
   const block = (x: number, z: number, s: number, c: string, dot: string, ry: number, up = 0) => {
@@ -29,13 +29,15 @@ export const tableToys = () => once('tableToys', () => {
   };
   // 奥の積み木
   block(-30, -22, 4, C.blue, C.white, 0.3); block(-25.4, -25.4, 4, C.yellow, C.red, -0.2); block(-28.2, -23.6, 3.4, C.red, C.yellow, 0.1, 4);
-  block(31, -17, 3.6, C.green, C.white, 0.5); block(8, -29, 3.4, C.pink, C.white, 0.25); block(12.2, -29.6, 3.4, C.purple, C.yellow, -0.15);
+  if (!hasEastBuild) block(31, -17, 3.6, C.green, C.white, 0.5);
+  block(8, -29, 3.4, C.pink, C.white, 0.25); block(12.2, -29.6, 3.4, C.purple, C.yellow, -0.15);
   // 輪投げ
   k.cyl(2, 2.2, 0.5, C.wood, [-36, y + 0.25, 2], { seg: 30 }).cyl(0.3, 0.36, 4.6, C.wood, [-36, y + 2.4, 2]);
   [[1.7, C.red], [1.5, C.orange], [1.3, C.yellow], [1.1, C.green], [0.9, C.blue]].forEach(([r, c], i) => k.torus(r as number, 0.42, c as string, [-36, y + 0.95 + i * 0.78, 2], { rot: [PI / 2, 0, 0] }));
   // クレヨン
   const crayon = (x: number, z: number, ry: number, c: string) => k.kit(new Kit().cyl(0.6, 0.6, 5, c, [0, 0, 0], { rot: [PI / 2, 0, 0], seg: 20 }).cyl(0.62, 0.62, 3.2, C.white, [0, 0, -0.2], { rot: [PI / 2, 0, 0], seg: 20 }).cyl(0.18, 0.56, 1, c, [0, 0, 3], { rot: [PI / 2, 0, 0], seg: 20 }), { at: [x, y + 0.62, z], rot: [0, ry, 0] });
-  crayon(-13, 27, 1.2, C.blue); crayon(-17.4, 29.4, 1.75, C.orange); crayon(33, 12, 0.35, C.red); crayon(35.6, 9, 0.1, C.green);
+  crayon(-13, 27, 1.2, C.blue); crayon(-17.4, 29.4, 1.75, C.orange);
+  if (!hasEastBuild) { crayon(33, 12, 0.35, C.red); crayon(35.6, 9, 0.1, C.green); }
   // ボール
   k.ball(2.3, C.white, [14, y + 2.2, 28.4]).torus(2.28, 0.14, C.red, [14, y + 2.2, 28.4], { rot: [0.5, 0.4, 0] }).torus(2.28, 0.14, C.blue, [14, y + 2.2, 28.4], { rot: [0.5, 1.5, 0.4] }).torus(2.28, 0.14, C.yellow, [14, y + 2.2, 28.4], { rot: [1.7, 0.3, 0] });
   return k.build();

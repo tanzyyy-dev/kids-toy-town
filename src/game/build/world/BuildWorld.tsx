@@ -1,12 +1,11 @@
-import { Environment, Lightformer } from '@react-three/drei';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { C } from '../../config/palette';
-import { nightUniform, particleMaterial, plastic } from '../../models/materials';
+import { particleMaterial, plastic } from '../../models/materials';
 import { peopleParts } from '../../models/people';
 import { wheelGeometry } from '../../models/vehicles';
-import { clamp, clamp01, damp, lerp, smooth } from '../../../utils/math';
+import { clamp, clamp01, damp } from '../../../utils/math';
 import { findBlock } from '../index';
 import { blocksUpToStage } from '../logic';
 import type { BuildEvent, BuildSiteSim } from '../sim';
@@ -20,6 +19,7 @@ import {
   drawbridgeGeo,
   flagGeo,
   miniFloatGeo,
+  unownedLotGeo,
 } from './blockModels';
 
 const SHAPES: readonly BlockShape[] = ['brick', 'slab', 'arch', 'cone', 'turret', 'battlement'];
@@ -29,107 +29,6 @@ const MAX_PARTICLES = 180;
 interface Bit {
   on: boolean; t: number; life: number; x: number; y: number; z: number;
   vx: number; vy: number; vz: number; g: number; size: number; rx: number; ry: number; spin: number;
-}
-
-/** 建築現場専用のカメラ（縦画面・横画面・お祝い周回に対応） */
-function BuildCamera({ sim, def }: { sim: BuildSiteSim; def: BuildWorkDef }) {
-  const camera = useThree((s) => s.camera) as THREE.OrthographicCamera;
-  const size = useThree((s) => s.size);
-  const st = useRef({ yaw: 0.62, zoom: 1 });
-  useEffect(() => {
-    const cam = { zoom: 1, panX: 0, panZ: 0 };
-    if (__DEBUG_TOOLS__) Object.assign(window, { __buildView: cam });
-  }, []);
-
-  useFrame((_, raw) => {
-    const dt = Math.min(raw, 0.1);
-    const aspect = size.width / size.height;
-    const wide = smooth((aspect - 0.7) / 0.75);
-
-    const celeb = sim.celebrating;
-    const baseAz = lerp(0.55, 0.62, wide);
-    const targetAz = celeb
-      ? baseAz + Math.sin(celeb.t * (celeb.stage === 2 ? 0.85 : 0.65)) * (celeb.stage === 2 ? 0.85 : 0.35)
-      : baseAz;
-    st.current.yaw = damp(st.current.yaw, targetAz, 2.2, dt);
-
-    const targetZoom = celeb ? def.stages[celeb.stage]?.celebration.cameraZoom ?? 1.1 : 1;
-    st.current.zoom = damp(st.current.zoom, targetZoom, 2.4, dt);
-
-    const az = st.current.yaw;
-    const el = lerp(0.68, 0.62, wide);
-    const right = new THREE.Vector3(Math.cos(az), 0, -Math.sin(az));
-    const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
-    const up = new THREE.Vector3().crossVectors(dir, right);
-
-    const hx = lerp(11.8, def.site.tray.halfX + 0.6, wide);
-    const hz = lerp(10.8, def.site.tray.halfZ + 0.6, wide);
-    let w = 0, lo = Infinity, hi = -Infinity;
-    for (const x of [-hx, hx]) {
-      for (const z of [-hz, hz]) {
-        for (const y of [0, 10.5]) {
-          if (y && z > 0) continue;
-          const p = new THREE.Vector3(x, y, z);
-          w = Math.max(w, Math.abs(p.dot(right)));
-          lo = Math.min(lo, p.dot(up));
-          hi = Math.max(hi, p.dot(up));
-        }
-      }
-    }
-    const padX = 16;
-    const isShort = size.height <= 500;
-    const topPad = isShort ? 56 : lerp(108, 74, wide);
-    const bottomPad = isShort ? 74 : lerp(148, 108, wide);
-    const fit = Math.min((size.width - padX * 2) / (w * 2), (size.height - topPad - bottomPad) / (hi - lo));
-
-    const mid = (lo + hi) / 2 + (bottomPad - topPad) / 2 / fit * -1;
-    const center = new THREE.Vector3(def.site.origin[0], 0.8, def.site.origin[1] + 0.4).addScaledVector(up, mid / st.current.zoom);
-    camera.position.copy(center).addScaledVector(dir, 82);
-    camera.up.set(0, 1, 0);
-    camera.lookAt(center);
-    camera.zoom = Math.max(6, fit * st.current.zoom);
-    camera.near = 1;
-    camera.far = 200;
-    camera.updateProjectionMatrix();
-    camera.updateMatrixWorld();
-  }, -2);
-  return null;
-}
-
-/** 明るい柔らかい照明（外部HDRなし） */
-function BuildLights({ shadows }: { shadows: boolean }) {
-  const scene = useThree((s) => s.scene);
-  useEffect(() => {
-    scene.background = new THREE.Color('#ccebf8');
-    nightUniform.value = 0;
-  }, [scene]);
-  return (
-    <>
-      <hemisphereLight args={['#eef8ff', '#f3dfb9', 1.1]} />
-      <directionalLight
-        position={[-14, 28, 20]}
-        castShadow={shadows}
-        intensity={2.15}
-        color="#fff2dc"
-        shadow-mapSize={[2048, 2048]}
-        shadow-bias={-0.0006}
-        shadow-normalBias={0.04}
-        shadow-radius={3}
-        shadow-camera-left={-22}
-        shadow-camera-right={22}
-        shadow-camera-top={20}
-        shadow-camera-bottom={-20}
-        shadow-camera-near={5}
-        shadow-camera-far={70}
-      />
-      <Environment resolution={64} frames={1}>
-        <color attach="background" args={['#b9d9ea']} />
-        <Lightformer form="rect" intensity={3.2} position={[0, 8, 2]} rotation={[Math.PI / 2, 0, 0]} scale={[9, 5, 1]} />
-        <Lightformer form="rect" intensity={2} color="#fff0dc" position={[-7, 4, 5]} rotation={[0, -0.9, 0]} scale={[4, 6, 1]} />
-        <Lightformer form="rect" intensity={1.1} color="#ffd9c4" position={[7, 1, -3]} rotation={[0, 1.2, 0]} scale={[5, 4, 1]} />
-      </Environment>
-    </>
-  );
 }
 
 /**
@@ -245,7 +144,6 @@ function CraneAndTruck({ sim, def }: { sim: BuildSiteSim; def: BuildWorkDef }) {
       }
     }
 
-    // トラック
     if (truckRef.current) {
       truckRef.current.visible = sim.truck.visible;
       truckRef.current.position.set(sim.truck.x, 0.08, sim.truck.z);
@@ -265,7 +163,6 @@ function CraneAndTruck({ sim, def }: { sim: BuildSiteSim; def: BuildWorkDef }) {
       }
     }
 
-    // パレット待機ブロック
     for (let i = 0; i < 10; i++) {
       const m = palletMeshes.current[i];
       const id = sim.pallet[i];
@@ -533,85 +430,59 @@ function BuildParticles({ sim }: { sim: BuildSiteSim }) {
   return <instancedMesh ref={mesh} args={[geo, particleMaterial, MAX_PARTICLES]} frustumCulled={false} visible={false} />;
 }
 
-/** タップ判定：解放済みのギミックに触れると楽しく動く */
-function BuildTouch({ sim, def, getSave }: { sim: BuildSiteSim; def: BuildWorkDef; getSave: () => BuildWorkSave }) {
-  const { camera, gl, size } = useThree();
-  useEffect(() => {
-    const el = gl.domElement;
-    const v = new THREE.Vector3();
-    const down = (e: PointerEvent) => {
-      const r = el.getBoundingClientRect();
-      const px = e.clientX - r.left, py = e.clientY - r.top;
-      const ws = getSave();
-      const zoom = (camera as THREE.OrthographicCamera).zoom;
-      let best: string | null = null, bestScore = 1;
-      for (const s of def.stages) {
-        for (const g of s.gimmicks) {
-          if (!ws.gimmicks.includes(g.id)) continue;
-          v.set(def.site.origin[0] + g.at[0], g.at[1], def.site.origin[1] + g.at[2]).project(camera);
-          const d = Math.hypot((v.x * 0.5 + 0.5) * size.width - px, (-v.y * 0.5 + 0.5) * size.height - py);
-          const sc = d / Math.max(g.r * zoom, 32);
-          if (sc < bestScore) { bestScore = sc; best = g.id; }
-        }
-      }
-      if (best) sim.tapGimmick(best);
-    };
-    el.addEventListener('pointerdown', down);
-    return () => el.removeEventListener('pointerdown', down);
-  }, [camera, gl, size, sim, def, getSave]);
-  return null;
-}
-
-function Driver({ sim, onReady }: { sim: BuildSiteSim; onReady: () => void }) {
-  const frames = useRef(0);
-  useFrame(({ gl }, dt) => {
-    sim.update(dt);
-    if (__DEBUG_TOOLS__) Object.assign(window, { __gl: gl.info.render, __mem: gl.info.memory });
-    if (++frames.current === 2) onReady();
-  }, -1);
-  return null;
-}
-
-export function BuildCanvas({
+/**
+ * 既存タウンの隣に物理的につながる建築エリア。
+ * 同一 Canvas・同一カメラ・同一照明の中で、タウンと同時にシミュレーションを進める。
+ */
+export function BuildWorld({
   sim,
   def,
+  owned,
   getSave,
-  onReady,
 }: {
   sim: BuildSiteSim;
   def: BuildWorkDef;
+  owned: boolean;
   getSave: () => BuildWorkSave;
-  onReady: () => void;
 }) {
-  const [visible, setVisible] = useState(!document.hidden);
-  useEffect(() => {
-    const f = () => setVisible(!document.hidden);
-    document.addEventListener('visibilitychange', f);
-    return () => document.removeEventListener('visibilitychange', f);
-  }, []);
   const groundGeo = useMemo(() => buildSiteGroundModel(def.site), [def.site]);
+  const unownedGeo = useMemo(() => unownedLotGeo(def.site), [def.site]);
+  const rootRef = useRef<THREE.Group>(null);
+  const wasOwned = useRef(owned);
+  const slideX = useRef(0);
+
+  // 用地を新しく購入したとき、横からスライドしてカチッと接続する
+  useEffect(() => {
+    if (!wasOwned.current && owned) {
+      slideX.current = 18;
+    }
+    wasOwned.current = owned;
+  }, [owned]);
+
+  useFrame((_, raw) => {
+    const dt = Math.min(raw, 0.1);
+    if (owned) sim.update(dt);
+    if (rootRef.current) {
+      slideX.current = damp(slideX.current, 0, 5.5, dt);
+      const snapBounce = slideX.current > 0.08 ? Math.sin(slideX.current * 0.5) * 0.08 : 0;
+      rootRef.current.position.set(def.site.offset[0] + slideX.current, snapBounce, def.site.offset[1]);
+    }
+  }, -1);
 
   return (
-    <Canvas
-      orthographic
-      dpr={[1, 1.75]}
-      shadows="percentage"
-      frameloop={visible ? 'always' : 'never'}
-      gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 1.02 }}
-      style={{ touchAction: 'none' }}
-      aria-label="ブロックの こうじば"
-      role="img"
-    >
-      <BuildCamera sim={sim} def={def} />
-      <Driver sim={sim} onReady={onReady} />
-      <BuildTouch sim={sim} def={def} getSave={getSave} />
-      <BuildLights shadows />
-      <mesh geometry={groundGeo} material={plastic} receiveShadow />
-      <PlacedBlocks sim={sim} def={def} getSave={getSave} />
-      <CastleGimmicks sim={sim} def={def} getSave={getSave} />
-      <CraneAndTruck sim={sim} def={def} />
-      <Workers sim={sim} />
-      <BuildParticles sim={sim} />
-    </Canvas>
+    <group ref={rootRef} position={[def.site.offset[0], 0, def.site.offset[1]]}>
+      {!owned ? (
+        <mesh geometry={unownedGeo} material={plastic} receiveShadow />
+      ) : (
+        <>
+          <mesh geometry={groundGeo} material={plastic} receiveShadow />
+          <PlacedBlocks sim={sim} def={def} getSave={getSave} />
+          <CastleGimmicks sim={sim} def={def} getSave={getSave} />
+          <CraneAndTruck sim={sim} def={def} />
+          <Workers sim={sim} />
+          <BuildParticles sim={sim} />
+        </>
+      )}
+    </group>
   );
 }

@@ -47,6 +47,16 @@ export function syncBuildUnlock(save: SaveData): { save: SaveData; newlyUnlocked
 export const workSaveOf = (save: SaveData, workId: string): BuildWorkSave =>
   save.builds.works[workId] ?? defaultWorkSave();
 
+/** 建築エリアのローカル座標を親タウンのワールド座標へ変換 */
+export function buildLocalToWorld(def: BuildWorkDef, lx: number, lz: number): [number, number] {
+  return [def.site.offset[0] + lx, def.site.offset[1] + lz];
+}
+
+/** ワールド座標を建築エリアのローカル座標へ変換 */
+export function worldToBuildLocal(def: BuildWorkDef, wx: number, wz: number): [number, number] {
+  return [wx - def.site.offset[0], wz - def.site.offset[1]];
+}
+
 export const withWork = (save: SaveData, workId: string, patch: Partial<BuildWorkSave>): SaveData => ({
   ...save,
   builds: {

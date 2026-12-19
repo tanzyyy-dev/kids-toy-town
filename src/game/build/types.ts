@@ -56,18 +56,20 @@ export interface BuildStageDef {
 
 export interface BuildSiteLayout {
   tray: { halfX: number; halfZ: number; tableY: number };
-  /** 作品を置く中心 */
+  /** 親タウンのワールド座標系での建築エリア中心オフセット [x, z] */
+  offset: readonly [number, number];
+  /** 作品を置く中心（建築エリアのローカル座標） */
   origin: readonly [number, number];
   /** トラックが荷降ろしする場所 */
   unloadAt: readonly [number, number];
-  /** トラックの出入口（西・東） */
+  /** トラックの出入口 */
   truckEnter: readonly [number, number];
   truckExit: readonly [number, number];
   /** クレーンの土台位置 */
   craneAt: readonly [number, number];
   /** 作業員が待機・移動する場所 */
   workers: readonly (readonly [number, number])[];
-  /** 親タウンの建築エリア入口の目印（マップ座標） */
+  /** 親タウンと接続する位置（ローカル座標） */
   entrance: readonly [number, number];
 }
 
