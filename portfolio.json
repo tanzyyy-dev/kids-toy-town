@@ -1,0 +1,108 @@
+{
+  "$schema": "https://raw.githubusercontent.com/tanzyyy-dev/tanzyyy-dev.github.io/main/schemas/portfolio.schema.json",
+  "schemaVersion": 1,
+  "published": true,
+  "slug": "kids-toy-town",
+  "category": "games",
+  "title": "ことことワールド",
+  "summary": {
+    "ja": "こわれた街をみんなで直し、働く車・船・飛行機・列車と一緒に平和な街を育てて眺める、子ども向けの3D箱庭ゲーム。4つの街をタップだけで遊べます。",
+    "en": "A gentle 3D sandbox game for children: help rebuild four towns with vehicles, boats, planes and trains, then enjoy watching the peaceful worlds you helped create. Play with simple taps."
+  },
+  "status": "active",
+  "url": "https://tanzyyy-dev.github.io/kids-toy-town/",
+  "media": [
+    {
+      "type": "image",
+      "src": "docs/screenshots/20-top.jpg",
+      "alt": {
+        "ja": "4つの街を選べることことワールドのトップ画面",
+        "en": "Kotokoto World town selection screen"
+      }
+    },
+    {
+      "type": "image",
+      "src": "docs/screenshots/11-peaceful.jpg",
+      "alt": {
+        "ja": "平和になったことことタウン",
+        "en": "The peaceful Kotokoto town"
+      }
+    },
+    {
+      "type": "image",
+      "src": "docs/screenshots/32-port-peaceful.jpg",
+      "alt": {
+        "ja": "復興後のみなとタウン",
+        "en": "The restored harbor town"
+      }
+    },
+    {
+      "type": "image",
+      "src": "docs/screenshots/55-sora-peaceful.jpg",
+      "alt": {
+        "ja": "平和になった空港の街、そらタウン",
+        "en": "The peaceful airport town"
+      }
+    },
+    {
+      "type": "image",
+      "src": "docs/screenshots/76-yama-peaceful.jpg",
+      "alt": {
+        "ja": "列車やロープウェイが走るやまタウン",
+        "en": "The mountain town with trains and ropeways"
+      }
+    },
+    {
+      "type": "image",
+      "src": "docs/screenshots/35-port-phone.jpg",
+      "alt": {
+        "ja": "スマートフォンで表示したみなとタウン",
+        "en": "Harbor town on a smartphone"
+      }
+    }
+  ],
+  "releasedAt": "2026-12-19",
+  "release": {
+    "source": "manual",
+    "version": "6.6.0",
+    "updatedAt": "2026-12-19",
+    "notes": [
+      {
+        "ja": "4つの街でブロック建築を楽しめるようになりました。",
+        "en": "Added block-building activities across all four towns."
+      },
+      {
+        "ja": "建築エリアの景観や夜の明かり、街の演出を改善しました。",
+        "en": "Improved construction-area scenery, nighttime lighting and town presentation."
+      }
+    ]
+  },
+  "genre": {
+    "ja": "子ども向け3D箱庭・街の復興",
+    "en": "Children's 3D sandbox / town restoration"
+  },
+  "devices": [
+    "pc",
+    "tablet",
+    "smartphone"
+  ],
+  "format": "browser",
+  "pricingModel": "free",
+  "authRequirement": "none",
+  "notices": [
+    {
+      "kind": "storage",
+      "text": {
+        "ja": "進行状況は使用する端末のブラウザ内に保存されます。",
+        "en": "Progress is saved locally in your browser on your device."
+      }
+    },
+    {
+      "kind": "info",
+      "text": {
+        "ja": "30分遊ぶと60分の休憩に入ります。インターネット接続が必要です。",
+        "en": "After 30 minutes of play, a 60-minute break begins. An internet connection is required."
+      }
+    }
+  ]
+}
