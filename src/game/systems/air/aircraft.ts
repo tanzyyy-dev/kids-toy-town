@@ -30,6 +30,8 @@ export class Aircraft {
   /** タイヤやプロペラの回った量 */
   wheel = 0; prop = 0; spin = 0;
   stuck = 0; ghost = 0; hop = 0;
+  /** すぐ前で道をふさいでいる飛行機と、動けないので通りぬけている飛行機 */
+  behind: Aircraft | null = null; pass: Aircraft | null = null;
   /** こわれていて、飛べない */
   broken = false;
   hidden = false;
@@ -43,7 +45,7 @@ export class Aircraft {
   /** 地面の上を、自分で動いているか */
   get rolling() { return !this.hidden && !this.flying && !this.parked && this.state !== 'SHOW'; }
 
-  set(s: AirState) { this.state = s; this.t = 0; this.stuck = 0; }
+  set(s: AirState) { this.state = s; this.t = 0; this.stuck = 0; this.behind = null; }
   follow(c: Course, state: AirState, back = false) { this.course = c; this.s = 0; this.back = back; this.set(state); }
   /** 演出なしで、そこに置く */
   place(p: Pose3) { this.x = p.x; this.y = p.y; this.z = p.z; this.heading = p.heading; this.pitch = -p.pitch; this.roll = 0; }

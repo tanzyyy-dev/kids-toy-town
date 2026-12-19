@@ -103,9 +103,10 @@ export const AIR: AirDef = {
   ],
   push: [[0, SERVICE], [-0.8, TAXI - 0.4], [-3.4, TAXI], [-5, TAXI]],
   pull: [[-4.6, TAXI], [-1, TAXI - 0.1], [0, TAXI - 2.4], [0, SERVICE - 1.4]],
-  hold: [16.2, 0, TAXI],
+  // 東の小さな駐機場（x=12.6）へ入る機が、待っている機のうしろを通れるところ
+  hold: [17.2, 0, TAXI],
   climb: [
-    [16.2, 0, TAXI], [19.2, 0, TAXI + 0.1], [LOOP, 0, 13.5], [18.9, 0, RUNWAY], [15, 0, RUNWAY], [2, 0, RUNWAY], [-4, 0, RUNWAY], [-13, 2.6, RUNWAY],
+    [17.2, 0, TAXI], [19.2, 0, TAXI + 0.1], [LOOP, 0, 13.5], [18.9, 0, RUNWAY], [15, 0, RUNWAY], [2, 0, RUNWAY], [-4, 0, RUNWAY], [-13, 2.6, RUNWAY],
     [-23, 6, 15.4], [-32, 9, 12], [-35, 11.2, 4], [-30, HIGH, -5], [-20, HIGH, -7.5], [D, HIGH, -7.5],
   ],
   rejoin: 8, gate: 35,

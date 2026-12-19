@@ -137,6 +137,8 @@ export class AirSystem {
   /** 復興のあいだは、街が直った分だけ、飛べる飛行機がふえる */
   private allowed(a: Aircraft) { const n = this.civil.length; return !this.evacuated && !a.broken && (this.life === null || this.life * 1.6 > (this.civil.indexOf(a) + 0.5) / n); }
   private runwayBusy() { return this.field.blocks.some((b) => this.inRunway(b.x, b.z, 0.4)); }
+  /** 誘導路がこわれて、滑走路の出口（西のはし）に止まったままの飛行機がいるか */
+  private exitBlocked() { return !this.field.taxi && this.planes.some((b) => (b.state === 'TAXI_OUT' || b.state === 'PUSHBACK') && b.x < this.def.runway[0] + 10); }
   /** 駐機場のうしろの誘導路が空いていて、押し出してよいか */
   private mayPush(a: Aircraft) {
     if (!this.field.runway || !this.field.taxi || !this.allowed(a)) return false;
@@ -145,7 +147,8 @@ export class AirSystem {
     // 誘導路は東向きの一方通行。西から来る飛行機が通りすぎるまで、押し出さない（向かい合って動けなくなるのを防ぐ）
     const coming = (b: Aircraft) => {
       if (b === a || b.hidden || b.parked) return false;
-      if (b.state === 'TAXI_OUT' || b.state === 'PUSHBACK' || b.state === 'RETREAT') return b.x < x + 5.5;
+      // 滑走路の手前で待つ機も、押し出す先に尾が届くうちは待つ
+      if (b.state === 'TAXI_OUT' || b.state === 'HOLD' || b.state === 'PUSHBACK' || b.state === 'RETREAT' || (b.state === 'LINEUP' && b.z < this.def.taxi + 1)) return b.x < x + 5.5;
       const inbound = b.state === 'TAXI_IN' || b.state === 'LANDING' || (b.state === 'APPROACH' && this.runway === b.id);
       return inbound && b.stand !== null && this.def.stands[b.stand]!.at[0] > x - 10 && (b.state !== 'TAXI_IN' || b.x < x + 5.5);
     };
@@ -188,12 +191,13 @@ export class AirSystem {
     let want = a.spec.speed, accel = 2.6, brake = 3;
     if (ground) {
       const fast = a.state === 'TAKEOFF' || (a.state === 'LANDING' && a.s < a.mark.exit);
-      if (a.state === 'LANDING') { const d = Math.max(0, a.mark.exit - a.s); want = Math.min(want, Math.sqrt(TAXI * TAXI * 0.85 + 1.7 * d)); } else if (a.state !== 'TAKEOFF') want = a.back ? 1.8 + Math.min(1, this.field.level * 0.2) : a.state === 'RETREAT' ? 5 : TAXI;
+      if (a.state === 'LANDING') { const d = Math.max(0, a.mark.exit - a.s); want = Math.min(want, Math.sqrt(TAXI * TAXI * 0.85 + 1.7 * d)); if (d > 4 && this.exitBlocked()) want = Math.min(want, Math.sqrt(4 * Math.max(0, d - 7))); } else if (a.state !== 'TAKEOFF') want = a.back ? 1.8 + Math.min(1, this.field.level * 0.2) : a.state === 'RETREAT' ? 5 : TAXI;
       accel = a.state === 'TAKEOFF' ? 2.5 : 2; brake = 4;
       if (a.state !== 'TAKEOFF' && a.state !== 'LANDING' && a.state !== 'LINEUP') want = Math.min(want, 0.35 + Math.sqrt(1.5 * left));
-      if (!fast && a.ghost <= 0) want = Math.min(want, this.limit(a));
-      if (want < 0.15) a.stuck += dt; else a.stuck = 0;
-      if (a.stuck > 8) { a.stuck = 0; a.ghost = 3; }
+      if (!fast) want = Math.min(want, this.limit(a)); else a.behind = null;
+      // 順番を待っているだけの機は、動けないとは数えない。数えると、列の前の機を通りぬけてしまう
+      if (want < 0.15 && !this.waiting(a)) a.stuck += dt; else a.stuck = 0;
+      if (a.stuck > 8) { a.stuck = 0; a.ghost = 3; a.pass = a.behind; }
     } else {
       // 空では、前の飛行機に近づきすぎないように、ゆっくりになる
       for (const b of this.planes) if (b !== a && b.flying && !b.hidden && b.state !== 'SHOW') {
@@ -228,8 +232,8 @@ export class AirSystem {
       }
       case 'APPROACH': {
         const held = this.runway === a.id;
-        if (!held && a.s >= a.mark.gate) { if (this.runway !== null || !this.field.runway || this.runwayBusy()) { this.around(a); break; } this.runway = a.id; this.onNews('landing', a); }
-        if (held && a.y > 1.4 && (!this.field.runway || this.runwayBusy())) { this.around(a); break; }
+        if (!held && a.s >= a.mark.gate) { if (this.runway !== null || !this.field.runway || this.runwayBusy() || this.exitBlocked()) { this.around(a); break; } this.runway = a.id; this.onNews('landing', a); }
+        if (held && a.y > 1.4 && (!this.field.runway || this.runwayBusy() || this.exitBlocked())) { this.around(a); break; }
         if (a.s >= a.mark.touch) { a.set('LANDING'); if (this.closed) this.closed = false; this.onNews('touch', a); }
         break;
       }
@@ -240,16 +244,30 @@ export class AirSystem {
   }
   private settle(a: Aircraft) { this.park(a, a.stand!, this.rng.in(this.def.planes[this.civil.indexOf(a)]?.wait ?? [14, 20])); if (this.evacuated) a.wait = 3; }
 
-  /** 進む先に、ほかの飛行機・車・人がいたら、手前で止まる */
+  /** 滑走路の順番か、誘導路の修理を待つ列にいるか。前の機を順にたどって確かめる */
+  private waiting(a: Aircraft): boolean {
+    if (!this.field.taxi && a.state === 'TAXI_OUT') return true;
+    let b = a.behind;
+    for (let n = 0; b && n < this.planes.length; n++) {
+      if (b.state === 'HOLD' || b.state === 'LINEUP' || (!this.field.taxi && b.state === 'TAXI_OUT')) return true;
+      b = b.behind;
+    }
+    return false;
+  }
+  /** 進む先に、ほかの飛行機・車・人がいたら、手前で止まる。動けなくなったときの通りぬけは、その相手だけ */
   private limit(a: Aircraft): number {
     const f = dirOf(a.heading + (a.back ? Math.PI : 0)), half = a.spec.length / 2;
     let max = Infinity;
     const stop = (x: number, z: number, r: number, side: number) => {
       const dx = x - a.x, dz = z - a.z, d = dx * f.x + dz * f.z;
-      if (d > 0 && Math.abs(dx * f.z - dz * f.x) < side) max = Math.min(max, Math.max(0, (d - half - r - 0.5) * 1.6));
+      if (d <= 0 || Math.abs(dx * f.z - dz * f.x) >= side) return false;
+      const v = Math.max(0, (d - half - r - 0.5) * 1.6);
+      if (v >= max) return false;
+      max = v; return true;
     };
-    for (const b of this.planes) if (b !== a && !b.hidden && !b.flying) stop(b.x, b.z, b.spec.length / 2, b.parked ? 1.9 : 2.9);
-    for (const b of this.field.blocks) if (Math.abs(b.x - a.x) < 8 && Math.abs(b.z - a.z) < 8) stop(b.x, b.z, b.radius, 1.1 + b.radius * 0.5);
+    a.behind = null;
+    for (const b of this.planes) if (b !== a && !b.hidden && !b.flying && !(a.ghost > 0 && b === a.pass) && stop(b.x, b.z, b.spec.length / 2, b.parked ? 1.9 : 2.9)) a.behind = b;
+    if (a.ghost <= 0) for (const b of this.field.blocks) if (Math.abs(b.x - a.x) < 8 && Math.abs(b.z - a.z) < 8 && stop(b.x, b.z, b.radius, 1.1 + b.radius * 0.5)) a.behind = null;
     if (!this.field.taxi && a.state === 'TAXI_OUT') return 0;
     return max;
   }

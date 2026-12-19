@@ -37,25 +37,36 @@ function rules(s: ToyTownSim) {
 }
 
 describe('飛行機の行き来', () => {
-  it.each([[1, 0], [2, 3]])('15分間、重ならず、滑走路と駐機場を取り合わず、止まったままにならない（種 %i・レベル %i）', (seed, level) => {
-    // 飛行機の動きだけを見る。おてつだいは、ここでは起こさない
-    const g = airport(seed, level); g.store.getState().patchMap({ jobIn: 9999 }); g.reload(); for (const f of g.sim.facilities.list) g.sim.debugLevel(f.def.id, level); g.sim.debugPhase('PEACEFUL'); step(g, 0.5);
+  // 列の後ろで順番を待つ機や、西のはしで止まった機が重なっていた種も入れる
+  it.each([[1, 0], [2, 3], [3, 3], [12, 3], [19, 3], [23, 0], [27, 0], [41, 3], [69, 0]])('おてつだいをしながら15分間、重ならず、滑走路と駐機場を取り合わず、止まったままにならない（種 %i・レベル %i）', (seed, level) => {
+    const g = peace(seed, level), play = kid(g, 6); let jobs = 0; g.sim.on((e) => { if (e.type === 'reward' && e.amount >= 30) jobs++; });
     const air = g.sim.air!, seen = new Set<string>(), flights = new Map<number, number>(), still = new Map<number, number>();
     const pairs = new Map<string, number>(); let touch = 0, longest = 0, hold = 0;
     const news = air.onNews; air.onNews = (n, a) => { news(n, a); if (n === 'takeoff') flights.set(a.id, (flights.get(a.id) ?? 0) + 1); };
     step(g, 900, (s) => {
-      rules(s);
+      play(); rules(s);
       for (const a of air.planes) {
         seen.add(a.state);
-        const t = !a.parked && !a.hidden && a.state !== 'HOLD' && a.speed < 0.05 ? (still.get(a.id) ?? 0) + 1 : 0; still.set(a.id, t); longest = Math.max(longest, t);
+        const t = !a.parked && !a.hidden && a.state !== 'HOLD' && a.speed < 0.05 && air.field.taxi ? (still.get(a.id) ?? 0) + 1 : 0; still.set(a.id, t); longest = Math.max(longest, t);
         if (a.state === 'HOLD') hold = Math.max(hold, a.t);
         for (const b of air.planes) if (b.id > a.id && !a.hidden && !b.hidden && overlap(a, b)) { touch++; const k = [a, b].map((p) => `${p.kind}:${p.state}`).sort().join(' '); pairs.set(k, (pairs.get(k) ?? 0) + 1); }
       }
     });
     console.log(JSON.stringify({ seed, level, touch: touch / 15, longest: longest / 15, hold, flights: [...flights], pairs: [...pairs] }));
     for (const s of ['SERVICING', 'PUSHBACK', 'TAXI_OUT', 'HOLD', 'LINEUP', 'TAKEOFF', 'CLIMB', 'CRUISE', 'APPROACH', 'LANDING', 'TAXI_IN']) expect(seen, s).toContain(s);
-    expect(touch / 15).toBeLessThan(1); expect(longest / 15).toBeLessThan(20); expect(hold).toBeLessThan(90);
+    expect(touch, JSON.stringify([...pairs])).toBe(0); expect(jobs).toBeGreaterThan(3); expect(longest / 15).toBeLessThan(20); expect(hold).toBeLessThan(90);
     for (const a of air.civil) expect(flights.get(a.id) ?? 0, `${a.id}`).toBeGreaterThan(2);
+  });
+  it('誘導路がこわれて、滑走路の出口に機が止まっても、重ならない。直ると、また動きはじめる', () => {
+    const g = peace(1), air = g.sim.air!; let hit = 0;
+    // 西のはしへ押し出されたところで、誘導路がこわれる
+    until(g, () => air.civil.some((a) => a.state === 'TAXI_OUT' && a.x < -13) && air.civil.some((a) => a.flying && a.state !== 'TAKEOFF'), 900);
+    const out = air.civil.find((a) => a.state === 'TAXI_OUT' && a.x < -13)!, look = () => { for (const a of air.planes) for (const b of air.planes) if (b.id > a.id && !a.hidden && !b.hidden && overlap(a, b)) hit++; };
+    let shut = 0;
+    for (let n = 0; n < 5; n++) { g.sim.raise('taxiway', '3'); step(g, 12, () => { look(); if (!air.field.taxi) shut++; }); }
+    expect(shut).toBeGreaterThan(60);
+    until(g, () => out.flying, 180, look); step(g, 60, look);
+    expect(hit).toBe(0);
   });
   it('滑走路がこわれると、離着陸が止まる。直すと、また順番に飛びはじめる', () => {
     const g = peace(1, 2), air = g.sim.air!, news: AirNews[] = [];
