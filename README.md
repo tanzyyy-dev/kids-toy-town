@@ -64,7 +64,7 @@ React / TypeScript / Vite / Three.js / React Three Fiber / Drei / zustand / Web 
 
 ## 音声
 
-音声は開発時にローカルのAIモデルで生成し、MP3として同梱しています。ゲームの実行時にAIは使いません。作り方は [docs/AUDIO_GENERATION.md](docs/AUDIO_GENERATION.md) にあります。
+音楽・効果音と、文字が読めない子どものための音声ガイドがあります。どれも設定で別々に音量を変えられます。音声は開発時にローカルのAIモデルで生成し、MP3として同梱しています。ゲームの実行時にAIは使いません。作り方は [docs/AUDIO_GENERATION.md](docs/AUDIO_GENERATION.md) にあります。
 
 ## ドキュメント
 
@@ -85,6 +85,7 @@ React / TypeScript / Vite / Three.js / React Three Fiber / Drei / zustand / Web 
 - **このリポジトリのコードとドキュメント**：[MIT License](LICENSE) です。`public/audio` の音声は対象外で、下記の条件に従います。
 - **依存ライブラリ**：実行時の依存は MIT / Apache-2.0 / BSD-3-Clause / ISC です。
 - **音楽**（`public/audio/bgm`）：[ACE Music](https://acemusic.ai) v1 Flash で生成したAI音声です。
+- **声**（`public/audio/voice`）：[Irodori-TTS](https://huggingface.co/Aratako/Irodori-TTS-v5-Small) v5（MIT License）で生成したAI音声です。実在の人の声ではありません。
 - **効果音**（`public/audio/se`）：Stability AI の Stable Audio 3 Small-SFX で生成したAI音声です（Powered by Stability AI）。
 
-音声は、生成に使ったモデルの利用規約に従ってください。とくに、ほかの生成AIモデルの学習には使えません。モデルの重みは同梱していません。
+音声は、生成に使ったモデルの利用規約に従ってください。とくに、音楽と効果音は、ほかの生成AIモデルの学習には使えません。モデルの重みは同梱していません。

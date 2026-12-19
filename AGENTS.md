@@ -45,6 +45,7 @@ node scripts/screenshots.mjs <出力先>             # 主要な87場面を撮�
 - `wreck` に、`rescue` 以外の人の事件を入れない。助けに行く人がいなくなる。
 - 現在時刻は `clock.now()` だけを使う。遊ぶ時間と休憩は絶対時刻で計算する。
 - フェーズの移り方は `core/phase.ts` だけで決める。
+- 声は `VoiceGuide`（`audio/voice.ts`）に任せる。`sim` からは `news` で出来事だけを伝える。時間だけで鳴る声や、休憩中に繰り返す声を足さない（[AUDIO_GENERATION.md](docs/AUDIO_GENERATION.md)）。
 - セーブは `store.mutate` を通す（ほかのタブの変更を消さないため）。報酬は事件のIDごとに1回だけ。
 - 平和なときの「おてつだい」（`on: 'job'`）は、うれしい仕事だけにする。1件ずつ、頼まれなければ静かに引き上げ、損をさせない。
 - 小さな事件は `sim.stage(kind)`（寸劇つき）で起こす。`raise` は、いたずらの瞬間と怪獣だけが使う。

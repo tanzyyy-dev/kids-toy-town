@@ -109,6 +109,8 @@ zustand（コイン・時間・音量は共通、ほかはマップごと） ⇄
 
 ## 音
 
+音声ガイドは、`sim` の `phase` と `news` を `TownVoice` が声に置きかえ、`VoiceGuide` が順番を決め、`AudioEngine` が鳴らします。シミュレーションは声を知りません。決まりは [AUDIO_GENERATION.md](AUDIO_GENERATION.md#再生の決まり)。
+
 最初のタップまで `AudioContext` を作らず、音声ファイルも読みません。曲は `sim.mood` に合わせて `MAP.bgm` から選び、初めて必要になったときに読み込みます。効果音は、共通のものと、マップの `sfx` に書いたものだけを読みます。BGMのMP3には1周分の前後に余白があり、`loopStart` / `loopEnd` で折り返すので、MP3特有の無音による途切れが出ません。
 
 ## パフォーマンス
