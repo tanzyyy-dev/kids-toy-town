@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs><radialGradient id="s" cx=".5" cy=".35" r=".8"><stop offset="0" stop-color="#fff2ad"/><stop offset="1" stop-color="#ffc83d"/></radialGradient></defs>
+  <rect width="512" height="512" rx="112" fill="url(#s)"/>
+  <g transform="translate(256 256) scale(1.22) translate(-256 -266)">
+  <ellipse cx="256" cy="462" rx="92" ry="9" fill="#c98a1c" opacity=".28"/>
+  <g transform="rotate(-41 256 330)"><g stroke-width="7" stroke-linejoin="round"><path d="M242 214l13 -13v-50l-13 13z" fill="#7855c0" stroke="#7855c0"/><path d="M192 164l13 -13h50l-13 13z" fill="#c2a9f2" stroke="#c2a9f2"/><path d="M192 214v-50h50v50z" fill="#9a78e0" stroke="#9a78e0"/></g><g stroke-width="7" stroke-linejoin="round"><path d="M302 214l13 -13v-50l-13 13z" fill="#2b7cc0" stroke="#2b7cc0"/><path d="M252 164l13 -13h50l-13 13z" fill="#7cc4f7" stroke="#7cc4f7"/><path d="M252 214v-50h50v50z" fill="#3f9ee8" stroke="#3f9ee8"/></g><g transform="rotate(16 252 130)"><g stroke-width="7" stroke-linejoin="round"><path d="M276 142l12.48 -12.48v-48l-12.48 12.48z" fill="#dc5c86" stroke="#dc5c86"/><path d="M228 94l12.48 -12.48h48l-12.48 12.48z" fill="#ffb0c8" stroke="#ffb0c8"/><path d="M228 142v-48h48v48z" fill="#ff7fa8" stroke="#ff7fa8"/></g></g></g>
+  <g transform="rotate(38 256 330)"><rect x="247" y="168" width="18" height="46" rx="6" fill="#9a6236"/><circle cx="256" cy="146" r="40" fill="#2f9e58"/><circle cx="245" cy="135" r="17" fill="#5cc47c"/></g>
+  <circle cx="256" cy="330" r="128" fill="#58c069"/>
+  <clipPath id="w"><circle cx="256" cy="330" r="128"/></clipPath>
+  <g clip-path="url(#w)">
+    <path d="M120 372q44-40 84-12t70 4 62-34 70 14v130H120z" fill="#3fa9e0"/>
+    <path d="M120 372q44-40 84-12t70 4 62-34 70 14" fill="none" stroke="#fff1c4" stroke-width="11"/>
+    <path d="M150 300a112 112 0 0 1 66-76" fill="none" stroke="#a5e6a4" stroke-width="13" stroke-linecap="round"/>
+    <circle cx="226" cy="300" r="172" fill="none" stroke="#17506b" stroke-width="46" opacity=".13"/>
+  </g>
+  <g>
+    <rect x="207" y="136" width="98" height="82" rx="9" fill="#fff8e8"/><path d="M283 136h13q9 0 9 9v64q0 9-9 9h-13z" fill="#ecdcbd"/>
+    <path d="M192 138L256 80l64 58z" fill="#f2544f" stroke="#f2544f" stroke-width="18" stroke-linejoin="round"/>
+    <path d="M196 133L256 79" stroke="#ff8d84" stroke-width="9" stroke-linecap="round"/>
+    <path d="M238 218v-35q0-18 18-18t18 18v35z" fill="#3b6fb5"/>
+  </g>
+  </g>
+</svg>
