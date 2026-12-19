@@ -34,12 +34,17 @@ export function isBuildUnlocked(save: SaveData): boolean {
   return save.builds.unlocked || hasClearedBaseTowns(save);
 }
 
-/** 解放実績がそろっていれば unlocked を true にして永続化する */
+/**
+ * 解放実績がそろっていれば unlocked を true にして永続化する。
+ * newlyUnlocked は「お祝いをまだ見せていない」の意味。TOP画面で先に解放されても、次に街へ入ったときに見せられる。
+ * もう用地を持っている人には、いまさら見せない。
+ */
 export function syncBuildUnlock(save: SaveData): { save: SaveData; newlyUnlocked: boolean } {
-  if (save.builds.unlocked) return { save, newlyUnlocked: false };
+  const newlyUnlocked = !save.builds.unlockCelebrated && !Object.values(save.builds.works).some((w) => w.owned);
+  if (save.builds.unlocked) return { save, newlyUnlocked };
   if (!hasClearedBaseTowns(save)) return { save, newlyUnlocked: false };
   return {
-    newlyUnlocked: !save.builds.unlockCelebrated,
+    newlyUnlocked,
     save: { ...save, builds: { ...save.builds, unlocked: true } },
   };
 }

@@ -8,6 +8,7 @@ import { wheelGeometry } from '../../models/vehicles';
 import { clamp, clamp01, damp } from '../../../utils/math';
 import { findBlock } from '../index';
 import { blocksUpToStage } from '../logic';
+import { LANES, laneAt } from '../paths';
 import type { BuildEvent, BuildSiteSim } from '../sim';
 import type { BlockDef, BlockShape, BuildWorkDef, BuildWorkSave } from '../types';
 import {
@@ -47,8 +48,13 @@ function PlacedBlocks({ sim, def, getSave }: { sim: BuildSiteSim; def: BuildWork
   const geos = useMemo(() => Object.fromEntries(SHAPES.map((s) => [s, blockGeometry(s)])) as Record<BlockShape, THREE.BufferGeometry>, []);
   const T = useMemo(() => ({ m: new THREE.Matrix4(), p: new THREE.Vector3(), q: new THREE.Quaternion(), e: new THREE.Euler(), s: new THREE.Vector3(), c: new THREE.Color() }), []);
 
+  const drawn = useRef({ key: '', moving: false });
   useFrame(() => {
-    const ws = getSave();
+    const ws = getSave(), d = drawn.current;
+    // 置いたブロックが変わったときと、弾んでいるあいだだけ描き直す
+    const key = `${ws.placed.length}:${ws.placed.at(-1) ?? ''}`, moving = sim.bounces.size > 0;
+    if (key === d.key && !moving && !d.moving) return;
+    d.key = key; d.moving = moving;
     const placedSet = new Set(ws.placed);
     const [ox, oz] = def.site.origin;
     for (const shape of SHAPES) {
@@ -310,8 +316,9 @@ function CastleGimmicks({ sim, def, getSave }: { sim: BuildSiteSim; def: BuildWo
       floatRefs.current.forEach((f, i) => {
         if (!f) return;
         const a = gm.paradeT * pr + (i / 3) * Math.PI * 2 + t * 0.25;
-        f.position.set(Math.cos(a) * 4.9, 0.26, 6.9 + Math.sin(a) * 1.4);
-        f.rotation.y = -a;
+        const p = laneAt(LANES.castle, a);
+        f.position.set(p.x, 0.06, p.z);
+        f.rotation.y = p.yaw;
       });
     }
   });

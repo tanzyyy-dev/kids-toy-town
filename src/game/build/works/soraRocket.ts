@@ -326,7 +326,7 @@ const stages: readonly BuildStageDef[] = [
     revealName: 'うちゅう きち',
     gimmicks: [
       { id: 'radar-dish', stage: 2, at: [3.8, 3.8, -3.2], r: 2.2, sfx: 'powerup' },
-      { id: 'mars-rover', stage: 2, at: [1.0, 1.0, 4.6], r: 2.5, sfx: 'cheer' },
+      { id: 'mars-rover', stage: 2, at: [1.0, 0.8, 8.5], r: 2.5, sfx: 'cheer' },
     ],
     celebration: {
       cameraZoom: 0.92,

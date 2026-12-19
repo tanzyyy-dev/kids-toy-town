@@ -349,7 +349,7 @@ const stages: readonly BuildStageDef[] = [
     gimmicks: [
       { id: 'dino-longneck', stage: 2, at: [-0.3, 3.6, -1.8], r: 2.6, sfx: 'roar' },
       { id: 'waterfall', stage: 2, at: [-5.0, 2.2, -4.5], r: 2.2, sfx: 'splash' },
-      { id: 'tour-tram', stage: 2, at: [0, 1.0, 5.7], r: 2.6, sfx: 'bell' },
+      { id: 'tour-tram', stage: 2, at: [1.5, 0.8, 9.7], r: 2.6, sfx: 'bell' },
     ],
     celebration: {
       cameraZoom: 0.92,

@@ -1,5 +1,5 @@
 import { BALANCE } from '../../config/balance';
-import { groundY, nodeDef, TRAY, type NodeId } from '../../config/layout';
+import { annex, groundY, nodeDef, TRAY, type NodeId } from '../../config/layout';
 import { MAP } from '../../maps';
 import type { IncidentKind } from '../../maps/types';
 import { VEHICLE_SPECS, type VehicleKind, type VehicleRole } from '../../config/vehicles';
@@ -467,7 +467,7 @@ export class TrafficSystem {
   /** 坂では、前と後ろの車輪の高さに合わせる */
   private level(v: Vehicle, half: number) {
     const s = Math.sin(v.heading) * half, c = Math.cos(v.heading) * half, a = landY(v.x + s, v.z + c), b = landY(v.x - s, v.z - c);
-    v.y = MAP.ground ? (a + b) / 2 : elevation(v.x); v.pitch = MAP.ground ? Math.atan2(a - b, half * 2) : 0;
+    v.y = MAP.ground ? (a + b) / 2 : elevation(v.x, v.z); v.pitch = MAP.ground ? Math.atan2(a - b, half * 2) : 0;
   }
 
   private sampleTrack(v: Vehicle, s: number) {
@@ -504,9 +504,11 @@ export class TrafficSystem {
 }
 
 /** その場所の、地面の高さ。台のはしと坂を合わせる */
-export const landY = (x: number, z: number) => elevation(x) + groundY(x, z);
+export const landY = (x: number, z: number) => elevation(x, z) + groundY(x, z);
 /** トレイの外（テーブルの上）から街へ、ぴょんと上がる高さ */
-export function elevation(x: number): number {
+export function elevation(x: number, z: number): number {
+  const a = annex.area;
+  if (a && x > a.x0 && x < a.x1 && z > a.z0 && z < a.z1) return 0;
   const d = TRAY.halfX - Math.abs(x); // 正ならトレイの上
   const t = clamp01((d + 1.2) / 1.6);
   const base = TRAY.tableY * (1 - t * t * (3 - 2 * t));

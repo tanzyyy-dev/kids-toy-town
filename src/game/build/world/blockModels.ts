@@ -87,11 +87,6 @@ export const buildSiteGroundModel = (site: BuildSiteLayout) =>
       site.theme === 'space' ? '#587eb5' :
       site.theme === 'dino' ? '#63b36d' :
       '#ffab66';
-    const baseGrass =
-      site.theme === 'ship' ? '#d5d9e0' :
-      site.theme === 'space' ? '#95cf7b' :
-      site.theme === 'dino' ? '#79c25f' :
-      '#87cf6b';
 
     // おもちゃの白いトレイ
     k.slab(roundRect(X * 2 + 0.9, Z * 2 + 0.9, 3.2), 0.5, bandColor, tableY, { bevel: 0.16 });
@@ -103,7 +98,7 @@ export const buildSiteGroundModel = (site: BuildSiteLayout) =>
       k.slab(roundRect(X * 2, Z * 2, 2.8), 0.24, '#56c2eb', -0.44, { rough: 0.18 });
     } else {
       k.slab(roundRect(X * 2 + 1.5, Z * 2 + 1.5, 3.5), 0.62, C.tray, tableY + 0.42, { bevel: 0.2 });
-      k.slab(roundRect(X * 2, Z * 2, 2.8), 0.16, baseGrass, -0.1, { rough: 0.86 });
+      k.slab(roundRect(X * 2, Z * 2, 2.8), 0.16, C.grass, -0.1, { rough: 0.86 });
     }
 
     // 親タウンの土台とカチッとつながるジョイント橋プレート
@@ -237,7 +232,8 @@ export const buildSiteGroundModel = (site: BuildSiteLayout) =>
     const roadCz = (uz + tz) / 2;
     const roadW = Math.abs(ux - tx) + 3.2;
     const roadD = Math.abs(uz - tz) + 3.6;
-    const roadBaseY = site.theme === 'ship' ? 0.055 : 0.03;
+    // 岸壁や舗装と同じ高さに重ねない（ちらつく）
+    const roadBaseY = site.theme === 'ship' || site.theme === 'space' ? 0.07 : 0.03;
     k.slab(roundRect(roadW, roadD, 0.7, roadCx, roadCz), 0.07, C.roadEdge, roadBaseY, { rough: 0.8 });
     k.slab(roundRect(roadW - 0.3, roadD - 0.7, 0.55, roadCx, roadCz), 0.08, C.road, roadBaseY + 0.01, { rough: 0.82 });
     const horiz = Math.abs(ux - tx) >= Math.abs(uz - tz);

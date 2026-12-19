@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { stageProgress, workSaveOf } from '../game/build/logic';
+import { blocksUpToStage, stageProgress, workSaveOf } from '../game/build/logic';
 import type { BuildWorkDef } from '../game/build/types';
 import { useGame } from '../game/state/store';
 import { projectPoint } from '../game/world/Stage';
@@ -29,7 +29,8 @@ export function BuildWorldSign({
   useEffect(() => {
     let raf = 0;
     const [ox, oz] = def.site.offset;
-    const anchorY = !ws.owned ? 1.8 : def.site.theme === 'space' ? 6.6 : def.site.theme === 'ship' ? 4.8 : 4.2;
+    // サインは、いまの段階でできあがる作品のてっぺんより上に出す。作品をかくさない
+    const anchorY = !ws.owned ? 1.8 : 1 + Math.max(...blocksUpToStage(def, ws.stage).map((b) => b.pos[1] + b.scale[1]));
 
     let lastKey = '';
     const tick = () => {
@@ -47,12 +48,13 @@ export function BuildWorldSign({
         }
         return;
       }
-      const p = projectPoint(ox, anchorY, oz);
-      if (!p) return;
+      // 見えているかどうかは土地のまんなかで決める。背の高い作品でも、現場が見えているのに「あっち」と出さない
+      const p = projectPoint(ox, 1, oz), top = projectPoint(ox, anchorY, oz);
+      if (!p || !top) return;
 
       const onScreen = p.x >= 56 && p.x <= p.w - 56 && p.y >= 76 && p.y <= p.h - 90;
       if (onScreen) {
-        const rx = Math.round(p.x), ry = Math.round(p.y);
+        const rx = Math.round(top.x), ry = Math.round(Math.max(132, top.y));
         const key = `s:${rx}:${ry}`;
         if (key !== lastKey) {
           sign.style.transform = `translate(${rx}px, ${ry}px) translate(-50%, -100%)`;
@@ -65,8 +67,9 @@ export function BuildWorldSign({
       } else {
         const ex = Math.round(Math.max(46, Math.min(p.w - 46, p.x)));
         const ey = Math.round(Math.max(108, Math.min(p.h - 118, p.y)));
-        const dx = p.x - ex;
-        const dy = p.y - ey;
+        // 画面のまんなかから見た向き
+        const dx = p.x / p.w - 0.5;
+        const dy = p.y / p.h - 0.5;
         const arrow = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? '→' : '←') : (dy > 0 ? '↓' : '↑');
         const key = `e:${ex}:${ey}:${arrow}`;
         if (key !== lastKey) {
@@ -85,7 +88,7 @@ export function BuildWorldSign({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [def, ws.owned, hidden]);
+  }, [def, ws.owned, ws.stage, hidden]);
 
   const label = !ws.owned ? '＋' : prog.isFinalComplete ? '' : prog.isStageComplete ? 'できたよ！' : `${prog.pct}%`;
   const state = !ws.owned ? 'unowned' : prog.isFinalComplete ? 'done' : prog.isStageComplete ? 'ready' : 'building';

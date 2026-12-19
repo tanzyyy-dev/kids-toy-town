@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { debug, expect, ready, test, town } from './helpers';
 
 const SEED_CLEARED = (coins = 10_000, mapId = 'kotokoto') => ({
   version: 3,
@@ -160,4 +161,59 @@ test('v6.5 全4タウン横断：自由カメラ移動で位置が保持され�
   await expect(page.getByTestId('map-build-sora')).toHaveAttribute('data-state', 'unowned');
   await expect(page.getByTestId('map-build-yama')).toHaveAttribute('data-state', 'building');
   await expect(page.getByTestId('map-build-minato')).toHaveAttribute('data-state', 'building');
+});
+
+const seed = (page: Page, save: unknown) => page.addInitScript((s) => {
+  if (!localStorage.getItem('kotokoto-town:save')) localStorage.setItem('kotokoto-town:save', JSON.stringify(s));
+}, save);
+const panX = (page: Page) => page.evaluate(() => (window as unknown as { __view: { panX: number } }).__view.panX);
+
+test('建築を解放したあとも、ゆっくりしたドラッグが途中で切れない', async ({ page }) => {
+  await seed(page, SEED_CLEARED());
+  await page.goto('/?seed=1&map=kotokoto');
+  await ready(page);
+  await page.mouse.move(1000, 680);
+  await page.mouse.down();
+  const at: number[] = [];
+  for (let i = 1; i <= 30; i++) {
+    await page.mouse.move(1000 - i * 10, 680);
+    await page.waitForTimeout(50);
+    if (i % 10 === 0) at.push(await panX(page));
+  }
+  await page.mouse.up();
+  expect(at[0]!).toBeGreaterThan(1);
+  expect(at[1]! - at[0]!).toBeGreaterThan(2);
+  expect(at[2]! - at[1]!).toBeGreaterThan(2);
+});
+
+test('TOP画面を通っても、解放のお祝いが街で1回だけ出る。右下の土地は、右向きの矢印で案内する', async ({ page }) => {
+  await seed(page, SEED_CLEARED());
+  await page.goto('/?seed=1');
+  await page.getByTestId('map-kotokoto').click();
+  await ready(page);
+  await expect(page.getByTestId('build-unlocked-toast')).toBeVisible();
+  await expect(page.locator('.bedge-arrow')).toHaveText('→');
+  await page.reload();
+  await page.getByTestId('map-kotokoto').click();
+  await ready(page);
+  await page.waitForTimeout(1200);
+  await expect(page.getByTestId('build-unlocked-toast')).toHaveCount(0);
+});
+
+test('街で遊んでいる途中に解放されても、時間切れで建築が止まる', async ({ page }) => {
+  const s = SEED_CLEARED();
+  s.maps.yama.bossWins = 0;
+  await seed(page, s);
+  await page.goto('/?seed=1&map=kotokoto');
+  await ready(page);
+  await page.waitForFunction(() => '__debug' in window);
+  await page.evaluate(() => {
+    type S = { maps: Record<string, { bossWins: number }> };
+    (window as unknown as { __game: { getState(): { mutate(f: (s: S) => S): void } } }).__game.getState()
+      .mutate((x) => ({ ...x, maps: { ...x.maps, yama: { ...x.maps.yama!, bossWins: 1 } } }));
+  });
+  await page.waitForFunction(() => '__buildSim' in window);
+  await debug(page, 'at(30)');
+  await expect.poll(() => town(page, (t) => t.snapshot().phase)).toBe('SESSION_END_INVASION');
+  expect(await page.evaluate(() => (window as unknown as { __buildSim: { paused: boolean } }).__buildSim.paused)).toBe(true);
 });

@@ -141,6 +141,8 @@ export function createGameStore(storage: SaveStorage | null) {
       clearGift() { set({ gift: null }); },
       setFocus(focus) { set({ focus }); },
       syncUnlock() {
+        const b = get().save.builds;
+        if (b.unlocked && b.unlockCelebrated) return false;
         let newly = false;
         mutate((s) => { const r = syncBuildUnlock(s); newly = r.newlyUnlocked; return r.save; });
         return newly;

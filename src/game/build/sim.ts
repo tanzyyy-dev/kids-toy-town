@@ -1,6 +1,7 @@
 import type { SfxName } from '../../audio/names';
 import { clamp01, damp, lerp } from '../../utils/math';
 import { findBlock } from './index';
+import { LANES } from './paths';
 import type { BlockDef, BuildWorkDef, BuildWorkSave } from './types';
 
 export type JobState = 'idle' | 'delivering' | 'unloading' | 'crane_to_pickup' | 'crane_lift' | 'crane_swing' | 'crane_lower' | 'snap';
@@ -232,7 +233,7 @@ export class BuildSiteSim {
       case 'parade':
         this.gimmick.paradeOn = !this.gimmick.paradeOn;
         for (const w of this.workers) w.cheer = 1;
-        this.emit({ type: 'fx', kind: 'confetti', x: ox, y: 2.5, z: oz + 6.2, n: 24 });
+        this.emit({ type: 'fx', kind: 'confetti', x: ox, y: 2.5, z: oz + LANES.castle.cz, n: 24 });
         break;
       // みなとタウン：豪華客船
       case 'ship-horn':
@@ -288,7 +289,7 @@ export class BuildSiteSim {
       case 'mars-rover':
         this.gimmick.roverBoost = 1;
         for (const w of this.workers) w.cheer = 0.8;
-        this.emit({ type: 'fx', kind: 'confetti', x: ox - 1.5, y: 1.6, z: oz + 4.4, n: 12 });
+        this.emit({ type: 'fx', kind: 'confetti', x: ox + LANES.space.cx, y: 1.6, z: oz + LANES.space.cz, n: 12 });
         break;
       // やまタウン：恐竜パーク
       case 'dino-baby':
@@ -319,7 +320,7 @@ export class BuildSiteSim {
       case 'tour-tram':
         this.gimmick.dinoTramOn = !this.gimmick.dinoTramOn;
         for (const w of this.workers) w.cheer = 0.8;
-        this.emit({ type: 'fx', kind: 'star', x: ox, y: 1.6, z: oz + 5.8, n: 10 });
+        this.emit({ type: 'fx', kind: 'star', x: ox + LANES.dino.cx, y: 1.6, z: oz + LANES.dino.cz, n: 10 });
         break;
     }
     return true;
@@ -458,7 +459,7 @@ export class BuildSiteSim {
       const s = this.def.site;
       this.truck.x = lerp(s.unloadAt[0], s.truckExit[0], ease);
       this.truck.z = lerp(s.unloadAt[1], s.truckExit[1], ease);
-      this.truck.heading = Math.atan2(s.truckExit[0] - s.unloadAt[0], s.truckExit[1] - s.unloadAt[1]);
+      // 向きは変えず、来た道をバックで車庫へ戻る
       if (u >= 1) {
         this.truck.phase = 'away';
         this.truck.visible = false;

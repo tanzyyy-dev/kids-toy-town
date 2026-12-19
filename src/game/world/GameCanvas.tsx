@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { BuildSiteSim } from '../build/sim';
 import type { BuildWorkDef, BuildWorkSave } from '../build/types';
 import { buildLocalToWorld } from '../build/logic';
+import { annex } from '../config/layout';
 import { BuildWorld } from '../build/world/BuildWorld';
 import type { ToyTownSim } from '../sim';
 import { AnimalView } from './AnimalView';
@@ -185,7 +186,12 @@ export function GameCanvas({
   }, []);
   view.buildDef = build?.def ?? null;
   useEffect(() => {
-    return () => { view.buildDef = null; view.anchor = null; view.panX = 0; view.panZ = 0; view.zoom = 1; };
+    const s = build?.def.site;
+    // 街とのすきま（2.1）も、ひとつづきの地面として渡る
+    annex.area = s ? { x0: s.offset[0] - s.tray.halfX - 2.1, x1: s.offset[0] + s.tray.halfX, z0: s.offset[1] - s.tray.halfZ, z1: s.offset[1] + s.tray.halfZ } : null;
+  }, [build?.def]);
+  useEffect(() => {
+    return () => { annex.area = null; view.buildDef = null; view.anchor = null; view.panX = 0; view.panZ = 0; view.zoom = 1; };
   }, []);
   return (
     <Canvas

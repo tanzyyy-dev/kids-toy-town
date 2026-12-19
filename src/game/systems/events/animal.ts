@@ -68,7 +68,7 @@ export class Animal {
       this.way = job.way.slice(1);
       this.x = job.way[0]!.x; this.z = job.way[0]!.z; this.heading = Math.atan2(-this.x, 0);
     }
-    this.y = elevation(this.x);
+    this.y = elevation(this.x, this.z);
   }
 
   get radius() { return this.kind === 'cat' ? 2.3 : 2; }
@@ -211,7 +211,7 @@ export class Animal {
     this.speed = damp(this.speed, want, rate, dt);
     this.x += Math.sin(this.heading) * this.speed * dt;
     this.z += Math.cos(this.heading) * this.speed * dt;
-    this.y = elevation(this.x);
+    this.y = elevation(this.x, this.z);
     this.gait += this.speed * dt * (this.kind === 'cat' ? 1.55 : 1.7);
   }
 

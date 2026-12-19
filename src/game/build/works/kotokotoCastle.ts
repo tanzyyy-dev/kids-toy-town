@@ -412,7 +412,7 @@ const STAGES: readonly BuildStageDef[] = [
     gimmicks: [
       { id: 'fountain', stage: 2, at: [0, 1.0, 6.2], r: 1.9, sfx: 'splash' },
       { id: 'grand-gate', stage: 2, at: [0, 1.4, 3.9], r: 1.6, sfx: 'bell' },
-      { id: 'parade', stage: 2, at: [0, 0.9, 7.2], r: 1.8, sfx: 'fanfare' },
+      { id: 'parade', stage: 2, at: [0, 0.9, 10.2], r: 2.6, sfx: 'fanfare' },
     ],
     celebration: {
       cameraZoom: 1.02,
@@ -438,11 +438,11 @@ export const kotokotoCastle: BuildWorkDef = {
     origin: [0, 0],
     unloadAt: [-9.2, 3.8],
     truckEnter: [-15.2, 5.4],
-    truckExit: [-15.2, 8.2],
+    truckExit: [-15.2, 5.4],
     craneAt: [-8.6, -2.5],
     workers: [[-7.6, 5.4], [8.3, 4.6], [-6.8, -7.8]],
     entrance: [-16.8, 0],
   },
   bgm: 'town',
-  sfx: ['blocksnap', 'blockbuy', 'firework', 'winch', 'bell', 'duck'],
+  sfx: ['blocksnap', 'blockbuy', 'firework', 'winch', 'bell', 'dock'],
 };

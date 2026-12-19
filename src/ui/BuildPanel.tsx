@@ -38,7 +38,7 @@ export function BuildPanel({
     buyingRef.current = false;
     if (!r.ok) { bump('lot'); audio.play('tap', 0.7, 0.5); return; }
     audio.play('powerup', 1, 0.75);
-    voice.say('common/build-arrived');
+    voice.say('common/build-open');
     setConfirmLot(false);
     onLotBought();
   };

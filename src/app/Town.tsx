@@ -29,7 +29,9 @@ const isBossPhase = (p: ToyTownSim['phase']) =>
  */
 export default function Town({ sim, covered, onEnd, onStale, onMap, onReady: ready1 }: { sim: ToyTownSim; covered: boolean; onEnd: () => void; onStale: () => void; onMap: () => void; onReady: () => void }) {
   const panel = useGame((s) => s.panel);
-  const save = useGame((s) => s.save);
+  // セーブ全体は見ない。0.5秒ごとの読み直しで描き直すと、ドラッグ中のタッチ操作まで作り直されてしまう
+  const unlocked = useGame((s) => isBuildUnlocked(s.save));
+  const [phase, setPhase] = useState(sim.phase);
   const [ready, setReady] = useState(false);
   const [wipe, setWipe] = useState(0);
   const [notice, setNotice] = useState(false);
@@ -39,9 +41,8 @@ export default function Town({ sim, covered, onEnd, onStale, onMap, onReady: rea
   const pendingToastRef = useRef<number | null>(null);
 
   const mapWorks = worksForMap(MAP.id);
-  const unlocked = isBuildUnlocked(save);
   const buildDef = unlocked && mapWorks.length > 0 ? mapWorks[0]! : null;
-  const buildWs = buildDef ? (save.builds.works[buildDef.id] ?? workSaveOf(save, buildDef.id)) : null;
+  const owned = useGame((s) => !!buildDef && workSaveOf(s.save, buildDef.id).owned);
 
   const buildSim = useMemo(() => {
     if (!buildDef) return null;
@@ -51,6 +52,10 @@ export default function Town({ sim, covered, onEnd, onStale, onMap, onReady: rea
       markCelebrated: (stage) => useGame.getState().markBuildCelebrated(buildDef.id, stage),
     });
   }, [buildDef]);
+  /** 街で遊んでいる途中に解放されることもあるので、下の効果からは、いつも今の現場を見る */
+  const site = useRef(buildSim);
+  site.current = buildSim;
+  const stopBuild = () => { if (site.current) site.current.paused = true; };
 
   const showToast = useCallback((stage: number) => {
     setBuildToast(stage);
@@ -130,12 +135,13 @@ export default function Town({ sim, covered, onEnd, onStale, onMap, onReady: rea
       else if (e.type === 'wipe') setWipe((n) => n + 1);
       else if (e.type === 'facility') useGame.getState().openFacility(e.id);
       else if (e.type === 'phase') {
+        setPhase(e.phase);
         if (isBossPhase(e.phase)) {
           closePanels();
           setShowBuildPanel(false);
         }
         if (e.phase === 'SESSION_END_INVASION') {
-          if (buildSim) buildSim.paused = true;
+          stopBuild();
           setCamMode('town');
         }
         if (e.phase === 'PEACEFUL' && pendingToastRef.current !== null) {
@@ -164,14 +170,15 @@ export default function Town({ sim, covered, onEnd, onStale, onMap, onReady: rea
     const check = () => {
       if (document.hidden) return;
       const g = useGame.getState();
-      if (sim.ended) { if (buildSim) buildSim.paused = true; onEnd(); return; }
-      if (isStale(useGame, sim)) { if (buildSim) buildSim.paused = true; onStale(); return; }
+      if (sim.ended) { stopBuild(); onEnd(); return; }
+      if (isStale(useGame, sim)) { stopBuild(); onStale(); return; }
       if (endSessionIfDue(useGame, sim)) {
-        if (buildSim) buildSim.paused = true;
+        stopBuild();
         closePanels(); setShowBuildPanel(false); g.setFocus(null); setNotice(false); return;
       }
       g.checkDaily();
-      if (g.syncUnlock()) {
+      // お祝いは、街が落ちついているとき（パレード中も）に見せる
+      if (g.syncUnlock() && (!isBossPhase(sim.phase) || sim.phase === 'VICTORY_PARADE')) {
         g.markUnlockCelebrated();
         audio.play('fanfare', 1, 0.55);
         voice.say('common/build-unlock1');
@@ -203,15 +210,15 @@ export default function Town({ sim, covered, onEnd, onStale, onMap, onReady: rea
 
   const getBuildSave = useCallback(() => (buildDef ? workSaveOf(useGame.getState().save, buildDef.id) : workSaveOf(useGame.getState().save, '')), [buildDef]);
   const canvasBuild: GameCanvasBuild | null = useMemo(() => {
-    if (!buildDef || !buildSim || !buildWs) return null;
+    if (!buildDef || !buildSim) return null;
     return {
       sim: buildSim,
       def: buildDef,
-      owned: buildWs.owned,
+      owned,
       getSave: getBuildSave,
       onTapSite: onTapBuildSite,
     };
-  }, [buildDef, buildSim, buildWs, getBuildSave, onTapBuildSite]);
+  }, [buildDef, buildSim, owned, getBuildSave, onTapBuildSite]);
 
   return (
     <main className="app" data-ready={ready && !covered} data-map={MAP.id}>
@@ -220,7 +227,7 @@ export default function Town({ sim, covered, onEnd, onStale, onMap, onReady: rea
       {buildDef && (
         <BuildWorldSign
           def={buildDef}
-          hidden={panel !== 'none' || sim.phase === 'SESSION_END_INVASION' || sim.phase === 'COOLDOWN'}
+          hidden={panel !== 'none' || showBuildPanel || isBossPhase(phase)}
           onTapSign={onTapBuildSite}
           onTapEdge={() => focusBuildSite(true)}
         />
@@ -235,7 +242,7 @@ export default function Town({ sim, covered, onEnd, onStale, onMap, onReady: rea
       {panel === 'facility' && <Suspense fallback={null}><FacilityPanel onBuy={onBuy} /></Suspense>}
       {panel === 'settings' && <Settings />}
       {notice && <div className="notice" role="status" data-testid="notice"><span><Boss /></span><b>もうすこししたら<br />おやすみの じかん</b></div>}
-      {buildToast !== null && !isBossPhase(sim.phase) && (
+      {buildToast !== null && !isBossPhase(phase) && (
         <button
           className="notice bdone-toast"
           role="status"
@@ -245,7 +252,7 @@ export default function Town({ sim, covered, onEnd, onStale, onMap, onReady: rea
           <span><Blocks /></span><b>できたよ！ みにいこう！</b>
         </button>
       )}
-      {unlockedToast && (
+      {unlockedToast && (!isBossPhase(phase) || phase === 'VICTORY_PARADE') && (
         <div className="notice bunlock-toast" role="status" data-testid="build-unlocked-toast">
           <span><Star on /></span><b>みんなの まちが へいわになったね！<br />こんどは なにか つくってみよう！</b>
         </div>

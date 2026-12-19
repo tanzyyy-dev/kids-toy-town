@@ -16,5 +16,8 @@ export const nodeDef = (id: NodeId): NodeDef => {
   return n;
 };
 
+/** 街のとなりにつないだ土地（建築エリア）の範囲。机の高さまで降りずに、そのまま歩いて渡れる。見た目の高さだけに使う */
+export const annex: { area: { x0: number; x1: number; z0: number; z1: number } | null } = { area: null };
+
 /** 地面の高さ。坂のないマップでは、いつも0 */
 export const groundY = (x: number, z: number) => MAP.ground?.(x, z) ?? 0;

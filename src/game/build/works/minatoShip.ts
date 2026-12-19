@@ -323,7 +323,7 @@ const stages: readonly BuildStageDef[] = [
     revealName: 'ごうか きゃくせん',
     gimmicks: [
       { id: 'ship-pool', stage: 2, at: [0, 3.8, 0.9], r: 2.1, sfx: 'splash' },
-      { id: 'ship-parade', stage: 2, at: [0, 1.6, 3.8], r: 2.8, sfx: 'cheer' },
+      { id: 'ship-parade', stage: 2, at: [0, 0.6, 6.4], r: 2.8, sfx: 'cheer' },
     ],
     celebration: {
       cameraZoom: 0.95,

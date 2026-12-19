@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { C } from '../../config/palette';
 import { Kit, once } from '../../models/kit';
 import { plastic } from '../../models/materials';
+import { LANES, laneAt } from '../paths';
 import type { BuildSiteSim } from '../sim';
 import type { BuildWorkDef, BuildWorkSave } from '../types';
 import { flagGeo } from './blockModels';
@@ -92,14 +93,14 @@ export function ShipGimmicks({ sim, def, getSave }: { sim: BuildSiteSim; def: Bu
     if (s3) {
       const sp = gm.shipParadeOn ? 0.95 : 0.38;
       if (b1.current) {
-        const a1 = gm.shipParadeT * sp + t * 0.25;
-        b1.current.position.set(Math.cos(a1) * 8.4, -0.18 + Math.sin(t * 3) * 0.04, 1.8 + Math.sin(a1) * 4.2);
-        b1.current.rotation.y = Math.atan2(-Math.sin(a1) * 8.4, Math.cos(a1) * 4.2);
+        const p = laneAt(LANES.ship, gm.shipParadeT * sp + t * 0.25);
+        b1.current.position.set(p.x, -0.18 + Math.sin(t * 3) * 0.04, p.z);
+        b1.current.rotation.y = p.yaw;
       }
       if (b2.current) {
-        const a2 = gm.shipParadeT * sp + t * 0.25 + PI;
-        b2.current.position.set(Math.cos(a2) * 8.4, -0.18 + Math.sin(t * 3 + 1.5) * 0.04, 1.8 + Math.sin(a2) * 4.2);
-        b2.current.rotation.y = Math.atan2(-Math.sin(a2) * 8.4, Math.cos(a2) * 4.2);
+        const p = laneAt(LANES.ship, gm.shipParadeT * sp + t * 0.25 + PI);
+        b2.current.position.set(p.x, -0.18 + Math.sin(t * 3 + 1.5) * 0.04, p.z);
+        b2.current.rotation.y = p.yaw;
       }
     }
   });
@@ -242,11 +243,9 @@ export function SpaceGimmicks({ sim, def, getSave }: { sim: BuildSiteSim; def: B
       dishRef.current.rotation.y = t * (0.7 + gm.dishBoost * 2.2);
     }
     if (roverRef.current && s3) {
-      const rt = gm.roverT * 0.55;
-      const rx = 1.0 + Math.cos(rt) * 3.6;
-      const rz = 4.6 + Math.sin(rt) * 1.3;
-      roverRef.current.position.set(rx, 0.12, rz);
-      roverRef.current.rotation.y = Math.atan2(-Math.sin(rt) * 3.6, Math.cos(rt) * 1.3);
+      const p = laneAt(LANES.space, gm.roverT * 0.55);
+      roverRef.current.position.set(p.x, 0.12, p.z);
+      roverRef.current.rotation.y = p.yaw;
     }
   });
 
@@ -409,11 +408,9 @@ export function DinoGimmicks({ sim, def, getSave }: { sim: BuildSiteSim; def: Bu
       fallRef.current.instanceMatrix.needsUpdate = true;
     }
     if (tramRef.current && s3) {
-      const a = gm.dinoTramT * 0.42;
-      const rx = Math.cos(a) * 6.4;
-      const rz = 0.5 + Math.sin(a) * 5.2;
-      tramRef.current.position.set(rx, 0.08, rz);
-      tramRef.current.rotation.y = Math.atan2(-Math.sin(a) * 6.4, Math.cos(a) * 5.2);
+      const p = laneAt(LANES.dino, gm.dinoTramT * 0.42);
+      tramRef.current.position.set(p.x, 0.08, p.z);
+      tramRef.current.rotation.y = p.yaw;
     }
   });
 

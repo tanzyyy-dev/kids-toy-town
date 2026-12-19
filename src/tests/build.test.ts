@@ -13,6 +13,7 @@ import {
   worldToBuildLocal,
   workSaveOf,
 } from '../game/build/logic';
+import { LANES, laneAt } from '../game/build/paths';
 import { BuildSiteSim } from '../game/build/sim';
 import { BASE_TOWNS, type BuildWorkDef } from '../game/build/types';
 import { kotokotoCastle } from '../game/build/works/kotokotoCastle';
@@ -20,10 +21,14 @@ import { kotokoto } from '../game/maps/kotokoto';
 import { minato } from '../game/maps/minato';
 import { sora } from '../game/maps/sora';
 import { yama } from '../game/maps/yama';
+import { COMMON_SFX } from '../audio/names';
 import { BALANCE } from '../game/config/balance';
+import { annex } from '../game/config/layout';
 import { clock } from '../game/core/clock';
+import { activateMap, MAPS } from '../game/maps';
 import { debugAddBlocks, debugCompleteStage, debugResetWork, debugSetStagePct, setCoins } from '../game/state/debug';
 import { createGameStore } from '../game/state/store';
+import { elevation } from '../game/systems/traffic/traffic';
 import { defaultSave, parseSave, SAVE_KEY } from '../persistence/save';
 import { memoryStorage, noon } from './play';
 
@@ -223,6 +228,7 @@ describe('解放条件', () => {
     expect(hasClearedBaseTowns(store.getState().save)).toBe(true);
     expect(isBuildUnlocked(store.getState().save)).toBe(true);
     expect(store.getState().syncUnlock()).toBe(true);
+    store.getState().markUnlockCelebrated();
     expect(store.getState().syncUnlock()).toBe(false);
   });
 
@@ -465,5 +471,77 @@ describe('セッション・休憩・既存セーブ移行', () => {
       if (workSaveOf(store.getState().save, WORK_ID).placed.length >= 5) break;
     }
     expect(workSaveOf(store.getState().save, WORK_ID).placed.length).toBeGreaterThanOrEqual(5);
+  });
+});
+
+describe('v6.5 総点検の回帰テスト', () => {
+  beforeEach(noon);
+  afterEach(() => { clock.reset(); annex.area = null; });
+
+  for (const def of ALL_WORKS) {
+    it(`${def.id}: まわりを走る飾りが、作品・作業員・クレーン・荷降ろし場にめりこまず、土地からも出ない`, () => {
+      const l = LANES[def.site.theme], s = def.site, [ox, oz] = s.origin;
+      const blocks = def.stages.flatMap((st) => st.blocks).filter((b) => b.pos[1] < 1.4 && b.pos[1] + b.scale[1] > 0.3);
+      const gap = (x: number, z: number, hx: number, hz: number) => Math.hypot(Math.max(0, Math.abs(x) - hx), Math.max(0, Math.abs(z) - hz));
+      for (let i = 0; i < 180; i++) {
+        const p = laneAt(l, (i / 90) * Math.PI);
+        for (const b of blocks) {
+          const dx = p.x - b.pos[0], dz = p.z - b.pos[2], c = Math.cos(b.rotY), n = Math.sin(b.rotY);
+          expect(gap(dx * c - dz * n, dx * n + dz * c, b.scale[0] / 2, b.scale[2] / 2), b.id).toBeGreaterThan(l.r);
+        }
+        const x = p.x + ox, z = p.z + oz;
+        for (const [wx, wz] of s.workers) expect(Math.hypot(x - wx, z - wz)).toBeGreaterThan(l.r + 0.25);
+        expect(gap(x - s.craneAt[0], z - s.craneAt[1], 1.45, 1.45)).toBeGreaterThan(l.r);
+        expect(gap(x - s.unloadAt[0], z - s.unloadAt[1], 1.7, 1.6)).toBeGreaterThan(l.r);
+        expect(Math.abs(x) + l.r).toBeLessThan(s.tray.halfX);
+        expect(Math.abs(z) + l.r).toBeLessThan(s.tray.halfZ);
+      }
+    });
+
+    it(`${def.id}: ギミックの音が、すべて読みこまれている`, () => {
+      const loaded = new Set<string>([...COMMON_SFX, ...MAPS[def.mapId]!.sfx, ...def.sfx]);
+      for (const g of def.stages.flatMap((st) => st.gimmicks)) expect(loaded.has(g.sfx), `${g.id}:${g.sfx}`).toBe(true);
+    });
+  }
+
+  it('トラックは、急に向きを変えずにバックで車庫へ戻る', () => {
+    const { store } = makeStore(10_000);
+    clearBase(store);
+    store.getState().buyBuildLot(WORK_ID);
+    const sim = makeSim(store);
+    let last: number | null = null, out = 0;
+    for (let i = 0; i < 200; i++) {
+      sim.update(0.05);
+      if (!sim.truck.visible) { last = null; continue; }
+      if (sim.truck.phase === 'out') out++;
+      if (last !== null) expect(Math.abs(sim.truck.heading - last)).toBeLessThan(0.01);
+      last = sim.truck.heading;
+    }
+    expect(out).toBeGreaterThan(10);
+  });
+
+  it('TOP画面で先に解放されても、お祝いは街で1回だけ見せる。用地を持っている人には見せない', () => {
+    const { store } = makeStore(10_000);
+    clearBase(store);
+    const g = store.getState();
+    expect(g.syncUnlock()).toBe(true); // TOP画面。見せていないので、印はつけない
+    expect(store.getState().save.builds.unlocked).toBe(true);
+    expect(g.syncUnlock()).toBe(true); // 街
+    g.markUnlockCelebrated();
+    expect(g.syncUnlock()).toBe(false);
+
+    const old = makeStore(10_000).store;
+    clearBase(old);
+    old.getState().buyBuildLot(WORK_ID);
+    expect(old.getState().syncUnlock()).toBe(false);
+  });
+
+  it('つないだ土地の上では、机の高さまで沈まない', () => {
+    activateMap('kotokoto');
+    expect(elevation(26, 0)).toBeLessThan(-0.9);
+    annex.area = { x0: 22.6, x1: 57.7, z0: -14.5, z1: 14.5 };
+    for (const x of [22.7, 24, 26, 29.2]) expect(elevation(x, 0)).toBe(0);
+    expect(elevation(-26, 0)).toBeLessThan(-0.9);
+    expect(elevation(26, -17)).toBeLessThan(-0.9);
   });
 });

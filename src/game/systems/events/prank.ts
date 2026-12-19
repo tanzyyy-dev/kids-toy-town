@@ -96,7 +96,7 @@ export class Rascal {
   update(dt: number) {
     const b = this.body;
     this.t += dt;
-    b.y = elevation(b.x);
+    b.y = elevation(b.x, b.z);
     if (this.stage === 'act' && this.t > (this.job.kind === 'fire' ? 1.3 : 0.5)) {
       const ok = this.hooks.act(this);
       if (ok) { b.hop = 1; this.hooks.emit('laugh', b); }
