@@ -23,6 +23,8 @@ export const view = {
   focusX: 0, focusZ: 0,
   /** デバッグ・案内用のカメラ基準ターゲット（null は通常の街中心） */
   anchor: null as 'town' | 'build' | 'all' | null,
+  /** 街へもどる、1回きりのカメラの動き。さわったら、その場でやめる */
+  glide: null as { t: number; x: number; z: number; zoom: number } | null,
   /** デバッグ用：時刻を固定する（0〜1） */
   fixedDay: null as number | null,
   /** デバッグ用：船の航路を線で見せる */
@@ -45,8 +47,23 @@ export function projectPoint(x: number, y: number, z: number): { x: number; y: n
   return { x: sx, y: sy, w: cam.w, h: cam.h, inView };
 }
 
+const GLIDE_SEC = 1.6;
+/** いま見ている中心が、街の中か */
+export const lookingAtTown = () => Math.abs(view.focusX) <= TRAY.halfX && Math.abs(view.focusZ) <= TRAY.halfZ;
+/** 建築エリアを見ているときだけ、街までゆっくりカメラを動かす。もう街を見ているなら何もしない */
+export function glideToTown() {
+  if (lookingAtTown()) return false;
+  const g = useGame.getState();
+  if (g.focus) g.setFocus(null);
+  view.anchor = null;
+  view.glide = { t: 0, x: view.focusX, z: view.focusZ, zoom: view.zoom };
+  return true;
+}
+export const stopGlide = () => { view.glide = null; };
+
 /** 街・建築現場・全体など、指定した場所へカメラを滑らかに寄せる（ゲームモードは変えない） */
 export function setCamMode(mode: CameraMode) {
+  stopGlide();
   view.zoom = 1;
   const bDef = view.buildDef;
   if (mode === 'build' && bDef) {
@@ -77,6 +94,7 @@ export function setCamMode(mode: CameraMode) {
 
 /** ワールド座標 (wx, wz) が画面の中央付近に見えるように滑らかに移動する */
 export function panToWorld(wx: number, wz: number, zoom?: number) {
+  stopGlide();
   view.panX = wx;
   view.panZ = wz;
   if (zoom !== undefined) view.zoom = clamp(zoom, 0.55, 3);
@@ -247,6 +265,14 @@ export function CameraRig() {
     const active = focus && now < focus.until && !still;
     if (focus && now >= focus.until) useGame.getState().setFocus(null);
 
+    const gl = view.glide;
+    if (gl) {
+      gl.t = still ? 1 : Math.min(1, gl.t + dt / GLIDE_SEC);
+      const u = smooth(gl.t);
+      view.panX = lerp(gl.x, 0, u); view.panZ = lerp(gl.z, 0, u); view.zoom = lerp(gl.zoom, 1, u);
+      if (gl.t >= 1) view.glide = null;
+    }
+
     const rate = s.ready && !still ? 4.2 : 1e6;
     const targetCx = active ? focus.x : baseCx;
     const targetCz = active ? focus.z : baseCz;
@@ -282,11 +308,12 @@ export function CameraRig() {
 }
 
 export function setZoom(z: number) {
+  stopGlide();
   const minZ = view.buildDef ? 0.52 : 0.75;
   view.zoom = clamp(z, minZ, 3);
   clampPan();
 }
-export function pan(dx: number, dz: number) { view.panX += dx; view.panZ += dz; view.anchor = null; clampPan(); }
+export function pan(dx: number, dz: number) { stopGlide(); view.panX += dx; view.panZ += dz; view.anchor = null; clampPan(); }
 function clampPan() {
   const bDef = view.buildDef;
   const minX = bDef ? Math.min(-TRAY.halfX, bDef.site.offset[0] - bDef.site.tray.halfX) : -TRAY.halfX;

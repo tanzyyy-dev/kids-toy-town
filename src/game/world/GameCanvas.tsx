@@ -15,7 +15,7 @@ import { VIEW } from './mapView';
 import { Particles } from './Particles';
 import { PeopleLayer } from './PeopleLayer';
 import { PropLayer } from './PropLayer';
-import { CameraRig, Lights, pan, setZoom, view } from './Stage';
+import { CameraRig, Lights, pan, setZoom, stopGlide, view } from './Stage';
 import { Troubles } from './Troubles';
 import { VehicleLayer } from './VehicleLayer';
 
@@ -106,6 +106,7 @@ function Touch({
     const spread = () => { const [a, b] = [...ptr.values()]; return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; };
     const down = (e: PointerEvent) => {
       onTouch();
+      stopGlide();
       ptr.set(e.pointerId, pos(e));
       if (ptr.size === 1) { start = { ...pos(e), t: performance.now() }; moved = false; } else { moved = true; pinch = spread(); }
     };
@@ -191,7 +192,7 @@ export function GameCanvas({
     annex.area = s ? { x0: s.offset[0] - s.tray.halfX - 2.1, x1: s.offset[0] + s.tray.halfX, z0: s.offset[1] - s.tray.halfZ, z1: s.offset[1] + s.tray.halfZ } : null;
   }, [build?.def]);
   useEffect(() => {
-    return () => { annex.area = null; view.buildDef = null; view.anchor = null; view.panX = 0; view.panZ = 0; view.zoom = 1; };
+    return () => { annex.area = null; view.buildDef = null; view.anchor = null; view.glide = null; view.panX = 0; view.panZ = 0; view.zoom = 1; };
   }, []);
   return (
     <Canvas

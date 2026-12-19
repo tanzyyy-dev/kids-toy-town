@@ -9,7 +9,7 @@ import { facilityDef, MAP } from '../game/maps';
 import type { Goal, ToyTownSim } from '../game/sim';
 import { useGame } from '../game/state/store';
 import { GameCanvas, type GameCanvasBuild } from '../game/world/GameCanvas';
-import { cameraDistTo, panToWorld, projectPoint, setCamMode } from '../game/world/Stage';
+import { cameraDistTo, glideToTown, lookingAtTown, panToWorld, projectPoint, setCamMode } from '../game/world/Stage';
 import { BuildPanel } from '../ui/BuildPanel';
 import { BuildWorldSign } from '../ui/BuildWorldSign';
 import { Hud } from '../ui/Hud';
@@ -140,6 +140,8 @@ export default function Town({ sim, covered, onEnd, onStale, onMap, onReady: rea
           closePanels();
           setShowBuildPanel(false);
         }
+        // 建築エリアを見ていたら、1回だけ街へカメラを向ける。あとは自由に動かせる
+        if (e.phase === 'BOSS_INVASION') glideToTown();
         if (e.phase === 'SESSION_END_INVASION') {
           stopBuild();
           setCamMode('town');
@@ -149,8 +151,8 @@ export default function Town({ sim, covered, onEnd, onStale, onMap, onReady: rea
           pendingToastRef.current = null;
           showToast(st);
         }
-        // 最初に助ける人のところへ、すこし寄る
-        if (e.phase === 'DEVASTATED') { const g = sim.goal(); if (g) look(g.x, g.z, 3.2, 1.5); }
+        // 最初に助ける人のところへ、すこし寄る（建築エリアにもどって見ているなら、じゃまをしない）
+        if (e.phase === 'DEVASTATED' && lookingAtTown()) { const g = sim.goal(); if (g) look(g.x, g.z, 3.2, 1.5); }
       }
     });
     return () => { clearInterval(id); off(); };
