@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getBuildWork, worksForMap } from '../game/build';
 import {
   advanceWorkStage,
+  buildLocalToWorld,
   buyBlocks,
   hasClearedBaseTowns,
   isBuildUnlocked,
@@ -9,11 +10,13 @@ import {
   parseBuilds,
   quoteBlocks,
   stageProgress,
+  worldToBuildLocal,
   workSaveOf,
 } from '../game/build/logic';
 import { BuildSiteSim } from '../game/build/sim';
 import { BASE_TOWNS } from '../game/build/types';
 import { kotokotoCastle } from '../game/build/works/kotokotoCastle';
+import { kotokoto } from '../game/maps/kotokoto';
 import { BALANCE } from '../game/config/balance';
 import { clock } from '../game/core/clock';
 import { debugAddBlocks, debugCompleteStage, debugResetWork, debugSetStagePct, setCoins } from '../game/state/debug';
@@ -355,5 +358,34 @@ describe('セッション・休憩・既存セーブ移行', () => {
 
   it('getBuildWork が存在しない作品で undefined を返す', () => {
     expect(getBuildWork('nope')).toBeUndefined();
+  });
+
+  it('v6.1: 建築エリアは親タウンと重ならず、座標変換が往復一致する', () => {
+    const leftEdge = kotokotoCastle.site.offset[0] - kotokotoCastle.site.tray.halfX;
+    expect(leftEdge).toBeGreaterThan(kotokoto.tray.halfX);
+    const [wx, wz] = buildLocalToWorld(kotokotoCastle, -9.2, 3.8);
+    expect(wx).toBeCloseTo(kotokotoCastle.site.offset[0] - 9.2);
+    expect(wz).toBeCloseTo(3.8);
+    const [lx, lz] = worldToBuildLocal(kotokotoCastle, wx, wz);
+    expect(lx).toBeCloseTo(-9.2);
+    expect(lz).toBeCloseTo(3.8);
+  });
+
+  it('v6.1: セッション終了で pause された sim は進行せず、ボス襲来でも作品が壊れない', () => {
+    const { store } = makeStore(10_000);
+    clearBase(store);
+    store.getState().buyBuildLot(WORK_ID);
+    const sim = makeSim(store);
+    sim.paused = true;
+    for (let i = 0; i < 100; i++) sim.update(0.1);
+    expect(workSaveOf(store.getState().save, WORK_ID).placed).toHaveLength(0);
+
+    // 親タウンが壊滅しても建築データは保護される
+    store.getState().mutate((s) => ({
+      ...s,
+      maps: { ...s.maps, kotokoto: { ...s.maps.kotokoto!, phase: 'DEVASTATED', epoch: 2 } },
+    }));
+    expect(workSaveOf(store.getState().save, WORK_ID).owned).toBe(true);
+    expect(workSaveOf(store.getState().save, WORK_ID).queue).toHaveLength(5);
   });
 });
