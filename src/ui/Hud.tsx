@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { audio } from '../audio/engine';
-import { isBuildUnlocked, stageProgress, workSaveOf } from '../game/build/logic';
 import { worksForMap } from '../game/build';
 import { MAP } from '../game/maps';
 import type { MarkerIcon } from '../game/maps/types';
 import type { Goal, ToyTownSim } from '../game/sim';
 import { useGame } from '../game/state/store';
-import { toScreen } from '../game/world/Stage';
+import { toScreen, type CameraMode } from '../game/world/Stage';
 import { Anchor, Bag, Blocks, Boss, Cheer, Coin, Drop, Gear, Gondola, Help, House, MapIcon, Parcel, Party, Paw, Plane, Plant, Rock, Signal, Speaker, Tower, Train, Wrench } from './icons';
 
 /** コインの数字を、ぱらぱらとめくるように増減させる */
@@ -110,17 +109,29 @@ export function SettingsButton() {
   return <button className="btn round" aria-label="せってい" data-testid="settings" aria-expanded={panel === 'settings'} onClick={() => { audio.play('tap'); setPanel(panel === 'settings' ? 'none' : 'settings'); }}><Gear /></button>;
 }
 
-export function Hud({ sim, onMap, onBuild }: { sim: ToyTownSim; onMap: () => void; onBuild?: (workId: string) => void }) {
+export interface HudBuildInfo { owned: boolean; pct: number; done: boolean; stage: number }
+
+export function Hud({
+  sim,
+  onMap,
+  camMode = 'town',
+  buildInfo = null,
+  onCam,
+  showGoal = true,
+}: {
+  sim: ToyTownSim;
+  onMap: () => void;
+  camMode?: CameraMode;
+  buildInfo?: HudBuildInfo | null;
+  onCam?: (mode: CameraMode) => void;
+  showGoal?: boolean;
+}) {
   const coins = useGame((s) => s.save.coins);
-  const save = useGame((s) => s.save);
   const panel = useGame((s) => s.panel);
   const shown = useCounting(coins);
   const wallet = useRef<HTMLDivElement>(null);
   const [v, setV] = useState(() => look(sim));
-  const mapWorks = worksForMap(MAP.id);
-  const buildWork = isBuildUnlocked(save) && mapWorks.length > 0 ? mapWorks[0]! : null;
-  const buildWs = buildWork ? workSaveOf(save, buildWork.id) : null;
-  const buildProg = buildWork && buildWs ? stageProgress(buildWork, buildWs) : null;
+  const hasBuild = !!buildInfo && !!onCam && worksForMap(MAP.id).length > 0;
   useEffect(() => {
     // 毎フレームではなく、0.2秒ごとに見て、変わったときだけ描き直す
     const id = setInterval(() => setV((o) => { const n = look(sim); return JSON.stringify(n) === JSON.stringify(o) ? o : n; }), 200);
@@ -141,25 +152,43 @@ export function Hud({ sim, onMap, onBuild }: { sim: ToyTownSim; onMap: () => voi
       {!v.busy && panel !== 'facility' && (
         <div className="hud bottom-left">
           <button className="btn round map-button" aria-label="マップを えらぶ" data-testid="to-top" onClick={() => { audio.play('tap'); onMap(); }}><MapIcon /></button>
-          {buildWork && onBuild && (
-            <button
-              className="btn bentry-btn"
-              aria-label="ブロックの こうじば"
-              data-testid="enter-build"
-              onClick={() => { audio.play('tap'); onBuild(buildWork.id); }}
-            >
-              <Blocks />
-              {buildWs?.owned && buildProg && (
-                <span className="bentry-badge">{buildProg.isFinalComplete ? '★' : `${buildProg.pct}%`}</span>
-              )}
-            </button>
-          )}
         </div>
+      )}
+      {!v.busy && panel === 'none' && hasBuild && (
+        <nav className="hud cam-bar" aria-label="みる ばしょ" data-testid="cam-bar">
+          <button
+            className={`btn cam-btn ${camMode === 'town' ? 'on' : ''}`}
+            data-testid="cam-town"
+            aria-pressed={camMode === 'town'}
+            onClick={() => { audio.play('tap'); onCam!('town'); }}
+          >
+            <House /><span>まち</span>
+          </button>
+          <button
+            className={`btn cam-btn ${camMode === 'build' ? 'on' : ''}`}
+            data-testid="cam-build"
+            aria-pressed={camMode === 'build'}
+            onClick={() => { audio.play('tap'); onCam!('build'); }}
+          >
+            <Blocks /><span>けんちく</span>
+            {buildInfo!.owned && (
+              <i className="cam-pct" data-testid="cam-build-pct">{buildInfo!.done ? '★' : `${buildInfo!.pct}%`}</i>
+            )}
+          </button>
+          <button
+            className={`btn cam-btn ${camMode === 'all' ? 'on' : ''}`}
+            data-testid="cam-all"
+            aria-pressed={camMode === 'all'}
+            onClick={() => { audio.play('tap'); onCam!('all'); }}
+          >
+            <MapIcon /><span>ぜんたい</span>
+          </button>
+        </nav>
       )}
       {v.power !== null && (
         <div className="power" role="img" aria-label="みんなの ちから" data-testid="power"><i><b style={{ width: `${v.power * 100}%` }} /></i><span><Boss sleepy={v.power >= 1} /></span></div>
       )}
-      {g && panel === 'none' && (
+      {showGoal && g && panel === 'none' && (
         <div className="hud bottom">
           <button key={g.type} className={`btn big ${g.type} ${v.hint || g.type === 'boss' || g.type === 'cheer' ? 'pulse' : ''}`} data-testid="goal" data-goal={g.type} onClick={press}><GoalIcon g={g} /><span>{v.upgrade ? 'つよくする' : GOAL[g.type]}</span></button>
         </div>

@@ -1,32 +1,42 @@
 import { BUILD_WORKS } from '../game/build';
 import { isBuildUnlocked, stageProgress, workSaveOf } from '../game/build/logic';
 import type { BuildSiteSim } from '../game/build/sim';
+import type { CameraMode } from '../game/world/Stage';
 import { debugAddBlocks, debugCompleteStage, debugOwnWork, debugResetWork, debugSetStagePct, debugUnlockBuild } from '../game/state/debug';
 import { useGame } from '../game/state/store';
 import { B, Box } from './debugParts';
 
-/** デバッグパネル内の建築システム操作（本番ビルドには入らない） */
+/** デバッグパネル内の建築システム操作（同一ワールド統合対応。本番ビルドには入らない） */
 export function DebugBuild({
-  activeWorkId,
-  onEnterBuild,
+  inTown,
+  onGoMap,
 }: {
-  activeWorkId: string | null;
-  onEnterBuild: (workId: string) => void;
+  inTown: boolean;
+  onGoMap: (mapId: string) => void;
 }) {
   const save = useGame((s) => s.save);
   const unlocked = isBuildUnlocked(save);
   const works = Object.values(BUILD_WORKS);
-  const sim = (typeof window !== 'undefined' ? (window as unknown as { __buildSim?: BuildSiteSim }).__buildSim : undefined) ?? null;
+  const wGlobal = typeof window !== 'undefined' ? (window as unknown as { __buildSim?: BuildSiteSim; __setCam?: (m: CameraMode) => void }) : null;
+  const sim = wGlobal?.__buildSim ?? null;
+  const setCam = wGlobal?.__setCam ?? null;
 
   return (
-    <Box name="ブロック建築" open={!!activeWorkId}>
+    <Box name="ブロック建築" open={inTown && unlocked}>
       <B id="build-unlock" on={() => debugUnlockBuild(useGame)}>建築解放 ({unlocked ? '済' : '未'})</B>
+      {setCam && (
+        <>
+          <B id="build-cam-town" on={() => setCam('town')}>視点:まち</B>
+          <B id="build-cam-build" on={() => setCam('build')}>視点:けんちく</B>
+          <B id="build-cam-all" on={() => setCam('all')}>視点:ぜんたい</B>
+        </>
+      )}
       {works.map((w) => {
         const ws = workSaveOf(save, w.id);
         const prog = stageProgress(w, ws);
         return (
           <div key={w.id} style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
-            <B id={`build-enter-${w.id}`} on={() => onEnterBuild(w.id)}>→現場 {w.id}</B>
+            <B id={`build-enter-${w.id}`} on={() => { if (!inTown || save.mapId !== w.mapId) onGoMap(w.mapId); else setCam?.('build'); }}>→建築エリア {w.id}</B>
             <B id={`build-own-${w.id}`} on={() => debugOwnWork(useGame, w.id)}>用地購入済</B>
             <B id={`build-add1-${w.id}`} on={() => debugAddBlocks(useGame, w.id, 1)}>+1個</B>
             <B id={`build-add5-${w.id}`} on={() => debugAddBlocks(useGame, w.id, 5)}>+5個</B>
@@ -36,7 +46,7 @@ export function DebugBuild({
             <B id={`build-s1-${w.id}`} on={() => debugCompleteStage(useGame, w.id, 0)}>1段階完成</B>
             <B id={`build-s2-${w.id}`} on={() => debugCompleteStage(useGame, w.id, 1)}>2段階完成</B>
             <B id={`build-s3-${w.id}`} on={() => debugCompleteStage(useGame, w.id, 2)}>3段階完成</B>
-            {activeWorkId === w.id && sim && (
+            {inTown && sim && (
               <>
                 {[1, 2, 4, 8].map((sp) => (
                   <B key={sp} id={`build-spd-${sp}`} on={() => { sim.speed = sp; }}>x{sp}</B>

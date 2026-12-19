@@ -22,15 +22,13 @@ export interface DebugTools {
   go: (id: string | null) => Promise<void>;
   /** 街をすぐにしまって、TOPに戻る。save が false なら、街のいまの状態は書かない */
   leave: (save: boolean) => void;
-  /** 建築エリアへ移る */
-  enterBuild: (workId: string) => Promise<void>;
 }
 
 /**
  * 開発・E2E専用。本番ビルドには入らない。画面には ?debug のときだけ出す。
  * TOP・街・休憩のどこでも同じものが出る。動いている街がいる操作は DebugTown に分ける。
  */
-export default function DebugPanel({ sim, activeWorkId, tools }: { sim: ToyTownSim | null; activeWorkId: string | null; tools: DebugTools }) {
+export default function DebugPanel({ sim, tools }: { sim: ToyTownSim | null; tools: DebugTools }) {
   const show = new URLSearchParams(location.search).has('debug');
   const [open, setOpen] = useState(() => sessionStorage.getItem(OPEN) === '1'), [text, setText] = useState(''), [, tick] = useState(0);
   const save = useGame((s) => s.save), st = useGame.getState().session(), { busy } = tools;
@@ -78,7 +76,7 @@ export default function DebugPanel({ sim, activeWorkId, tools }: { sim: ToyTownS
           <B id="clear-map" off={busy} on={() => rewrite([here.id], () => clearMaps(useGame, [here.id]))}>{here.id} をクリア済みに</B>
           <B id="clear-all" off={busy} on={() => rewrite(all, () => clearMaps(useGame, all))}>{all.length}マップすべてクリア済みに</B>
         </Box>
-        <DebugBuild activeWorkId={activeWorkId} onEnterBuild={(id) => void tools.enterBuild(id)} />
+        <DebugBuild inTown={!!sim} onGoMap={(mapId) => void tools.go(mapId)} />
         <DebugVoice />
         {town}
         <Box name="セーブデータ">
