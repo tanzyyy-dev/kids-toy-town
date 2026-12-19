@@ -1,7 +1,7 @@
 import type { createGameStore } from '../state/store';
 import { beginFirstInvasion } from '../state/store';
 import { mapOf } from '../../persistence/save';
-import { activateMap } from '../maps';
+import { activateMap, MAP } from '../maps';
 import { ToyTownSim, type GameBridge } from '../sim';
 
 type Store = ReturnType<typeof createGameStore>;
@@ -10,26 +10,33 @@ type Store = ReturnType<typeof createGameStore>;
 export function createTown(store: Store, seed?: number): ToyTownSim {
   const id = store.getState().save.mapId;
   activateMap(id);
-  // 別のマップへ移ったあとに、前の街からの書きこみが混ざらないようにする
-  const mine = () => store.getState().save.mapId === id;
+  // 別のマップへ移ったあとに、前の街からの書きこみが混ざらないようにする。移ったかどうかは、書く瞬間の最新の記録で見る
   const bridge: GameBridge = {
     coins: () => store.getState().save.coins,
-    beginInvasion: () => mapOf(store.getState().mutate((s) => (s.session?.ended || s.mapId !== id ? s : beginFirstInvasion(s)))).open,
-    reward: (i, amount) => (mine() ? store.getState().reward(i, amount) : 0),
-    save: (p) => { if (mine()) store.getState().patchMap(p); },
+    beginInvasion: () => { const s = store.getState().mutate((s) => (s.session?.ended || s.mapId !== id ? s : beginFirstInvasion(s))); return s.mapId === id ? mapOf(s).open : []; },
+    reward: (i, amount) => store.getState().reward(i, amount, id),
+    save: (p) => store.getState().patchMap(p, id),
   };
   return new ToyTownSim(bridge, mapOf(store.getState().save), seed);
 }
 /** コインで施設を1段階進める。払えたときだけ、街に建てる */
 export function buyFacility(store: Store, sim: ToyTownSim, id: string): boolean {
   if (!sim.canBuild(id)) return false;
-  const r = store.getState().buy(id);
+  const r = store.getState().buy(id, MAP.id);
   if (r.ok) sim.build(id, r.level);
   return r.ok;
+}
+/**
+ * もう動かしてはいけない街か。ほかのタブが別のマップへ移ったか、先に30分の終わりを済ませたとき。
+ * タブを1つに絞れないブラウザ（Web Locks がない）でだけ起きる。
+ */
+export function isStale(store: Store, sim: ToyTownSim): boolean {
+  const s = store.getState().save;
+  return s.mapId !== MAP.id || (!!s.session?.ended && sim.phase !== 'SESSION_END_INVASION' && !sim.ended);
 }
 /** 30分が過ぎていたら、一度だけ街を終わりの状態にして、襲来の演出を始める */
 export function endSessionIfDue(store: Store, sim: ToyTownSim): boolean {
   if (!store.getState().endSession()) return false;
-  sim.startSessionEnd(mapOf(store.getState().save).open);
+  if (store.getState().save.mapId === MAP.id) sim.startSessionEnd(mapOf(store.getState().save).open);
   return true;
 }

@@ -19,9 +19,10 @@ export interface GameStore {
   mutate(fn: (s: SaveData) => SaveData): SaveData;
   refresh(): void;
   checkDaily(): number;
-  reward(id: string, amount: number): number;
-  buy(id: string): PurchaseResult;
-  patchMap(p: Partial<MapSave> | ((m: MapSave) => Partial<MapSave>)): void;
+  /** on は操作元の街のマップ。書く瞬間の記録が別のマップに移っていたら、何もしない（reward・buy・patchMap） */
+  reward(id: string, amount: number, on?: string): number;
+  buy(id: string, on?: string): PurchaseResult;
+  patchMap(p: Partial<MapSave> | ((m: MapSave) => Partial<MapSave>), on?: string): void;
   session(): SessionStatus;
   /** マップを選んで遊ぶ。最初に選んだときに30分が始まる。休憩中は選べない */
   enterMap(id: string): boolean;
@@ -49,6 +50,8 @@ function wreckFor(save: SaveData, kind: 'first' | 'session'): Partial<MapSave> {
   return { epoch, work: [], open: numbered(epoch, 0, list), seq: list.length, damage: list.length };
 }
 
+const moved = (s: SaveData, on?: string) => on !== undefined && s.mapId !== on;
+
 /** 進行状況の入れもの。変わるたびに保存する。毎フレーム動く値はここに入れない。 */
 export function createGameStore(storage: SaveStorage | null) {
   return create<GameStore>((set, get) => {
@@ -70,25 +73,25 @@ export function createGameStore(storage: SaveStorage | null) {
         if (granted) set((s) => ({ gift: { amount: granted, n: (s.gift?.n ?? 0) + 1 } }));
         return granted;
       },
-      reward(id, amount) {
+      reward(id, amount, on) {
         let paid = 0;
         // 時間切れのあとは、コインを増やさない
-        mutate((s) => { if (sessionStatus(s.session, clock.now()).kind !== 'play') return s; const r = rewardIncident(s, id, amount); paid = r.paid; return r.save; });
+        mutate((s) => { if (moved(s, on) || sessionStatus(s.session, clock.now()).kind !== 'play') return s; const r = rewardIncident(s, id, amount); paid = r.paid; return r.save; });
         return paid;
       },
-      buy(id) {
+      buy(id, on) {
         let r: PurchaseResult = { ok: false, reason: 'coins' };
         mutate((s) => {
-          if (sessionStatus(s.session, clock.now()).kind !== 'play') return s;
+          if (moved(s, on) || sessionStatus(s.session, clock.now()).kind !== 'play') return s;
           r = buyLevel(s, id);
           return r.ok ? r.save : s;
         });
         return r;
       },
-      patchMap(p) {
+      patchMap(p, on) {
         mutate((s) => {
           // 終わったセッションの街を、動いていた側の状態で書き戻さない
-          if (s.session?.ended) return s;
+          if (moved(s, on) || s.session?.ended) return s;
           return withMap(s, typeof p === 'function' ? p(mapOf(s)) : p);
         });
       },

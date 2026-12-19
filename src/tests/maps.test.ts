@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BALANCE } from '../game/config/balance';
-import { endSessionIfDue } from '../game/core/bind';
+import { buyFacility, endSessionIfDue, isStale } from '../game/core/bind';
 import { clock } from '../game/core/clock';
 import { MAPS } from '../game/maps';
 import { withMap } from '../game/systems/economy/economy';
@@ -133,6 +133,43 @@ describe('マップをまたいで共通のもの', () => {
     g.store.getState().refresh(); const maps = raw(st).maps;
     g.sim.suspend(); step(g, 1);
     expect(raw(st).maps).toEqual(maps);
+  });
+});
+
+describe('知らせが届く前の、古いタブ', () => {
+  // 1つ目のタブは、2つ目がみなとへ移ったことをまだ知らない
+  const twoTabs = () => {
+    const st = memoryStorage(), g = newGame(1, st); g.sim.debugPhase('PEACEFUL'); step(g, 0.2);
+    createGameStore(st).getState().enterMap('minato');
+    return { st, g, before: raw(st) };
+  };
+  it('街の状態も報酬も、別のマップに書かない', () => {
+    const { st, g, before } = twoTabs();
+    g.sim.suspend(); expect(raw(st)).toEqual(before);
+    const h = twoTabs();
+    expect(h.g.store.getState().reward('1|1|fire|houseA', 10, 'kotokoto')).toBe(0);
+    expect(raw(h.st)).toEqual(h.before);
+  });
+  it('施設を買っても、別のマップには建たず、コインも減らない', () => {
+    const { st, g, before } = twoTabs();
+    expect(buyFacility(g.store, g.sim, 'fire')).toBe(false);
+    expect(buyFacility(g.store, g.sim, 'hospital')).toBe(false);
+    expect(raw(st)).toEqual(before); expect(isStale(g.store, g.sim)).toBe(true);
+  });
+  it('襲来が始まる時刻でも、終わりの時刻でも落ちず、最後に選んだマップだけが一度壊れる', () => {
+    const st = memoryStorage(), g = newGame(1, st), b = createGameStore(st); b.getState().enterMap('minato');
+    step(g, 12); expect(raw(st).maps.kotokoto).toMatchObject({ epoch: 0 }); expect(raw(st).maps.minato).toMatchObject({ epoch: 0, phase: 'INTRO' });
+    clock.shift(T.play);
+    const h = twoTabs(); clock.shift(T.play);
+    expect(endSessionIfDue(h.g.store, h.g.sim)).toBe(true); step(h.g, 2);
+    expect(isStale(h.g.store, h.g.sim)).toBe(true);
+    expect(raw(h.st).maps.kotokoto).toEqual(h.before.maps.kotokoto); expect(raw(h.st).maps.minato).toMatchObject({ epoch: 1, phase: 'COOLDOWN' });
+  });
+  it('同じマップの2つのタブでは、終わりを先に済ませた方だけが演出をし、もう一方はしまう', () => {
+    const st = memoryStorage(), a = newGame(1, st), b = newGame(1, st); clock.shift(T.play);
+    expect([endSessionIfDue(a.store, a.sim), endSessionIfDue(b.store, b.sim)]).toEqual([true, false]);
+    expect([isStale(a.store, a.sim), isStale(b.store, b.sim)]).toEqual([false, true]);
+    until(a, (s) => s.ended, 40); expect(isStale(a.store, a.sim)).toBe(false);
   });
 });
 

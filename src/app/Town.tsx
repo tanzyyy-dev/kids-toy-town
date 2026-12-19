@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { audio } from '../audio/engine';
-import { buyFacility, endSessionIfDue } from '../game/core/bind';
+import { buyFacility, endSessionIfDue, isStale } from '../game/core/bind';
 import { facilityDef, MAP } from '../game/maps';
 import type { ToyTownSim } from '../game/sim';
 import { useGame } from '../game/state/store';
@@ -15,7 +15,7 @@ const closePanels = () => { if (useGame.getState().panel !== 'none') useGame.get
 const look = (x: number, z: number, sec: number, zoom: number) => useGame.getState().setFocus({ x, z, zoom, until: performance.now() / 1000 + sec });
 
 /** 遊んでいるあいだの画面。休憩に入ると、3Dごと片づけられる */
-export default function Town({ sim, covered, onEnd, onMap, onReady: ready1 }: { sim: ToyTownSim; covered: boolean; onEnd: () => void; onMap: () => void; onReady: () => void }) {
+export default function Town({ sim, covered, onEnd, onStale, onMap, onReady: ready1 }: { sim: ToyTownSim; covered: boolean; onEnd: () => void; onStale: () => void; onMap: () => void; onReady: () => void }) {
   const panel = useGame((s) => s.panel);
   const [ready, setReady] = useState(false);
   const [wipe, setWipe] = useState(0);
@@ -51,6 +51,7 @@ export default function Town({ sim, covered, onEnd, onMap, onReady: ready1 }: { 
       if (document.hidden) return;
       const g = useGame.getState();
       if (sim.ended) { onEnd(); return; }
+      if (isStale(useGame, sim)) { onStale(); return; }
       if (endSessionIfDue(useGame, sim)) { closePanels(); g.setFocus(null); setNotice(false); return; }
       g.checkDaily();
       const st = g.session();
@@ -59,7 +60,7 @@ export default function Town({ sim, covered, onEnd, onMap, onReady: ready1 }: { 
     check();
     const id = setInterval(check, 500);
     return () => { clearInterval(id); clearTimeout(timer); };
-  }, [sim, onEnd]);
+  }, [sim, onEnd, onStale]);
 
   const onReady = useCallback(() => {
     setReady(true);

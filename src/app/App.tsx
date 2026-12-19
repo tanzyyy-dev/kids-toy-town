@@ -22,7 +22,8 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 function Game() {
   const [sim, setSim] = useState<ToyTownSim | null>(null);
   const [cover, setCover] = useState<{ to: string | null; out: boolean } | null>(null);
-  const now = useRef<ToyTownSim | null>(null), busy = useRef(false), since = useRef(0);
+  const now = useRef<ToyTownSim | null>(null), busy = useRef(false), since = useRef(0), alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   const leave = useCallback((save: boolean) => {
     if (!now.current) return;
@@ -43,7 +44,8 @@ function Game() {
     try {
       const [{ open }] = await Promise.all([town().then(() => import('./enter')), wait(COVER_IN)]);
       // 乱数の種は、デバッグ時だけURLで固定できる（?seed=1）
-      const s = await open(id, Number(param('seed')) || undefined);
+      // 読んでいるあいだにほかのタブへ譲っていたら、選んだマップを保存しない
+      const s = await open(id, () => alive.current, Number(param('seed')) || undefined);
       if (!s) { busy.current = false; setCover(null); return; }
       now.current = s; setSim(s);
     } catch { busy.current = false; setCover(null); audio.setTrack('top'); }
@@ -67,12 +69,15 @@ function Game() {
   }, [leave]);
   const onEnd = useCallback(() => { audio.play('rest'); leave(false); }, [leave]);
 
+  // 幕が動いているあいだは待つ。次の確認（0.5秒後）で、もう一度呼ばれる
+  const onStale = useCallback(() => { if (!busy.current) leave(false); }, [leave]);
+
   // デバッグ用：?map=minato で、TOPを通らずに始める
   useEffect(() => { const id = param('map'); if (id) void go(id); }, [go]);
   useEffect(() => { if (__DEBUG_TOOLS__) Object.assign(window, { __go: (id: string | null) => { if (id === null) void onMap(); else void (async () => { if (now.current) { await onMap(); } await go(id); })(); } }); }, [go, onMap]);
   return (
     <>
-      {sim ? <Suspense fallback={null}><Town key={sim.uid} sim={sim} covered={!!cover} onEnd={onEnd} onMap={onMap} onReady={onReady} /></Suspense> : <Top onPick={go} busy={!!cover} />}
+      {sim ? <Suspense fallback={null}><Town key={sim.uid} sim={sim} covered={!!cover} onEnd={onEnd} onStale={onStale} onMap={onMap} onReady={onReady} /></Suspense> : <Top onPick={go} busy={!!cover} />}
       {cover && <Cover to={cover.to} out={cover.out} />}
     </>
   );
