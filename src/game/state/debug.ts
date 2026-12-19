@@ -1,4 +1,6 @@
 import { backupKey, defaultMapSave, defaultSave, type MapSave, type SaveData, type SaveStorage } from '../../persistence/save';
+import { getBuildWork } from '../build';
+import { defaultWorkSave, stageBlocks, withWork, workSaveOf } from '../build/logic';
 import { BALANCE } from '../config/balance';
 import { clock } from '../core/clock';
 import type { SessionData } from '../core/session';
@@ -61,4 +63,96 @@ export function wipeSave(store: Store, storage: SaveStorage | null) {
   store.getState().mutate(() => defaultSave());
   store.getState().clearGift();
   for (const v of [1, 2]) storage?.removeItem(backupKey(v));
+}
+
+// ───────── ブロック建築デバッグ操作 ─────────
+
+export function debugUnlockBuild(store: Store) {
+  store.getState().mutate((s) => ({ ...s, builds: { ...s.builds, unlocked: true } }));
+}
+export function debugOwnWork(store: Store, workId: string) {
+  store.getState().mutate((s) => withWork({ ...s, builds: { ...s.builds, unlocked: true } }, workId, { owned: true }));
+}
+/** 報酬や無料ブロックを重複付与せずに、指定個数のブロックをキューへ追加 */
+export function debugAddBlocks(store: Store, workId: string, count: number) {
+  const def = getBuildWork(workId);
+  if (!def) return;
+  store.getState().mutate((s) => {
+    const ws = workSaveOf(s, workId);
+    const bought = new Set(ws.purchased);
+    const picks = stageBlocks(def, ws.stage).filter((b) => !bought.has(b.id)).slice(0, count).map((b) => b.id);
+    if (!picks.length) return s;
+    return withWork({ ...s, builds: { ...s.builds, unlocked: true } }, workId, {
+      owned: true,
+      purchased: [...ws.purchased, ...picks],
+      queue: [...ws.queue, ...picks],
+    });
+  });
+}
+/** 指定段階までを完成済みにする（前段階のブロックをすべて配置済みにし、ギミックを解放） */
+export function debugCompleteStage(store: Store, workId: string, targetStage: number) {
+  const def = getBuildWork(workId);
+  if (!def) return;
+  const clamped = Math.max(0, Math.min(targetStage, def.stages.length - 1));
+  store.getState().mutate((s) => {
+    const ids: string[] = [];
+    const completedStages: number[] = [];
+    const gimmicks: string[] = [];
+    for (let i = 0; i <= clamped; i++) {
+      const st = def.stages[i]!;
+      for (const b of st.blocks) ids.push(b.id);
+      completedStages.push(i);
+      for (const g of st.gimmicks) if (!gimmicks.includes(g.id)) gimmicks.push(g.id);
+    }
+    return withWork({ ...s, builds: { ...s.builds, unlocked: true } }, workId, {
+      owned: true,
+      freeGranted: true,
+      stage: clamped,
+      completedStages,
+      purchased: ids,
+      placed: ids,
+      queue: [],
+      gimmicks,
+      stats: { ...workSaveOf(s, workId).stats, blocksPlaced: ids.length },
+    });
+  });
+}
+/** 現在の段階の完成率（0〜100）を直接設定 */
+export function debugSetStagePct(store: Store, workId: string, pct: number) {
+  const def = getBuildWork(workId);
+  if (!def) return;
+  store.getState().mutate((s) => {
+    const ws = workSaveOf(s, workId);
+    const prevIds: string[] = [];
+    const completedStages: number[] = [];
+    const gimmicks: string[] = [];
+    for (let i = 0; i < ws.stage; i++) {
+      const st = def.stages[i]!;
+      for (const b of st.blocks) prevIds.push(b.id);
+      completedStages.push(i);
+      for (const g of st.gimmicks) if (!gimmicks.includes(g.id)) gimmicks.push(g.id);
+    }
+    const cur = def.stages[ws.stage]!;
+    const n = Math.round((Math.max(0, Math.min(100, pct)) / 100) * cur.blocks.length);
+    const curPlaced = cur.blocks.slice(0, n).map((b) => b.id);
+    const all = [...prevIds, ...curPlaced];
+    if (n >= cur.blocks.length) {
+      completedStages.push(ws.stage);
+      for (const g of cur.gimmicks) if (!gimmicks.includes(g.id)) gimmicks.push(g.id);
+    }
+    return withWork({ ...s, builds: { ...s.builds, unlocked: true } }, workId, {
+      owned: true,
+      freeGranted: true,
+      completedStages,
+      purchased: all,
+      placed: all,
+      queue: [],
+      gimmicks,
+      stats: { ...ws.stats, blocksPlaced: all.length },
+    });
+  });
+}
+/** 建築作品1つだけを初期状態に戻す（コイン・タウン・解放状態は残す） */
+export function debugResetWork(store: Store, workId: string) {
+  store.getState().mutate((s) => withWork(s, workId, defaultWorkSave()));
 }

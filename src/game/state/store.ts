@@ -6,6 +6,7 @@ import { newSession, normalizeSession, sessionStatus, type SessionStatus } from 
 import { MAPS } from '../maps';
 import { BALANCE } from '../config/balance';
 import { buyLevel, grantDaily, rewardIncident, withMap, type PurchaseResult } from '../systems/economy/economy';
+import { advanceWorkStage, buyBlocks, buyLot, markBlockPlaced, markStageCelebrated, syncBuildUnlock, type BlocksBuyResult, type LotBuyResult } from '../build/logic';
 
 export interface GameStore {
   save: SaveData;
@@ -36,6 +37,14 @@ export interface GameStore {
   setPanel(p: 'none' | 'settings'): void;
   clearGift(): void;
   setFocus(f: GameStore['focus']): void;
+  /** ブロック建築システム操作（すべて mutate とセッション判定を通す） */
+  syncUnlock(): boolean;
+  markUnlockCelebrated(): void;
+  buyBuildLot(workId: string): LotBuyResult;
+  buyBuildBlocks(workId: string, count: number): BlocksBuyResult;
+  placeBuildBlock(workId: string, blockId: string): { placed: boolean; completedStage: number | null };
+  advanceBuildStage(workId: string): boolean;
+  markBuildCelebrated(workId: string, stage: number): void;
   reset(): void;
 }
 
@@ -131,6 +140,55 @@ export function createGameStore(storage: SaveStorage | null) {
       setPanel(panel) { set({ panel }); },
       clearGift() { set({ gift: null }); },
       setFocus(focus) { set({ focus }); },
+      syncUnlock() {
+        let newly = false;
+        mutate((s) => { const r = syncBuildUnlock(s); newly = r.newlyUnlocked; return r.save; });
+        return newly;
+      },
+      markUnlockCelebrated() {
+        mutate((s) => (s.builds.unlockCelebrated ? s : { ...s, builds: { ...s.builds, unlockCelebrated: true } }));
+      },
+      buyBuildLot(workId) {
+        let r: LotBuyResult = { ok: false, reason: 'coins' };
+        mutate((s) => {
+          if (sessionStatus(s.session, clock.now()).kind !== 'play') return s;
+          r = buyLot(s, workId);
+          return r.ok ? r.save : s;
+        });
+        return r;
+      },
+      buyBuildBlocks(workId, count) {
+        let r: BlocksBuyResult = { ok: false, reason: 'coins' };
+        mutate((s) => {
+          if (sessionStatus(s.session, clock.now()).kind !== 'play') return s;
+          r = buyBlocks(s, workId, count);
+          return r.ok ? r.save : s;
+        });
+        return r;
+      },
+      placeBuildBlock(workId, blockId) {
+        let res = { placed: false, completedStage: null as number | null };
+        mutate((s) => {
+          if (sessionStatus(s.session, clock.now()).kind !== 'play') return s;
+          const r = markBlockPlaced(s, workId, blockId);
+          res = { placed: r.placed, completedStage: r.completedStage };
+          return r.save;
+        });
+        return res;
+      },
+      advanceBuildStage(workId) {
+        let ok = false;
+        mutate((s) => {
+          if (sessionStatus(s.session, clock.now()).kind !== 'play') return s;
+          const r = advanceWorkStage(s, workId);
+          ok = r.ok;
+          return r.ok ? r.save : s;
+        });
+        return ok;
+      },
+      markBuildCelebrated(workId, stage) {
+        mutate((s) => markStageCelebrated(s, workId, stage));
+      },
       reset() {
         // 同じ日のコインと、休憩の時間は引きつぐ（初期化で休憩を飛ばせないように）
         mutate((s) => {

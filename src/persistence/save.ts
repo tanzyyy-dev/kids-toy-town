@@ -1,4 +1,6 @@
 import { BALANCE } from '../game/config/balance';
+import { defaultBuildsSave, parseBuilds } from '../game/build/logic';
+import type { BuildsSave } from '../game/build/types';
 import { isPhase, type Phase } from '../game/core/phase';
 import { parseSession, type SessionData } from '../game/core/session';
 import { DEFAULT_MAP, MAPS } from '../game/maps';
@@ -48,6 +50,8 @@ export interface SaveData {
   maps: Record<string, MapSave>;
   /** マップを変えても共通 */
   session: SessionData | null;
+  /** ブロック建築システム（解放状態・作品ごとの進捗） */
+  builds: BuildsSave;
 }
 export type SaveStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
@@ -58,6 +62,7 @@ export const defaultMapSave = (): MapSave => ({
 export const defaultSave = (): SaveData => ({
   version: SAVE_VERSION, coins: 0, lastGrant: null, sound: { muted: false, bgm: 0.6, se: 0.8, voice: 0.9 },
   mapId: DEFAULT_MAP, maps: Object.fromEntries(Object.keys(MAPS).map((id) => [id, defaultMapSave()])), session: null,
+  builds: defaultBuildsSave(),
 });
 export const mapOf = (s: SaveData): MapSave => s.maps[s.mapId]!;
 
@@ -106,6 +111,7 @@ export function parseSave(raw: string | null): SaveData {
   for (const id of Object.keys(MAPS)) if (maps[id] !== undefined) out.maps[id] = parseMap(id, maps[id]);
   if (typeof d.mapId === 'string' && out.maps[d.mapId]) out.mapId = d.mapId;
   out.session = parseSession(d.session);
+  out.builds = parseBuilds(d.builds);
   return out;
 }
 
