@@ -6,3 +6,4 @@
 .debug summary { padding: 5px 2px; cursor: pointer; font-weight: 700; } .debug details > div, .debug form { display: flex; flex-wrap: wrap; gap: 4px; }
 .debug input { min-width: 0; padding: 6px; border: 1px solid #0004; border-radius: 4px; background: #fff; font-size: 16px; user-select: text; -webkit-user-select: text; } .debug pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-height: 500px) { .debug { bottom: 70px; } .debug-body { max-height: calc(100dvh - 170px); } }
+.debug select { max-width: 100%; padding: 6px; font-size: 16px; }

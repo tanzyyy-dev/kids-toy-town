@@ -7,6 +7,7 @@ import { addCoins, clearMaps, clearSession, finishRest, parseCoins, resetMap, se
 import { useGame } from '../game/state/store';
 import { browserStorage } from '../persistence/save';
 import { B, Box } from './debugParts';
+import DebugVoice from './DebugVoice';
 import './debug.css';
 
 const DebugTown = lazy(() => import('./DebugTown'));
@@ -74,6 +75,7 @@ export default function DebugPanel({ sim, tools }: { sim: ToyTownSim | null; too
           <B id="clear-map" off={busy} on={() => rewrite([here.id], () => clearMaps(useGame, [here.id]))}>{here.id} をクリア済みに</B>
           <B id="clear-all" off={busy} on={() => rewrite(all, () => clearMaps(useGame, all))}>{all.length}マップすべてクリア済みに</B>
         </Box>
+        <DebugVoice />
         {town}
         <Box name="セーブデータ">
           <B id="reset-map" off={busy} on={() => reset(here.id)}>いまのマップをリセット（{here.id}）</B>
