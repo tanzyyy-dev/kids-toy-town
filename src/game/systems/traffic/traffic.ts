@@ -426,7 +426,7 @@ export class TrafficSystem {
 
     const shut = v.speed < 0.08 && this.crossings.some((c) => c.shut && Math.hypot(c.x - v.x, c.z - v.z) < 9);
     const atRed = leg.kind === 'lane' && leg.path.length - v.s < 3 && v.legs[1]?.kind === 'turn';
-    const nearAnimal = this.obstacles.some((o) => Math.hypot(o.x - v.x, o.z - v.z) < o.radius + 5);
+    const nearAnimal = this.obstacles.some((o) => !(o.civil && v.role !== 'civil') && Math.hypot(o.x - v.x, o.z - v.z) < o.radius + 5);
     if (v.speed < 0.08) v.stuck += shut ? 0 : dt; else v.stuck = 0;
     if (nearAnimal && v.stuck > 2.5 && v.role === 'civil' && this.rng.chance(dt * 0.12)) { v.hop = 1; this.onHonk(v); }
     if (v.stuck > T.stuckAfter && !nearAnimal) { v.ghost = atRed ? 1.2 : 2.2; v.stuck = 0; }

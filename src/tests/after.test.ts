@@ -25,6 +25,12 @@ const rest = (g: Game) => { g.sim.suspend(); clock.shift(T.play); g.store.getSta
 const maps = (g: Game) => g.store.getState().save.maps;
 
 describe('休憩が明けたあとの再襲来', () => {
+  it.each(IDS)('30分の終わりの襲来・壊滅・休憩でも、追い返した実績と施設は減らない：%s', (id) => {
+    const g = played(id, [id]); clock.shift(T.play); step(g, 0.2); until(g, (s) => s.ended, 60);
+    expect(g.map).toMatchObject({ phase: 'COOLDOWN', bossWins: 1, facilities: full(id) });
+    clock.shift(T.rest + 1000); g.reload();
+    expect(g.map).toMatchObject({ phase: 'DEVASTATED', bossWins: 1, facilities: full(id), gifts: MAPS[id]!.gifts });
+  });
   it.each(IDS)('平和を眺めたあとにボスが来て、育てた施設で早く直し、また平和になる：%s', (id) => {
     const other = IDS.find((x) => x !== id)!, g = played(other, [id, other]);
     rest(g); g.move(id);
