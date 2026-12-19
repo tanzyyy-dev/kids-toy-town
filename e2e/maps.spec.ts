@@ -3,14 +3,14 @@ import { coins, debug, expect, open, phase, pick, ready, snap, test, toTop, town
 type W = { __game: { getState(): { save: { coins: number; session: { startedAt: number } | null; maps: Record<string, { phase: string; facilities: Record<string, number>; epoch: number }> } } }; __audio: { status: { playing: string | null; loaded: string[] } }; __clock: { shift(ms: number): void } };
 const save = (page: import('@playwright/test').Page) => page.evaluate(() => (window as unknown as W).__game.getState().save);
 
-test('TOPに2つのマップが並び、どちらもはじめから選べる。選ぶまで30分は始まらない', async ({ page }) => {
+test('TOPに3つのマップが並び、どれもはじめから選べる。選ぶまで30分は始まらない', async ({ page }) => {
   await page.goto('/?seed=1');
   await expect(page.getByTestId('top')).toBeVisible();
-  for (const id of ['kotokoto', 'minato']) await expect(page.getByTestId(`map-${id}`)).toBeEnabled();
-  await expect(page.locator('[data-testid^="map-"]')).toHaveCount(2);
+  for (const id of ['kotokoto', 'minato', 'sora']) await expect(page.getByTestId(`map-${id}`)).toBeEnabled();
+  await expect(page.locator('[data-testid^="map-"]')).toHaveCount(3);
   expect(await coins(page)).toBe(100);
   // 絵を描きおわったら、3Dの画面は残さない
-  await expect(page.locator('[data-testid^="map-"] img')).toHaveCount(2, { timeout: 15_000 });
+  await expect(page.locator('[data-testid^="map-"] img')).toHaveCount(3, { timeout: 15_000 });
   await expect(page.locator('canvas')).toHaveCount(0);
   expect((await save(page)).session).toBeNull();
   await pick(page, 'minato');
@@ -114,6 +114,71 @@ test('みなとタウン：タコポンとの再戦 → 海と陸のパレード
   await expect.poll(() => phase(page)).toBe('BOSS_BATTLE');
   await town(page, (t) => { t.speed = 6; });
   await expect.poll(() => phase(page), { timeout: 30_000 }).toBe('VICTORY_PARADE');
+  await expect.poll(() => phase(page), { timeout: 25_000 }).toBe('PEACEFUL');
+  await ready(page);
+});
+
+test('3つのマップを続けて行き来しても、進み具合・時間・コインが混ざらない', async ({ page }) => {
+  await page.goto('/?seed=1');
+  const names = { kotokoto: 'hospital', minato: 'guard', sora: 'control' };
+  for (const [id, f] of Object.entries(names)) {
+    await pick(page, id);
+    await page.waitForFunction(() => '__debug' in window);
+    await debug(page, `level("${f}", 1)`);
+    await toTop(page);
+    await expect(page.locator('canvas')).toHaveCount(0);
+  }
+  const s = await save(page);
+  for (const [id, f] of Object.entries(names)) expect(s.maps[id]!.facilities).toEqual({ [f]: 1 });
+  expect(s.coins).toBe(100);
+  await pick(page, 'sora');
+  expect((await snap(page)).levels.control).toBe(1);
+});
+
+test('そらタウン：飛行機が飛び立ち、滑走路のひびで止まり、直すとまた飛ぶ', async ({ page }) => {
+  await open(page, 'sora');
+  await debug(page, 'maxAll()');
+  await town(page, (t) => { t.debugPhase('PEACEFUL'); t.speed = 4; });
+  const flying = () => page.evaluate('__town.air.planes.some((a) => a.state === "TAKEOFF")');
+  await expect.poll(flying, { timeout: 25_000, intervals: [100] }).toBe(true);
+  // 飛行機が通りすぎるまで、ひびは入らない
+  await expect.poll(() => town(page, (t) => !!t.raise('runway')), { timeout: 15_000 }).toBe(true);
+  await expect.poll(() => page.evaluate('__town.air.field.runway')).toBe(false);
+  await expect.poll(() => page.evaluate('__town.air.field.runway'), { timeout: 20_000 }).toBe(true);
+  await expect.poll(flying, { timeout: 25_000, intervals: [100] }).toBe(true);
+});
+
+test('そらタウン：30分で大きな鳥が来て休憩になり、明けるとこわれた空港から始まる', async ({ page }) => {
+  test.setTimeout(60_000);
+  await open(page, 'sora');
+  await debug(page, 'maxAll()');
+  await town(page, (t) => t.debugPhase('PEACEFUL'));
+  await debug(page, 'at(30)');
+  await expect.poll(() => phase(page)).toBe('SESSION_END_INVASION');
+  await town(page, (t) => { t.speed = 6; });
+  await expect(page.getByTestId('rest')).toBeVisible({ timeout: 20_000 });
+  for (const id of ['kotokoto', 'minato', 'sora']) {
+    await page.goto(`/?seed=1&map=${id}`);
+    await expect(page.getByTestId('rest')).toBeVisible();
+    await expect(page.locator('canvas')).toHaveCount(0);
+  }
+  await page.evaluate(() => (window as unknown as W).__clock.shift(60 * 60_000));
+  await pick(page, 'sora');
+  await expect.poll(() => phase(page)).toBe('DEVASTATED');
+  expect((await snap(page)).levels).toEqual({ fire: 3, rescue: 3, works: 3, control: 3 });
+});
+
+test('そらタウン：ソラポッポとの再戦 → 地上のパレードと航空ショー → 平和な空港', async ({ page }) => {
+  test.setTimeout(80_000);
+  await open(page, 'sora');
+  await debug(page, 'maxAll()');
+  await town(page, (t) => t.debugPhase('BOSS_READY'));
+  await expect(page.getByTestId('goal')).toHaveAttribute('data-goal', 'boss');
+  await page.getByTestId('goal').click({ force: true });
+  await expect.poll(() => phase(page)).toBe('BOSS_BATTLE');
+  await town(page, (t) => { t.speed = 6; });
+  await expect.poll(() => phase(page), { timeout: 30_000 }).toBe('VICTORY_PARADE');
+  await expect.poll(() => page.evaluate('!!__town.air.show')).toBe(true);
   await expect.poll(() => phase(page), { timeout: 25_000 }).toBe('PEACEFUL');
   await ready(page);
 });
