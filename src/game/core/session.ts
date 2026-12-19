@@ -1,4 +1,5 @@
 import { BALANCE } from '../config/balance';
+import { parseVisits, type Visit } from './visits';
 
 /** 遊ぶ時間と休憩。すべて絶対時刻（ミリ秒）で持ち、画面の状態には頼らない。 */
 export interface SessionData {
@@ -9,6 +10,8 @@ export interface SessionData {
   warned: boolean;
   /** 終了時の襲来を、街の状態に反映したか */
   ended: boolean;
+  /** このセッションで、ボスがどのマップへいつ来るか。全マップをクリアするまでは空 */
+  visits: Visit[];
 }
 export type SessionStatus =
   | { kind: 'none' }
@@ -17,8 +20,8 @@ export type SessionStatus =
   | { kind: 'over' };
 
 const T = BALANCE.session;
-export const newSession = (now: number): SessionData =>
-  ({ startedAt: now, endsAt: now + T.play, restUntil: now + T.play + T.rest, warned: false, ended: false });
+export const newSession = (now: number, visits: Visit[] = []): SessionData =>
+  ({ startedAt: now, endsAt: now + T.play, restUntil: now + T.play + T.rest, warned: false, ended: false, visits });
 
 export function sessionStatus(s: SessionData | null, now: number): SessionStatus {
   if (!s) return { kind: 'none' };
@@ -42,5 +45,5 @@ export function parseSession(v: unknown): SessionData | null {
   const d = v as Record<string, unknown>;
   const ok = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;
   if (!ok(d.startedAt) || !ok(d.endsAt) || !ok(d.restUntil) || d.endsAt < d.startedAt || d.restUntil < d.endsAt) return null;
-  return { startedAt: d.startedAt, endsAt: d.endsAt, restUntil: d.restUntil, warned: d.warned === true, ended: d.ended === true };
+  return { startedAt: d.startedAt, endsAt: d.endsAt, restUntil: d.restUntil, warned: d.warned === true, ended: d.ended === true, visits: parseVisits(d.visits) };
 }

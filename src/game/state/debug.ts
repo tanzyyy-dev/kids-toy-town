@@ -3,8 +3,10 @@ import { getBuildWork } from '../build';
 import { defaultWorkSave, stageBlocks, withWork, workSaveOf } from '../build/logic';
 import { BALANCE } from '../config/balance';
 import { clock } from '../core/clock';
-import type { SessionData } from '../core/session';
+import { sessionStatus, type SessionData } from '../core/session';
+import { planVisits, type Visit } from '../core/visits';
 import { MAPS } from '../maps';
+import { Rng } from '../../utils/math';
 import type { createGameStore } from './store';
 
 /**
@@ -14,27 +16,39 @@ import type { createGameStore } from './store';
 type Store = ReturnType<typeof createGameStore>;
 const T = BALANCE.session, MIN = 60_000;
 
-const startedAgo = (ms: number, s: Pick<SessionData, 'warned' | 'ended'>): SessionData => {
+const startedAgo = (ms: number, s: Pick<SessionData, 'warned' | 'ended' | 'visits'>): SessionData => {
   const startedAt = clock.now() - ms;
   return { startedAt, endsAt: startedAt + T.play, restUntil: startedAt + T.play + T.rest, ...s };
 };
 /** 遊びはじめてから min 分たったことにする。時計はずらさず、はじめた時刻のほうを動かす。もう終わったセッションを、遊べる時刻へは戻さない */
 export function sessionAt(store: Store, min: number) {
   store.getState().mutate((s) => (!s.session || (s.session.ended && min * MIN < T.play) ? s
-    : { ...s, session: startedAgo(min * MIN, { ended: s.session.ended, warned: min * MIN > T.warnAt && s.session.warned }) }));
+    : { ...s, session: startedAgo(min * MIN, { ended: s.session.ended, visits: s.session.visits, warned: min * MIN > T.warnAt && s.session.warned }) }));
 }
 /** 休憩を、いま終わったことにする。ふつうに休憩が明けたときと同じ続き方になる。ずらした時計も戻す */
 export function finishRest(store: Store) {
   store.getState().endSession();
   if (!store.getState().save.session?.ended) return;
   clock.reset();
-  store.getState().mutate((s) => ({ ...s, session: startedAgo(T.play + T.rest, { ended: true, warned: true }) }));
+  store.getState().mutate((s) => ({ ...s, session: startedAgo(T.play + T.rest, { ended: true, warned: true, visits: s.session!.visits }) }));
 }
 /** セッションだけを、まだ始めていない状態に戻す。次にマップを選ぶと、新しい30分が始まる */
 export function clearSession(store: Store) {
   clock.reset();
   store.getState().mutate((s) => ({ ...s, session: null }));
 }
+
+const edit = (store: Store, fn: (list: Visit[], played: number) => Visit[]) => store.getState().mutate((s) => (s.session && sessionStatus(s.session, clock.now()).kind === 'play'
+  ? { ...s, session: { ...s.session, visits: fn(s.session.visits, clock.now() - s.session.startedAt) } } : s));
+const put = (list: Visit[], v: Visit) => [...list.filter((x) => x.map !== v.map), v].sort((a, b) => a.at - b.at);
+/** 任意のマップに、いまボスが来ることにする。平和なマップでなければ、予定どおりのときと同じく何も起きない */
+export const visitNow = (store: Store, map: string) => edit(store, (list, at) => put(list, { map, at, state: 'wait', told: false }));
+/** 次に来る予定を、いまにする */
+export const nextVisitNow = (store: Store) => edit(store, (list, at) => { const n = list.find((v) => v.state === 'wait'); return n ? put(list, { ...n, at: Math.min(n.at, at) }) : list; });
+/** 予定を作り直す。もう過ぎた時間帯の分は、来ないことにする */
+export const replanVisits = (store: Store) => edit(store, (_, at) => planVisits(Object.keys(MAPS), new Rng()).map((v) => (v.at < at ? { ...v, state: 'skip' } : v)));
+/** 街は壊さずに、緊急ニュースの画面と声だけを確かめる */
+export const tryAlert = (store: Store, map: string) => edit(store, (list, at) => put(list, { map, at, state: 'came', told: false }));
 
 /** 0以上の安全な整数だけを受けつける。だめなら null */
 export function parseCoins(text: string): number | null {

@@ -67,7 +67,7 @@ export interface GameBridge {
   coins(): number;
   /** 初回の襲来を記録し、起きる事件の番号を受け取る */
   beginInvasion(): string[];
-  /** 休憩明けの再襲来を記録する。約束がもうなければ、空 */
+  /** 再襲来（休憩明け・全マップクリア後の予定）を記録する。約束がもうなければ、空 */
   beginReturn(): string[];
   /** 報酬を渡す。渡し済みなら 0 */
   reward(id: string, amount: number): number;
@@ -349,7 +349,7 @@ export class ToyTownSim {
       case 'PEACEFUL': {
         for (const i of this.incidents.open) if (i.def.on !== 'job' && i.t > BALANCE.peace.autoAfter) this.incidents.request(i.id, 'auto');
         // ボスが来るまでは、新しいことを始めない。残っていた用事が片づいてから来る
-        if (this.back) { if (this.phaseT > BALANCE.peace.returnAfter && !this.incidents.list.length && !this.animal && !this.rascal && !this.squirt) this.startReturn(); break; }
+        if (this.back) { this.offerJob(dt, false); if (this.phaseT > BALANCE.peace.returnAfter && !this.incidents.list.length && !this.animal && !this.rascal && !this.squirt) this.startReturn(); break; }
         this.trickle(dt, BALANCE.peace.maxOpen, BALANCE.peace.trickle);
         this.offerJob(dt);
         this.patrolIn -= dt;
@@ -705,12 +705,14 @@ export class ToyTownSim {
   // ───────── おてつだい ─────────
 
   /** 平和なときだけ、うれしい仕事を1件ずつ持ちこむ。頼まれなければ、責めずに引き上げる */
-  private offerJob(dt: number) {
+  /** fresh が false なら、出ているものを引き上げるだけ */
+  private offerJob(dt: number, fresh = true) {
     const now = this.incidents.list.find((i) => i.def.on === 'job');
     if (now) {
       if (now.state === 'open' && now.t > BALANCE.peace.job.offer) { this.incidents.remove(now); this.restJob(); }
       return;
     }
+    if (!fresh) return;
     this.jobIn -= dt;
     if (this.jobIn > 0) return;
     const n = this.jobNext++ % this.jobs.length, job = this.raise(MAP.jobs[n]!.kind, this.jobs[n]!.after < 0.02 ? String(n) : undefined);
