@@ -116,7 +116,7 @@ details { font-size: 13px; line-height: 1.7; overflow: auto; } summary { cursor:
 @media (max-width: 720px), (max-height: 500px) { .badge { left: 7px; top: 7px; padding: 3px; } .badge span { display: none; } }
 @media (max-width: 720px) and (orientation: portrait) {
   .facility { flex-direction: column; gap: 12px; } .deal { flex: none; flex-direction: row; align-items: center; } .unit { flex: 1; min-width: 0; grid-template-columns: 1fr; text-align: center; gap: 2px; } .unit h2 { font-size: 15px; } .pic { grid-row: auto; } .buy { flex: 1.1; min-height: 120px; padding: 10px 12px; }
-  .hud { gap: 9px; } .bottom { left: 0; right: 0; justify-content: center; } .big.special { height: 96px; margin-left: 66px; font-size: 21px; } .big.special .ico { width: 62px; height: 62px; } .notice { right: 50%; transform: translateX(50%); animation: none; width: max-content; }
+  .hud { gap: 9px; } .bottom { left: 0; right: 0; justify-content: center; pointer-events: none; } .bottom > * { pointer-events: auto; } .big.special { height: 96px; margin-left: 66px; font-size: 21px; } .big.special .ico { width: 62px; height: 62px; } .notice { right: 50%; transform: translateX(50%); animation: none; width: max-content; }
 }
 @media (max-height: 500px) {
   .round, .clock { width: 50px; height: 50px; } .round { padding: 10px; } .coins { height: 50px; font-size: 23px; } .coins .ico { width: 38px; height: 38px; } .clock > span { inset: 9px; }

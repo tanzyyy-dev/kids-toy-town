@@ -28,6 +28,9 @@ test('画面からはみ出さず、ボタンは十分大きく、人を助け�
   await page.getByTestId('settings').click();
   await page.waitForTimeout(400);
   await inside('settings-panel', 100);
+  // 大きなボタンの枠が、マップのボタンをふさいでいない
+  await page.getByTestId('settings').click(); await expect(page.getByTestId('goal')).toBeVisible();
+  await page.getByTestId('to-top').click(); await expect(page.getByTestId('top')).toBeVisible();
 });
 
 test('TOP画面：カードは大きく、はみ出さず、4つのマップが画面に入る', async ({ page }) => {
