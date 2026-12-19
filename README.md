@@ -4,17 +4,17 @@
 
 **[ブラウザで遊ぶ](https://tanzyyy-dev.github.io/kids-toy-town/)**
 
-ブラウザで遊ぶ、小さなおもちゃの街です。いたずら好きの怪獣や大ダコが来て、街はめちゃくちゃに。転んだ人を助け、家や桟橋を直し、消防署や救助センターを建てて、働く車や船といっしょに追い返します。タップだけで、文字が読めなくても遊べます。
+ブラウザで遊ぶ、小さなおもちゃの街です。いたずら好きの怪獣や大ダコ、大きな鳥が来て、街はめちゃくちゃに。転んだ人を助け、家や桟橋、滑走路を直し、消防署や救助センターを建てて、働く車や船、飛行機といっしょに追い返します。タップだけで、文字が読めなくても遊べます。
 
-![マップを選ぶ画面](docs/screenshots/22-top-minato.jpg)
+![マップを選ぶ画面](docs/screenshots/20-top.jpg)
 
-きょうの気分で、どちらの街でも選べます。難しさは同じで、進み具合は別々に残ります。
+きょうの気分で、どの街でも選べます。難しさは同じで、進み具合は別々に残ります。
 
-| ことことタウン | みなとタウン |
-|---|---|
-| ![平和になった街](docs/screenshots/11-peaceful.jpg) | ![平和になった港](docs/screenshots/32-port-peaceful.jpg) |
-| ![怪獣モコドンとの再戦](docs/screenshots/09-battle.jpg) | ![大ダコのタコポンとの再戦](docs/screenshots/30-port-battle.jpg) |
-| ![勝利のパレード](docs/screenshots/10-parade.jpg) | ![海と陸のパレード](docs/screenshots/31-sea-parade.jpg) |
+| ことことタウン | みなとタウン | そらタウン |
+|---|---|---|
+| ![平和になった街](docs/screenshots/11-peaceful.jpg) | ![平和になった港](docs/screenshots/32-port-peaceful.jpg) | ![平和になった空港](docs/screenshots/55-sora-peaceful.jpg) |
+| ![怪獣モコドンとの再戦](docs/screenshots/09-battle.jpg) | ![大ダコのタコポンとの再戦](docs/screenshots/30-port-battle.jpg) | ![大きな鳥のソラポッポとの再戦](docs/screenshots/52-sora-battle.jpg) |
+| ![勝利のパレード](docs/screenshots/10-parade.jpg) | ![海と陸のパレード](docs/screenshots/31-sea-parade.jpg) | ![航空ショー](docs/screenshots/54-airshow.jpg) |
 
 | 人を助けて、直す | 消防艇が火を消す | スマートフォン |
 |---|---|---|
@@ -22,11 +22,11 @@
 
 ## 遊び方
 
-1. **えらぶ**：ことことタウンか、みなとタウンをタップ。遊んでいる途中でも、左下の地図のボタンで、いつでも行き来できます。
+1. **えらぶ**：ことことタウン、みなとタウン、そらタウンのどれかをタップ。遊んでいる途中でも、左下の地図のボタンで、いつでも行き来できます。
 2. **たすける・なおす**：光っている人や物をタップ。1件で10コインもらえます。
 3. **たてる**：コインで4つの施設を建てて、3段階まで育てます。施設ごとに、働く車・船・ヘリが増えます。
-4. **おいかえす**：全部育つと、怪獣や大ダコとの再戦。みんなの力で、必ず勝てます。
-5. **いたずらを見つける**：猫や犬が物を倒して逃げたり、小さなタコが海から手をのばしたり。途中でタップすれば防げます。
+4. **おいかえす**：全部育つと、怪獣や大ダコ、大きな鳥との再戦。みんなの力で、必ず勝てます。
+5. **いたずらを見つける**：猫や犬が物を倒して逃げたり、小さなタコが海から手をのばしたり、小鳥がつついたり。途中でタップすれば防げます。
 6. **眺める**：パレードのあとは平和な街。小さな事件は、働く車や船が自分で解決します。
 
 ### 遊びすぎないために
@@ -72,6 +72,7 @@ React / TypeScript / Vite / Three.js / React Three Fiber / Drei / zustand / Web 
 - [ゲームバランス](docs/GAME_BALANCE.md)
 - [遊ぶ時間と休憩](docs/SESSION_MANAGEMENT.md)
 - [アーキテクチャ](docs/ARCHITECTURE.md)
+- [航空交通のしくみ](docs/AIR_TRAFFIC.md)
 - [マップ・施設・事件の足し方](docs/MAP_DEVELOPMENT.md)
 - [セーブデータと移行](docs/SAVE_MIGRATION.md)
 - [音声の生成](docs/AUDIO_GENERATION.md)
