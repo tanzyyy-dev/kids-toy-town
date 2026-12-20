@@ -18,4 +18,5 @@ export const BGM_LOOP = {
   gorori: { start: 0.25, length: 39.2649 },
   railwork: { start: 0.25, length: 68.5685 },
   railparade: { start: 0.25, length: 30.9986 },
+  metal: { start: 0.25, length: 65.9911 },
 } as const;

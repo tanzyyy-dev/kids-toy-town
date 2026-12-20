@@ -86,6 +86,11 @@
     "alert/sora": { "text": "たいへん！ そらタウンに、かいじゅうがあらわれたよ！", "say": "たいへん！そらタウンに、怪獣が現れたよ！", "style": "hero", "seed": 13 },
     "alert/yama": { "text": "たいへん！ やまタウンに、かいじゅうがあらわれたよ！", "say": "たいへん！やまタウンに、怪獣が現れたよ！", "style": "hero", "seed": 13 },
     "common/alert-wait": { "text": "みんなが、まっているよ！", "say": "みんなが、待っているよ！", "style": "bright", "seed": 13 },
-    "common/alert-go": { "text": "たすけにいこう！", "say": "助けに行こう！", "style": "hero", "seed": 13 }
+    "common/alert-go": { "text": "たすけにいこう！", "say": "助けに行こう！", "style": "hero", "seed": 13 },
+    "common/metal": { "text": "ぴかぴかの、メタルかいじゅうだ！", "say": "ぴかぴかの、メタル怪獣だ！", "style": "hero", "seed": 15 },
+    "common/shoo": { "text": "おいかえしたね！ すごい！", "say": "追い返したね！すごい！", "style": "bright", "seed": 12 },
+    "common/parade-tip": { "text": "さいごまでみると、ボーナスコインがもらえるよ！", "say": "最後まで見ると、ボーナスコインがもらえるよ！", "style": "bright", "seed": 12 },
+    "common/bonus": { "text": "パレードボーナス！ ひゃくコイン！", "say": "パレードボーナス！百コイン！", "style": "hero", "seed": 11 },
+    "common/bonus-metal": { "text": "パレードボーナス！ にひゃくコイン！", "say": "パレードボーナス！二百コイン！", "style": "hero", "seed": 14 }
   }
 }
