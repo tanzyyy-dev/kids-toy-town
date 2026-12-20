@@ -1,6 +1,14 @@
 /** 時間・速度・報酬などの調整値。単位は秒とワールド座標。理由は docs/GAME_BALANCE.md */
 export const BALANCE = {
-  economy: { initialCoins: 100, dailyCoins: 100 },
+  economy: {
+    initialCoins: 100, dailyCoins: 100,
+    /** いたずらの前に、猫・犬・いたずら者などを追い返したとき。1ぴきにつき1回 */
+    shoo: 20,
+    /** 勝利パレードを、最後まで見たとき */
+    parade: 100,
+    /** メタルボスの、被害・再戦・パレードの報酬の倍率 */
+    metal: 2,
+  },
   intro: {
     /** 平和な街を見せてから、初回のボスが現れるまで */
     bossAfter: 7,
@@ -40,7 +48,7 @@ export const BALANCE = {
     /** 押さなくても、再戦が始まる */
     autoStart: 30,
   },
-  parade: { speed: 2.7, spacing: 4.1, maxTime: 60 },
+  parade: { speed: 2.7, spacing: 4.1, maxTime: 60, /** ボーナスを見せてから、幕が下りるまで */ outro: 1.4 },
   peace: {
     trickle: [24, 40] as const, maxOpen: 2,
     /** 施設が自分から出動するまで。その前に頼むこともできる */
@@ -81,6 +89,10 @@ export const BALANCE = {
     windows: [[3 * 60_000, 6 * 60_000], [9 * 60_000, 12 * 60_000], [15 * 60_000, 18 * 60_000], [21 * 60_000, 24 * 60_000]] as readonly (readonly [number, number])[],
     /** これを過ぎたら、いまの街には来ず、ほかの街のことも呼びに行かせない */
     lastCall: 26 * 60_000,
+    /** 再襲来1回ごとに、メタルボスになる確率 */
+    metal: 0.05,
+    /** ボスが待っている街へ着いてから、現れるまでの秒数 */
+    arrive: 2.2,
     /** 緊急ニュースを出しておく秒数。過ぎたら「あとで」と同じ */
     stay: 25,
   },

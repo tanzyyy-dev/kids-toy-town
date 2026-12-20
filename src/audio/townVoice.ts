@@ -1,4 +1,5 @@
 import type { Goal, SimEvent } from '../game/sim';
+import { BALANCE } from '../game/config/balance';
 import type { MapVoice } from '../game/maps/types';
 import type { SayOptions } from './voice';
 import { MID, type VoiceId } from './voices';
@@ -7,6 +8,8 @@ import { MID, type VoiceId } from './voices';
 export interface TownView {
   phase: string;
   bossWins: number;
+  /** メタルボスが来ている */
+  shiny?: boolean;
   stats: { rescued: number; repaired: number; built: number };
   idle: number;
   goal(): Goal | null;
@@ -53,6 +56,10 @@ export class TownVoice {
       case 'surrender': this.say('common/battle-win'); break;
       // 攻撃のたびには言わない。大事な場面だけ、その場面のあいだに言えるときに
       case 'battle': this.say(`common/battle-${news.at}`, { still: () => this.sim.phase === 'BOSS_BATTLE' }); break;
+      case 'shoo': this.say('common/shoo'); break;
+      // マップごとのパレードの声のあとに続けて
+      case 'parade': this.say('common/parade-tip', { still: () => this.sim.phase === 'VICTORY_PARADE' }); break;
+      case 'bonus': this.say(news.amount > BALANCE.economy.parade ? 'common/bonus-metal' : 'common/bonus'); break;
       case 'depart': { const own = m.depart?.[news.by]; if (own && this.sim.phase !== 'BOSS_BATTLE') this.say(own); break; }
       case 'built':
         this.say(news.level > 1 ? 'common/stronger' : 'common/built');
@@ -63,7 +70,7 @@ export class TownVoice {
   private phase(to: string) {
     const again = this.sim.bossWins > 0;
     switch (to) {
-      case 'BOSS_INVASION': this.say(this.map.boss); if (again) this.say('common/return'); break;
+      case 'BOSS_INVASION': this.say(this.map.boss); if (this.sim.shiny) this.say('common/metal'); else if (again) this.say('common/return'); break;
       case 'DEVASTATED': if (again) this.say('common/again'); else { this.say('common/trouble'); this.say('common/rebuild'); } break;
       case 'BOSS_READY': this.say('common/ready'); break;
       case 'BOSS_BATTLE': this.say('common/battle-start'); break;

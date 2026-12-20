@@ -13,6 +13,7 @@ export const backupKey = (version: number) => `kotokoto-town:save-v${Math.max(1,
 export const SAVE_VERSION = 3;
 
 export interface SoundSettings { muted: boolean; bgm: number; se: number; /** 音声ガイド。0 なら話さない */ voice: number }
+export type RaidKind = 'normal' | 'metal';
 /** マップごとの進み具合 */
 export interface MapSave {
   /** 選んで遊んだことがある */
@@ -34,6 +35,14 @@ export interface MapSave {
   paradeDone: boolean;
   /** 休憩が明けたので、ボスがもう1回だけ遊びに来る。来たら消える */
   back: boolean;
+  /** ボスが、この街で待っている。訪ねると現れて暴れる。休憩やセッションをまたいでも消えない */
+  raid: RaidKind | null;
+  /** いまの被害と、これからの再戦が、メタルボスのもの */
+  metal: boolean;
+  /** 暴れている途中で中断したとき、まだ壊していないもの */
+  left: string[];
+  /** もらう権利はあるのに、まだ渡していないコイン [目印, 枚数]。この街へ戻ったときに渡す */
+  due: (readonly [string, number])[];
   /** 平和なときの、次の「おてつだい」までの秒数 */
   jobIn: number;
   gifts: string[];
@@ -56,7 +65,7 @@ export interface SaveData {
 export type SaveStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 export const defaultMapSave = (): MapSave => ({
-  played: false, phase: 'INTRO', facilities: {}, epoch: 0, seq: 0, open: [], work: [], rewarded: [], damage: 0, bossWins: 0, paradeDone: false, back: false, jobIn: 0, gifts: [],
+  played: false, phase: 'INTRO', facilities: {}, epoch: 0, seq: 0, open: [], work: [], rewarded: [], damage: 0, bossWins: 0, paradeDone: false, back: false, raid: null, metal: false, left: [], due: [], jobIn: 0, gifts: [],
   stats: { rescued: 0, repaired: 0, built: 0 },
 });
 export const defaultSave = (): SaveData => ({
@@ -78,10 +87,11 @@ function parseMap(id: string, v: unknown): MapSave {
   for (const f of def.facilities) { const n = Math.min(count(lv[f.id]), f.levels.length); if (n) facilities[f.id] = n; }
   const open = strings(d.open).filter((s) => { const p = s.split('|'); return p.length === 4 && Object.hasOwn(def.incidents, p[2]!); });
   const work = (Array.isArray(d.work) ? d.work : []).flatMap((w): [string, number][] => (Array.isArray(w) && open.includes(w[0] as string) ? [[w[0] as string, volume(w[1], 0)]] : []));
+  const due = (Array.isArray(d.due) ? d.due : []).flatMap((w): [string, number][] => (Array.isArray(w) && typeof w[0] === 'string' && count(w[1]) ? [[w[0], count(w[1])]] : []));
   return {
     played: d.played === true, work,
     phase: isPhase(d.phase) ? d.phase : base.phase, facilities, epoch: count(d.epoch), seq: count(d.seq), open, rewarded: strings(d.rewarded),
-    damage: count(d.damage), bossWins: count(d.bossWins), paradeDone: d.paradeDone === true, back: d.back === true, jobIn: count(d.jobIn), gifts: strings(d.gifts).filter((g) => def.gifts.includes(g)),
+    damage: count(d.damage), bossWins: count(d.bossWins), paradeDone: d.paradeDone === true, back: d.back === true, raid: d.raid === 'metal' || d.raid === 'normal' ? d.raid : null, metal: d.metal === true, left: strings(d.left).filter((x) => open.includes(x)), due, jobIn: count(d.jobIn), gifts: strings(d.gifts).filter((g) => def.gifts.includes(g)),
     stats: { rescued: count(st.rescued), repaired: count(st.repaired), built: count(st.built) },
   };
 }

@@ -2,7 +2,7 @@ import { Rng, clamp01, damp } from '../utils/math';
 import { BALANCE } from './config/balance';
 import { groundY, nodeDef } from './config/layout';
 import { VEHICLE_SPECS } from './config/vehicles';
-import { canGo, resumePhase, type Phase } from './core/phase';
+import { canGo, resumeFrom, type Phase } from './core/phase';
 import { MAP } from './maps';
 import type { IncidentKind, IncidentOn, Mood, Prankster, PropKind } from './maps/types';
 import type { SfxName } from '../audio/names';
@@ -10,11 +10,12 @@ import type { Aircraft } from './systems/air/aircraft';
 import { AirSystem, type AirBlock, type AirNews } from './systems/air/air';
 import type { Boss } from './systems/boss/boss';
 import { Encounter } from './systems/boss/encounter';
+import { metalBoss } from './systems/boss/metal';
 import { DispatchSystem } from './systems/dispatch/dispatch';
 import { Animal, type AnimalJob, type AnimalKind } from './systems/events/animal';
 import { dashWay, Rascal } from './systems/events/prank';
 import { FacilitySystem, type Unit } from './systems/facilities/facilities';
-import { incidentDef, IncidentSystem, parseIncidentId, type Incident } from './systems/incidents/incidents';
+import { incidentDef, IncidentSystem, isMetal, isRaid, parseIncidentId, type Incident } from './systems/incidents/incidents';
 import { Parade, roadside } from './systems/parade/parade';
 import { PeopleSystem, type Person } from './systems/population/people';
 import { nearestWalk } from './systems/population/walkways';
@@ -38,8 +39,8 @@ export type SimEvent =
   | { type: 'mood'; mood: Mood }
   | { type: 'structure' }
   | { type: 'phase'; phase: Phase }
-  /** 報酬のコインが、画面の残高へ飛んでいく */
-  | { type: 'reward'; amount: number; x: number; y: number; z: number }
+  /** 報酬のコインが、画面の残高へ飛んでいく。big は、枚数を大きく見せるごほうび */
+  | { type: 'reward'; amount: number; x: number; y: number; z: number; big?: boolean }
   /** 施設の画面を開いてほしい */
   | { type: 'facility'; id: string }
   /** 場面の切り替え。画面が隠れているあいだに、街を並べ替える */
@@ -55,6 +56,10 @@ export type News =
   | { what: 'surrender' }
   /** 再戦の実況 */
   | { what: 'battle'; at: 'attack' | 'nice' | 'almost' | 'special' | 'go' }
+  /** いたずらの前に、追い返した */
+  | { what: 'shoo' }
+  /** パレードのごほうびがあることを知らせる / もらった */
+  | { what: 'parade'; amount: number } | { what: 'bonus'; amount: number }
   /** 必殺技が始まった */
   | { what: 'finale' }
   /** 働く車や船の出動。by は施設の番号か、船なら ship */
@@ -71,12 +76,20 @@ export interface GameBridge {
   beginReturn(): string[];
   /** 報酬を渡す。渡し済みなら 0 */
   reward(id: string, amount: number): number;
+  /** 事件ではないごほうびを渡す。渡し済みなら 0 */
+  bonus(id: string, amount: number): number;
+  /** もう渡したごほうびか */
+  given(id: string): boolean;
+  /** 前に渡しそびれていたコインを、まとめて渡す */
+  collect(): number;
   save(p: Partial<MapSave>): void;
 }
 export interface Goal { type: 'rescue' | 'repair' | 'job' | 'build' | 'boss' | 'attack' | 'special'; id: string; kind?: IncidentKind; x: number; y: number; z: number }
 export interface Tappable { id: string; x: number; y: number; z: number; r: number; /** 小さいほど選ばれやすい */ bias?: number }
 
 const WIPE = 0.75;
+/** その場かぎりの事件 */
+const TEMP: readonly IncidentOn[] = ['animal', 'node', 'job'];
 /** 倒れたときの音。ほかは積み木の音 */
 const LANDED: Partial<Record<PropKind, SfxName>> = { container: 'container', boat: 'splashdown', pier: 'splashdown' };
 /** 海に浮かぶものや、地面の落とし物・小鳥。k は 0（ない）〜1（ある） */
@@ -140,6 +153,18 @@ export class ToyTownSim {
   back: boolean;
   private jobIn: number;
   private jobNext: number;
+  /** いまの被害と再戦が、メタルボスのもの */
+  metal: boolean;
+  /** ボスが、街へ来る前から待っていた。着いたら、すぐに始める */
+  private rush: boolean;
+  /** 壊す途中を保存しながら進む襲来（初回と終わりの襲来は、途中から続けない） */
+  private tracked = false;
+  /** 再戦の勝ちを、もう保存した */
+  private won = false;
+  /** パレードのごほうびを渡してから、幕が下りるまで。まだなら null */
+  private outro: number | null = null;
+  /** 渡しそびれていたコインを、街が見えてから渡すまで */
+  private dueIn: number | null;
   /** 終了時の襲来が終わり、休憩に入ってよい */
   ended = false;
   private epoch: number;
@@ -169,7 +194,7 @@ export class ToyTownSim {
     if (this.sea) this.sea.moored = MAP.props.filter((p) => p.kind === 'boat').map((p) => ({ x: p.x, z: p.z, radius: 1.2 }));
     if (this.sea) this.sea.onHorn = (v) => { if (!this.encounter) this.sfx('shiphorn', v.spec.pitch, 0.22); };
     if (this.sea) this.sea.onDock = () => { if (!this.encounter) this.sfx('dock', 1, 0.3); };
-    const calm = resumePhase(start.phase), hurt = calm === 'DEVASTATED' || calm === 'RECOVERY' || calm === 'COOLDOWN';
+    const calm = resumeFrom(start), hurt = calm === 'DEVASTATED' || calm === 'RECOVERY' || calm === 'COOLDOWN';
     this.air = MAP.air ? new AirSystem(MAP.air, this.rng, hurt) : null;
     if (this.air) this.air.onNews = (n, a) => this.airNews(n, a);
     this.railway = MAP.railway ? new RailwaySystem(MAP.railway, hurt) : null;
@@ -213,17 +238,21 @@ export class ToyTownSim {
 
     this.stats = { ...start.stats };
     this.bossWins = start.bossWins; this.epoch = start.epoch; this.seq = start.seq; this.damage = Math.max(start.damage, start.open.length);
-    this.back = start.back; this.jobIn = Math.max(start.jobIn, BALANCE.peace.job.first); this.jobNext = start.seq;
+    this.back = start.back || !!start.raid; this.rush = !!start.raid && calm === 'PEACEFUL'; this.metal = start.metal; this.dueIn = start.due.length ? 1.6 : null; this.jobIn = Math.max(start.jobIn, BALANCE.peace.job.first); this.jobNext = start.seq;
     for (const g of start.gifts) this.addGift(g);
     for (const [id, n] of Object.entries(start.facilities)) this.facilities.setLevel(id, n, false);
-    this.phase = resumePhase(start.phase);
+    this.phase = calm;
     if (this.phase === 'COOLDOWN') this.phase = 'DEVASTATED';
-    for (const id of start.open) this.restore(id);
+    const lost = start.open.filter((id) => (calm !== 'BOSS_INVASION' || !start.left.includes(id)) && !this.restore(id));
     // 中断したときに進んでいた作業は、進み具合はそのまま、担当を決めるところから続ける
-    start.work.forEach(([id, progress], n) => { const i = this.incidents.all.get(id); if (i && this.incidents.request(id, 'auto')) { i.progress = progress; i.t = (start.work.length - n) * 0.01; } });
+    start.work.forEach(([id, progress], n) => { const i = this.incidents.all.get(id); if (i && this.request(id, 'auto')) { i.progress = progress; i.t = (start.work.length - n) * 0.01; } });
     this.syncSignals();
     this.syncLife();
     if (this.phase !== start.phase) bridge.save({ phase: this.phase });
+    // 暴れている途中で閉じていたら、まだ壊していないものだけを、登場からもう一度
+    if (calm === 'BOSS_INVASION') { this.tracked = true; this.beginPlan(start.left); }
+    // 知らない事件が残っていたら、記録からも消す
+    if (lost.length) bridge.save({ open: this.savedOpen() });
   }
 
   on(fn: (e: SimEvent) => void) { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; }
@@ -231,6 +260,10 @@ export class ToyTownSim {
   private news(news: News) { this.emit({ type: 'news', news }); }
   private sfx(name: SfxName, rate = 1, volume = 1) { this.emit({ type: 'sfx', name, rate, volume }); }
   private fx(kind: FxKind, x: number, y: number, z: number, n: number, tx?: number, tz?: number) { this.emit({ type: 'fx', kind, x, y: y + groundY(x, z), z, n, tx, tz }); }
+  /** メタルボスが来ているか、これから再戦する */
+  get shiny() { return this.metal && (this.phase === 'BOSS_INVASION' || this.phase === 'BOSS_READY' || this.phase === 'BOSS_BATTLE'); }
+  /** 見せ場の途中。終わるまで、ほかの街やTOPへは移らない */
+  get locked() { return this.phase === 'BOSS_BATTLE' || this.phase === 'VICTORY_PARADE'; }
   get mood(): Mood {
     switch (this.phase) {
       case 'BOSS_INVASION': case 'SESSION_END_INVASION': return 'invasion';
@@ -257,9 +290,11 @@ export class ToyTownSim {
     this.time += dt; this.phaseT += dt; this.idle += dt; this.goalT -= dt;
     if (this.wipe) { this.wipe.t -= dt; if (this.wipe.t <= 0) { const f = this.wipe.then; this.wipe = null; f(); } }
     this.stepPhase(dt);
+    if (this.dueIn !== null && (this.dueIn -= dt) < 0) this.payDue();
     this.updateAnimal(dt);
     if (this.rascal) { this.rascal.update(dt); if (this.rascal.stage === 'gone' && !this.rascal.officer) this.dropRascal(); }
     this.encounter?.update(dt);
+    if (this.encounter?.metal && this.encounter.boss.onTray && this.rng.chance(dt * 1.5)) { const m = this.encounter.boss; this.emit({ type: 'fx', kind: 'star', x: m.x + this.rng.range(-2.4, 2.4), y: m.y + this.rng.range(2, 6.5), z: m.z + this.rng.range(-1, 2), n: 1 }); }
     const b = this.encounter?.boss, a = this.animal;
     this.traffic.obstacles = [
       ...(a && Math.abs(a.x) < 24 ? [{ x: a.x, z: a.z, radius: a.radius, ignoreId: null }] : []),
@@ -347,9 +382,9 @@ export class ToyTownSim {
       case 'BOSS_BATTLE': this.stepBattle(dt); break;
       case 'VICTORY_PARADE': this.stepParade(dt); break;
       case 'PEACEFUL': {
-        for (const i of this.incidents.open) if (i.def.on !== 'job' && i.t > BALANCE.peace.autoAfter) this.incidents.request(i.id, 'auto');
+        for (const i of this.incidents.open) if (i.def.on !== 'job' && i.t > BALANCE.peace.autoAfter) this.request(i.id, 'auto');
         // ボスが来るまでは、新しいことを始めない。残っていた用事が片づいてから来る
-        if (this.back) { this.offerJob(dt, false); if (this.phaseT > BALANCE.peace.returnAfter && !this.incidents.list.length && !this.animal && !this.rascal && !this.squirt) this.startReturn(); break; }
+        if (this.back) { this.offerJob(dt, false); if (this.rush ? this.phaseT > BALANCE.visits.arrive : this.phaseT > BALANCE.peace.returnAfter && !this.incidents.list.length && !this.animal && !this.rascal && !this.squirt) this.startReturn(); break; }
         this.trickle(dt, BALANCE.peace.maxOpen, BALANCE.peace.trickle);
         this.offerJob(dt);
         this.patrolIn -= dt;
@@ -375,9 +410,11 @@ export class ToyTownSim {
   // ───────── 襲来 ─────────
 
   private startReturn() {
-    this.back = false;
+    this.back = this.rush = false;
     const open = this.bridge.beginReturn();
-    if (open.length) this.invade(open);
+    if (!open.length) return;
+    this.metal = open.some(isMetal); this.tracked = true;
+    this.invade(open);
   }
   private startInvasion() { this.invade(this.bridge.beginInvasion()); }
   private invade(open: readonly string[]) {
@@ -385,14 +422,15 @@ export class ToyTownSim {
     this.go('BOSS_INVASION');
     this.epoch = open.length ? parseIncidentId(open[0]!).epoch : this.epoch + 1;
     this.seq = open.length; this.damage = open.length;
-    this.beginPlan(open);
+    // 前からこわれていて、まだ直していない物は、そのまま
+    this.beginPlan(open.filter((id) => !this.incidents.all.has(id)));
   }
   /** 30分の終わり。施設が強くても止められない、終わりの合図 */
   startSessionEnd(open: readonly string[]) {
     if (!canGo(this.phase, 'SESSION_END_INVASION')) return;
     this.go('SESSION_END_INVASION');
     this.session = true;
-    this.parade?.end(); this.parade = null; this.wipe = null;
+    this.parade?.end(); this.parade = null; this.wipe = null; this.tracked = false; this.metal = false;
     for (const u of this.facilities.units) if (u.v) { u.v.priority = false; u.v.workAt = null; u.v.scripted = false; u.v.parked = true; } else if (u.ship) this.sea!.goHome(u.ship, () => {}); else u.heli?.goHome();
     for (const v of this.traffic.vehicles) v.hidden = false;
     this.dispatch.release(this.people.list);
@@ -423,8 +461,10 @@ export class ToyTownSim {
         this.plan = this.plan.filter((p) => !hit.includes(p));
         for (const p of hit) this.encounter?.hit(p.x, p.z);
         for (const p of hit) this.smash(p.target);
+        if (this.metal) { this.sfx('clang', 0.9 + this.rng.next() * 0.2, 0.6); this.quake = Math.max(this.quake, 0.5); for (const p of hit) this.fx('star', p.x, 2, p.z, 4); }
+        if (this.tracked) this.bridge.save({ left: this.plan.map((p) => p.target) });
       },
-      roar: () => { this.sfx(MAP.boss.voice); if (MAP.boss.beat) this.sfx(MAP.boss.beat); this.quake = 0.6; this.sea?.freeze(0); },
+      roar: () => { if (this.metal) this.shine(1); this.sfx(MAP.boss.voice); if (MAP.boss.beat) this.sfx(MAP.boss.beat); this.quake = 0.6; this.sea?.freeze(0); },
       step: (b) => { this.footstep(b, 0.5, 0.9 + (b.onTray ? this.rng.next() * 0.2 : 0)); for (const v of this.traffic.vehicles) if (!v.parked && Math.hypot(v.x - b.x, v.z - b.z) < 12) { v.hop = Math.max(v.hop, 0.7); if (v.role === 'civil' && !this.traffic.onCrossing(v)) { v.frozen = true; v.wobble = 1; } } },
       wave: () => {}, ready: () => {}, surrender: () => {},
       done: () => {
@@ -433,11 +473,19 @@ export class ToyTownSim {
         for (const p of this.plan) this.smash(p.target);
         this.plan = [];
         if (this.session) { this.go('COOLDOWN'); this.ended = true; return; }
-        this.advance('DEVASTATED');
+        this.tracked = false;
+        this.advance('DEVASTATED', { left: [] });
         for (const v of this.traffic.vehicles) if (v.role === 'civil' && !this.traffic.onCrossing(v)) v.frozen = true;
         this.idle = 10;
       },
-    });
+    }, this.metal);
+  }
+  /** メタルボスの、金属の響きと光 */
+  private shine(k: number) {
+    const b = this.encounter?.boss;
+    if (!b) return;
+    this.sfx('clang', 0.8, k); this.sfx('shockwave', 0.9, 0.6 * k); this.quake = Math.max(this.quake, 0.9 * k);
+    this.emit({ type: 'fx', kind: 'star', x: b.x, y: b.y + 5, z: b.z, n: Math.round(26 * k) });
   }
   /** 襲来で1つ壊れる */
   private smash(id: string) {
@@ -480,25 +528,41 @@ export class ToyTownSim {
     return sec !== null && this.railway!.busy(sec);
   }
   /** 保存してあった事件を、演出なしで街に戻す */
-  private restore(id: string) {
+  private restore(id: string): boolean {
     const { kind, target } = parseIncidentId(id);
     const on = MAP.incidents[kind]?.on;
-    const known = on === 'person' ? !!this.people.get(Number(target)) : on === 'road' ? this.cracks[Number(target)] !== undefined : on === 'float' ? !!this.floats[Number(target)] : on === 'facility' ? this.facilities.all.has(target) : on === 'plane' ? !!this.air?.get(Number(target)) : on === 'prop' && !!this.props.get(target);
-    if (!known) { this.bridge.save({ open: this.savedOpen() }); return; }
+    const known = on === 'job' ? MAP.jobs[Number(target)]?.kind === kind : on === 'node' ? this.traffic.signals.has(target) : on === 'animal' ? !this.animal && (target === 'cat' || target === 'dog') : on === 'person' ? !!this.people.get(Number(target)) : on === 'road' ? this.cracks[Number(target)] !== undefined : on === 'float' ? !!this.floats[Number(target)] : on === 'facility' ? this.facilities.all.has(target) : on === 'plane' ? !!this.air?.get(Number(target)) : on === 'prop' && !!this.props.get(target);
+    if (!known) return false;
+    // 頼んだあとに離れた動物は、街のまんなかで座って待っている
+    if (on === 'animal') { this.enter(target as AnimalKind, null); this.animal!.waitAt(this.middle()); }
     this.breakThing(kind, target, true);
-    this.incidents.add(id, this.locate(kind, target));
+    this.incidents.add(id, this.locate(kind, target), TEMP.includes(on!));
+    return true;
   }
 
   // ───────── 事件 ─────────
 
-  private savedOpen() { return this.incidents.pending.map((i) => i.id); }
+  /** 保存する事件。その場かぎりのもの（おてつだい・渋滞・動物）も、頼んだあとは、報酬をなくさないように残す。まだ壊していないものも入れる */
+  private savedOpen() { return [...this.incidents.list.filter((i) => !i.temp || (i.state !== 'open' && !isRaid(i.id))).map((i) => i.id), ...(this.tracked ? this.plan.map((p) => p.target) : [])]; }
+  /** 事件を、直す人の列に入れる。その場かぎりのものは、ここから先は保存する */
+  private request(id: string, by: 'user' | 'auto') {
+    if (!this.incidents.request(id, by)) return false;
+    const i = this.incidents.all.get(id)!;
+    if (i.temp && !isRaid(id) && !this.session) this.bridge.save({ open: this.savedOpen() });
+    return true;
+  }
+  /** 街のまんなかに、いちばん近い交差点 */
+  private middle() {
+    const [x, z] = MAP.hub ?? [0, 0], far = (id: string) => { const n = nodeDef(id); return Math.hypot(n.x - x, n.z - z); };
+    return Object.keys(MAP.nodes).filter((id) => !nodeDef(id).outside && !nodeDef(id).service).reduce((a, b) => (far(b) < far(a) ? b : a));
+  }
   /** 事件を1件起こす。起こせなければ null */
-  raise(kind: IncidentKind, want?: string, temp = ['animal', 'node', 'job'].includes(incidentDef(kind).on)): Incident | null {
+  raise(kind: IncidentKind, want?: string, temp = TEMP.includes(incidentDef(kind).on), tag?: string): Incident | null {
     const target = want ?? this.pickTarget(kind);
     const on = incidentDef(kind).on;
     if (target === null || ((on === 'prop' || on === 'roof') && this.incidents.at(target))) return null;
     if (on === 'animal' && !this.startAnimal(target as AnimalKind)) return null;
-    const i = this.incidents.add(`${this.epoch}|${this.seq}|${kind}|${target}`, this.locate(kind, target), temp);
+    const i = this.incidents.add(`${this.epoch}|${tag ?? this.seq}|${kind}|${target}`, this.locate(kind, target), temp);
     if (!i) return null;
     this.seq++;
     this.breakThing(kind, target, false);
@@ -537,9 +601,9 @@ export class ToyTownSim {
     this.trickleIn = this.stage(kind) ? this.rng.in(every) : 1;
   }
   /** 事件を、だれかのいたずらから始める。役者がふさがっていれば false（あとで別の事件を選び直す） */
-  stage(kind: IncidentKind): boolean {
+  stage(kind: IncidentKind, only?: 'cat' | 'dog' | 'rascal'): boolean {
     const def = incidentDef(kind);
-    if (!def.prank || (def.person && !this.rng.chance(BALANCE.pranks.boo))) return !!this.raise(kind);
+    if (!def.prank || (!only && def.person && !this.rng.chance(BALANCE.pranks.boo))) return !!this.raise(kind);
     if (this.encounter) return false;
     const target = this.pickTarget(kind);
     if (target === null) return false;
@@ -547,7 +611,7 @@ export class ToyTownSim {
     // 海の上へは、猫も人も行けない。海から遠い所へは、こだこの腕が届かない
     const able = def.prank.filter((k) => (k === 'squirt' ? !!this.sea?.canReach(at.x, at.z) : !this.wet(at.x, at.z) && this.props.get(target)?.kind !== 'pier'));
     if (!able.length) return !!this.raise(kind, target);
-    const free = able.filter((k) => !busy[k]), by = free.length > 1 ? this.rng.pick(free) : free[0];
+    const free = able.filter((k) => !busy[k] && (!only || k === (only === 'rascal' ? 'rascal' : 'dash'))), by = free.length > 1 ? this.rng.pick(free) : free[0];
     if (!by) return false;
     if (by === 'squirt') {
       const spot = this.sea!.shore(at.x, at.z, 1.4), far = Math.hypot(spot.x - at.x, spot.z - at.z) < 1;
@@ -569,7 +633,7 @@ export class ToyTownSim {
       return true;
     }
     if (by === 'dash') {
-      this.enter(this.rng.chance(0.5) ? 'cat' : 'dog', { id: `${kind}|${target}`, x: at.x, z: at.z, way: dashWay(at.x, at.z, def.on === 'road' ? 2.4 : 3.6) });
+      this.enter(only === 'cat' || only === 'dog' ? only : this.rng.chance(0.5) ? 'cat' : 'dog', { id: `${kind}|${target}`, x: at.x, z: at.z, way: dashWay(at.x, at.z, def.on === 'road' ? 2.4 : 3.6) });
       return true;
     }
     const who = def.on === 'person' ? this.people.get(Number(target))! : null;
@@ -621,19 +685,19 @@ export class ToyTownSim {
     if (this.assistIn > 0) return;
     this.assistIn = BALANCE.recovery.assistEvery;
     const g = this.nextIncident();
-    if (g) this.incidents.request(g.id, 'auto');
+    if (g) this.request(g.id, 'auto');
   }
 
   /** 施設の人は、まず自分の施設を直す。最大まで育った施設は、手があけば自分から出動する */
   private selfStart(dt: number) {
-    if (this.phaseT > BALANCE.recovery.restartAfter) for (const i of this.incidents.open) if (i.kind === 'facility') this.incidents.request(i.id, 'auto');
+    if (this.phaseT > BALANCE.recovery.restartAfter) for (const i of this.incidents.open) if (i.kind === 'facility') this.request(i.id, 'auto');
     for (const f of this.facilities.list) {
       if (this.facilities.active(f.def.id) < f.def.levels.length) continue;
       const left = (this.selfIn.get(f.def.id) ?? BALANCE.recovery.selfStartEvery) - dt;
       this.selfIn.set(f.def.id, left);
       if (left > 0 || !f.units.some((u) => u.state === 'home')) continue;
       const i = this.incidents.open.find((x) => x.def.facility === f.def.id && x.id !== this.goalNow?.id);
-      if (i) { this.incidents.request(i.id, 'auto'); this.selfIn.set(f.def.id, BALANCE.recovery.selfStartEvery); }
+      if (i) { this.request(i.id, 'auto'); this.selfIn.set(f.def.id, BALANCE.recovery.selfStartEvery); }
     }
   }
 
@@ -696,10 +760,32 @@ export class ToyTownSim {
     }
     this.sinceBuild++;
     if (i.def.person) this.stats.rescued++; else this.stats.repaired++;
-    const paid = this.bridge.reward(i.id, i.def.reward);
-    if (paid) this.emit({ type: 'reward', amount: paid, x, y: i.y + 2, z });
+    const shiny = isMetal(i.id), paid = this.bridge.reward(i.id, i.def.reward * (shiny ? BALANCE.economy.metal : 1));
+    if (paid) this.emit({ type: 'reward', amount: paid, x, y: i.y + 2, z, ...(shiny ? { big: true } : {}) });
     this.encounter?.solved();
     this.news({ what: 'solved', kind: i.kind, on: i.def.on, person: !!i.def.person });
+  }
+
+  // ───────── ごほうび ─────────
+
+  /** いたずらの前に追い返した。1ぴきにつき1回だけ（番号は、追い返すたびに新しくする） */
+  private shoo(x: number, y: number, z: number) {
+    const id = `${this.epoch}|${this.seq++}|shoo`;
+    this.bridge.save({ seq: this.seq });
+    const paid = this.bridge.bonus(id, BALANCE.economy.shoo);
+    if (!paid) return;
+    this.emit({ type: 'reward', amount: paid, x, y: y + groundY(x, z) + 1, z, big: true });
+    this.sfx('powerup', 1.25, 0.5); this.fx('star', x, y + 1, z, 10);
+    this.news({ what: 'shoo' });
+  }
+  /** 前に渡しそびれていたコイン */
+  private payDue() {
+    this.dueIn = null;
+    const paid = this.bridge.collect();
+    if (!paid) return;
+    const [x, z] = MAP.hub ?? [0, 0];
+    this.emit({ type: 'reward', amount: paid, x, y: 4, z, big: true });
+    this.sfx('bonus'); this.fx('confetti', x, 6, z, 30);
   }
 
   // ───────── おてつだい ─────────
@@ -709,7 +795,7 @@ export class ToyTownSim {
   private offerJob(dt: number, fresh = true) {
     const now = this.incidents.list.find((i) => i.def.on === 'job');
     if (now) {
-      if (now.state === 'open' && now.t > BALANCE.peace.job.offer) { this.incidents.remove(now); this.restJob(); }
+      if (now.state === 'open' && now.t > BALANCE.peace.job.offer) { this.incidents.remove(now); this.restJob(); this.bridge.save({ open: this.savedOpen() }); }
       return;
     }
     if (!fresh) return;
@@ -810,6 +896,7 @@ export class ToyTownSim {
   /** ボスの足音。空を飛んでいるあいだは、羽ばたきの音だけ */
   private footstep(b: Boss, quake: number, rate = 1) {
     const sea = b.def.medium === 'sea';
+    if (this.encounter?.metal) { quake *= 1.5; if (b.onTray) { this.sfx('metalstep', rate, 0.7); this.emit({ type: 'fx', kind: 'star', x: b.x, y: b.y + 3, z: b.z, n: 3 }); } }
     if (sea || b.grounded) this.quake = Math.max(this.quake, quake);
     if (!b.onTray) return;
     this.sfx(MAP.boss.step, rate, 0.65);
@@ -927,7 +1014,7 @@ export class ToyTownSim {
   ask(id: string): boolean {
     const i = this.incidents.all.get(id);
     if (!i || this.phase === 'COOLDOWN' || this.session) return false;
-    if (!this.incidents.request(id, 'user')) { this.sfx('tap', 1.1, 0.6); return false; }
+    if (!this.request(id, 'user')) { this.sfx('tap', 1.1, 0.6); return false; }
     this.lastKind = i.kind;
     this.goalT = 0;
     this.sfx('tap', 1.3);
@@ -942,17 +1029,20 @@ export class ToyTownSim {
   startBattle() {
     if (this.phase !== 'BOSS_READY') return;
     this.advance('BOSS_BATTLE');
+    this.won = false;
     this.air?.evacuate(); this.railway?.evacuate();
-    this.encounter = new Encounter('battle', MAP.boss, {
+    const def = this.metal ? metalBoss(MAP.boss) : MAP.boss;
+    this.encounter = new Encounter('battle', def, {
       smash: () => {},
-      roar: () => { this.sfx(MAP.boss.voice, 1, 0.9); if (MAP.boss.beat) this.sfx(MAP.boss.beat, 1, 0.9); this.quake = 0.5; },
+      won: () => this.win(),
+      roar: () => { if (this.metal) this.shine(1); this.sfx(MAP.boss.voice, 1, 0.9); if (MAP.boss.beat) this.sfx(MAP.boss.beat, 1, 0.9); this.quake = 0.5; },
       step: (b) => this.footstep(b, 0.35),
       wave: (n) => this.wave(n),
       ready: () => { this.news({ what: 'battle', at: 'special' }); this.sfx('powerup', 1.1, 0.8); this.goalNow = null; for (const p of this.people.list) if (!p.task) this.people.cheer(p); },
       surrender: () => { this.news({ what: 'surrender' }); this.sfx('surrender'); this.sfx('fanfare', 1.05, 0.7); this.sfx('cheer', 1, 0.8); const b = this.encounter!.boss; this.fx('star', b.x, 7, b.z, 20); this.fx('confetti', b.x, 8, b.z, 40); this.goalNow = null; for (const p of this.people.list) if (!p.task) this.people.cheer(p); },
       done: () => { this.encounter = null; this.air?.endSquad(); this.startParade(); },
-    });
-    this.encounter.battle = new Battle(this.encounter, MAP.boss, {
+    }, this.metal);
+    this.encounter.battle = new Battle(this.encounter, def, {
       sources: () => this.sources(),
       sfx: (name, rate, volume) => this.sfx(name, rate, volume),
       // 高さは battle が決めているので、地面の高さは足さない
@@ -985,8 +1075,9 @@ export class ToyTownSim {
   }
   private wave(n: number) {
     const raids = MAP.boss.battle.raids;
-    for (const k of raids[(n - 1) % raids.length]!) {
-      const i = this.raise(k, undefined, true);
+    for (const [slot, k] of raids[(n - 1) % raids.length]!.entries()) {
+      // 閉じて再戦をやり直しても、同じ回の同じ順番のいたずらでは、コインは1回だけ
+      const i = this.raise(k, undefined, true, `${this.metal ? 'm' : ''}w${n}.${slot}`);
       if (!i) continue;
       if (i.def.on === 'roof') {
         const p = this.people.available(i.x, i.z, null)[0], h = this.props.get(i.target)!;
@@ -996,7 +1087,7 @@ export class ToyTownSim {
         this.people.work(p, 'guide', { x: h.x + 5, z: h.z + 6 });
         p.task = i.id;
       }
-      this.incidents.request(i.id, 'auto');
+      this.request(i.id, 'auto');
     }
   }
   /** 「こうげき！」。押すと、車が1台すぐに撃つ */
@@ -1044,19 +1135,30 @@ export class ToyTownSim {
   // ───────── パレード ─────────
 
   private transition(then: () => void) { this.emit({ type: 'wipe' }); this.wipe = { t: WIPE, then }; }
+  /** 大爆発の瞬間に、勝ちを保存する。このあとの演出の途中で閉じても、もう同じボスとは戦わず、パレードから続く */
+  private win() {
+    if (this.won || this.phase !== 'BOSS_BATTLE') return;
+    this.won = true; this.bossWins++;
+    this.bridge.save({ phase: 'VICTORY_PARADE', bossWins: this.bossWins, gifts: [...MAP.gifts], open: [], work: [], paradeDone: false });
+  }
   private startParade() {
-    this.bossWins++;
-    this.advance('VICTORY_PARADE', { bossWins: this.bossWins, gifts: [...MAP.gifts], open: [], paradeDone: false });
+    this.win(); this.won = false;
+    this.go('VICTORY_PARADE');
     this.sfx('fanfare');
-    this.transition(() => {
-      this.clearStage();
-      for (const g of MAP.gifts) this.addGift(g);
-      for (const v of this.traffic.vehicles) if (v.role === 'civil') v.hidden = true;
-      this.parade = new Parade(this.traffic, this.facilities.units.flatMap((u) => (u.v ? [u.v] : [])), this.facilities.helis, this.sea, this.air, this.railway, this.ropeway);
-      const spots = roadside(this.people.list.length);
-      this.people.stroll = false;
-      this.people.list.forEach((p, i) => { Object.assign(p, spots[i]); p.y = 0; this.people.set(p, 'cheer'); p.t = -i * 0.13; });
-    });
+    this.transition(() => this.stageParade());
+  }
+  get paradePrize() { return BALANCE.economy.parade * (this.metal ? BALANCE.economy.metal : 1); }
+  /** パレードを最後まで見たときのごほうび。got は、もう渡したか */
+  get prize() { return this.phase === 'VICTORY_PARADE' ? { amount: this.paradePrize, got: this.bridge.given(`${this.epoch}|parade`) } : null; }
+  private stageParade() {
+    this.clearStage(); this.outro = null;
+    for (const g of MAP.gifts) this.addGift(g);
+    for (const v of this.traffic.vehicles) if (v.role === 'civil') v.hidden = true;
+    this.parade = new Parade(this.traffic, this.facilities.units.flatMap((u) => (u.v ? [u.v] : [])), this.facilities.helis, this.sea, this.air, this.railway, this.ropeway);
+    const spots = roadside(this.people.list.length);
+    this.people.stroll = false;
+    this.people.list.forEach((p, i) => { Object.assign(p, spots[i]); p.y = 0; this.people.set(p, 'cheer'); p.t = -i * 0.13; });
+    if (!this.prize?.got) this.news({ what: 'parade', amount: this.paradePrize });
   }
   /** 事件も車も人も、いったん全部片づける（画面が隠れているあいだ） */
   private clearStage() {
@@ -1076,7 +1178,8 @@ export class ToyTownSim {
   }
   private stepParade(dt: number) {
     const p = this.parade;
-    if (!p) return;
+    // 途中で閉じていたら、はじめから見せる
+    if (!p) { if (!this.wipe) this.stageParade(); return; }
     for (const q of this.people.list) {
       if (q.state !== 'idle') continue;
       const near = p.vehicles.some((v) => Math.hypot(v.x - q.x, v.z - q.z) < 7);
@@ -1101,17 +1204,29 @@ export class ToyTownSim {
     }
     if (this.rng.chance(dt * 3.4)) this.fx('confetti', this.rng.range(-15, 15), 8, this.rng.range(-12, 12), 16);
     if (this.rng.chance(dt * 0.22)) this.sfx('cheer', 1, 0.4);
-    if (p.finished && !this.wipe) {
+    if (p.finished && this.outro === null) this.endParade(p);
+    if (this.outro !== null && (this.outro -= dt) < 0 && !this.wipe) {
       this.transition(() => {
         p.end(); this.parade = null;
         this.clearStage();
         for (const q of this.people.list) { q.x = q.home.x; q.z = q.home.z; }
         for (const v of this.traffic.vehicles) { v.hidden = false; v.frozen = false; }
-        this.people.stroll = true; this.trickleIn = 12; this.damage = 0; this.jobIn = Math.max(this.jobIn, BALANCE.peace.job.first);
-        this.advance('PEACEFUL', { paradeDone: true });
+        this.people.stroll = true; this.trickleIn = 12; this.damage = 0; this.metal = false; this.outro = null; this.jobIn = Math.max(this.jobIn, BALANCE.peace.job.first);
+        this.advance('PEACEFUL', { paradeDone: true, metal: false });
         this.syncLife();
       });
     }
+  }
+  /** 最後まで見てくれた、ごほうび。渡したあとに閉じて、もう一度見ても、2回目はない */
+  private endParade(p: Parade) {
+    this.outro = BALANCE.parade.outro;
+    const paid = this.bridge.bonus(`${this.epoch}|parade`, this.paradePrize), { x, z } = p.lead;
+    if (!paid) return;
+    this.emit({ type: 'reward', amount: paid, x, y: 4, z, big: true });
+    this.sfx('bonus'); this.sfx('cheer', 1.05, 0.8);
+    for (const v of p.vehicles) this.fx('confetti', v.x, 4, v.z, 12);
+    this.fx('star', x, 5, z, 24);
+    this.news({ what: 'bonus', amount: paid });
   }
   private addGift(id: string) {
     if (this.gifts.has(id)) return;
@@ -1179,7 +1294,7 @@ export class ToyTownSim {
     const i = this.incidents.find('animal', a.kind);
     // 迎えが決まったら、そこで待つ。自分から帰ったら、事件は消える
     if (i && (i.state === 'going' || i.state === 'working') && a.onTray) a.sit();
-    if (i && (a.phase === 'leave' || a.phase === 'gone')) this.dispatch.cancel(i);
+    if (i && (a.phase === 'leave' || a.phase === 'gone')) { this.dispatch.cancel(i); if (!this.session) this.bridge.save({ open: this.savedOpen() }); }
     if (a.phase === 'gone') { for (const v of this.traffic.vehicles) v.chased = false; this.animal = null; toy.visible = false; }
   }
 
@@ -1187,8 +1302,8 @@ export class ToyTownSim {
 
   /** ほかのマップへ移る前や、ページが隠れるときに呼ぶ。途中の作業を、進み具合ごと保存する */
   suspend() {
-    const busy = this.incidents.pending.filter((i) => i.state !== 'open').sort((a, b) => b.progress - a.progress || b.t - a.t);
-    this.bridge.save({ jobIn: Math.ceil(Math.max(0, this.jobIn)), work: busy.map((i) => [i.id, Math.round(i.progress * 100) / 100] as const) });
+    const keep = new Set(this.savedOpen()), busy = this.incidents.list.filter((i) => i.state !== 'open' && keep.has(i.id)).sort((a, b) => b.progress - a.progress || b.t - a.t);
+    this.bridge.save({ jobIn: Math.ceil(Math.max(0, this.jobIn)), ...(this.phase === 'PEACEFUL' || this.phase === 'RECOVERY' || this.phase === 'DEVASTATED' ? { open: this.savedOpen() } : {}), work: busy.map((i) => [i.id, Math.round(i.progress * 100) / 100] as const) });
   }
 
   // ───────── タップ ─────────
@@ -1236,11 +1351,11 @@ export class ToyTownSim {
         break;
       }
       case 'boss': { const b = this.encounter?.boss; if (!b) break; if (this.phase === 'BOSS_BATTLE') { if (!this.special()) this.attack(); } else { b.tickle = 1; this.sfx(MAP.boss.voice, 1.4, 0.4); this.fx('star', b.x, 6, b.z, 4); } break; }
-      case 'rascal': this.rascal?.caughtLooking(); break;
-      case 'squirt': this.squirt?.startle(); break;
+      case 'rascal': { const r = this.rascal; if (r?.caughtLooking()) this.shoo(r.body.x, 1.6, r.body.z); break; }
+      case 'squirt': { const q = this.squirt; if (q?.startle()) this.shoo(q.at.x, 1.4, q.at.z); break; }
       case 'plane': { const a = this.air?.get(Number(key)); if (a) this.tapPlane(a); break; }
       case 'ship': { const s = this.sea?.ships.find((c) => c.id === Number(key)); if (s) this.tapShip(s); break; }
-      case 'animal': this.animal?.pet(); { const i = this.animal && this.incidents.find('animal', this.animal.kind); if (i) this.incidents.request(i.id, 'user'); } break;
+      case 'animal': { const a = this.animal; if (a?.pet()) this.shoo(a.x, 4, a.z); } { const i = this.animal && this.incidents.find('animal', this.animal.kind); if (i) this.request(i.id, 'user'); } break;
       case 'car': { const v = this.traffic.vehicles.find((c) => c.id === Number(key)); if (v) this.tapCar(v); break; }
       case 'person': { const p = this.people.get(Number(key)); if (p) this.tapPerson(p); break; }
       case 'prop': this.tapProp(key); break;
@@ -1290,6 +1405,10 @@ export class ToyTownSim {
   // ───────── 開発用 ─────────
 
   /** デバッグ専用。フェーズを飛ばす（ふだんの遷移の決まりを通らない） */
+  /** いたずら者を、いますぐ呼ぶ。呼べる的がなければ false */
+  debugCaller(who: 'cat' | 'dog' | 'rascal'): boolean {
+    return (Object.keys(MAP.incidents) as IncidentKind[]).filter((k) => incidentDef(k).prank?.includes(who === 'rascal' ? 'rascal' : 'dash')).some((k) => this.stage(k, who));
+  }
   debugPhase(to: 'INTRO' | 'BOSS_INVASION' | 'DEVASTATED' | 'BOSS_READY' | 'BOSS_BATTLE' | 'VICTORY_PARADE' | 'PEACEFUL') {
     this.parade?.end(); this.parade = null; this.encounter = null; this.air?.endSquad(); this.wipe = null;
     this.clearStage();
@@ -1302,8 +1421,10 @@ export class ToyTownSim {
       this.syncSignals();
     }
     this.phase = to === 'BOSS_INVASION' ? 'INTRO' : to === 'BOSS_BATTLE' ? 'BOSS_READY' : to;
-    this.phaseT = 0; this.goalNow = null;
-    this.bridge.save({ phase: this.phase, ...(to === 'DEVASTATED' ? {} : { open: [] }) });
+    this.phaseT = 0; this.goalNow = null; this.won = this.tracked = false; this.outro = null;
+    // 同じ場面をくり返し試しても報酬が出るように、番号を新しくする
+    if (to === 'BOSS_BATTLE' || to === 'VICTORY_PARADE') this.epoch++;
+    this.bridge.save({ phase: this.phase, epoch: this.epoch, left: [], metal: this.metal, ...(to === 'DEVASTATED' ? {} : { open: [] }) });
     this.syncLife();
     this.emit({ type: 'phase', phase: this.phase }); this.emit({ type: 'mood', mood: this.mood });
     if (to === 'BOSS_INVASION') this.startInvasion();

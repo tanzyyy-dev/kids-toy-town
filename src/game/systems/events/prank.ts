@@ -86,11 +86,13 @@ export class Rascal {
     if (p.unit) this.hooks.pursue(p.unit, this.side);
     if (p.officer) { this.officer = p.officer; p.officer.task = 'chase'; p.officer.hop = 1; this.hooks.emit('whistle', p.officer); }
   }
-  /** 見つかった（タップされた）。びっくりして、何もせずに逃げる */
-  caughtLooking() {
+  /** 見つかった（タップされた）。びっくりして、何もせずに逃げる。いたずらの前なら true */
+  caughtLooking(): boolean {
+    const before = this.stage !== 'flee' && this.stage !== 'gone';
     this.body.hop = 1;
     this.hooks.emit('startled', this.body);
     this.flee();
+    return before;
   }
 
   update(dt: number) {

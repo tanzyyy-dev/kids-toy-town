@@ -14,6 +14,8 @@ export interface EncounterHooks {
   /** 再戦：必殺技が使えるようになった */
   ready(): void;
   surrender(): void;
+  /** 再戦：必殺技が決まり、勝ちが決まった */
+  won?(): void;
   /** 退場した */
   done(): void;
 }
@@ -40,7 +42,11 @@ export class Encounter {
   /** 登場の場所まで、順に通る点 */
   private readonly way: (readonly [number, number])[];
 
-  constructor(readonly kind: EncounterKind, private readonly def: BossDef, private readonly hooks: EncounterHooks) {
+  /** 襲来で、足ぶみをする回数 */
+  private rounds: number;
+
+  constructor(readonly kind: EncounterKind, private readonly def: BossDef, private readonly hooks: EncounterHooks, /** ぴかぴかのメタルボス */ readonly metal = false) {
+    this.rounds = metal ? 2 : 1;
     this.boss = new Boss(def);
     this.boss.onStep = () => hooks.step(this.boss);
     const [cx, cz] = def.center;
@@ -69,7 +75,7 @@ export class Encounter {
     this.power += Math.max(0, d); this.pending = Math.min(0.1, Math.max(0, this.pending - d));
   }
   /** 必殺技の大爆発 */
-  blown() { if (this.beat !== 'finish') return; this.power = 1; this.boss.set('dizzy'); this.to('dizzy'); }
+  blown() { if (this.beat !== 'finish') return; this.power = 1; this.boss.set('dizzy'); this.to('dizzy'); this.hooks.won?.(); }
   /** ボスの腕が届いた場所。描画だけが使う */
   readonly hits: { x: number; z: number; t: number }[] = [];
   hit(x: number, z: number) { this.hits.push({ x, z, t: this.t }); if (this.hits.length > 8) this.hits.shift(); }
@@ -100,7 +106,7 @@ export class Encounter {
         case 1: if (b.t > 1.5) { b.walkTo(cx, cz); this.stage = 2; } break;
         case 2: if (b.arrived) { b.set('stomp'); this.stage = 3; } break;
         // どすんどすんと踏むたびに、揺れが街のはしまで広がる
-        case 3: this.shock += dt * 8; if (b.t > 2.7) { b.set('laugh'); this.stage = 4; this.shock = 40; } break;
+        case 3: this.shock += dt * (this.metal ? 4.5 : 8); if (b.t > 2.7) { if (--this.rounds > 0) { b.walkTo(...this.def.stand); this.stage = 2; break; } b.set('laugh'); this.stage = 4; this.shock = 40; } break;
         case 4: if (b.t > 1.2) { b.walkTo(ex, ez, 1.25); this.stage = 5; } break;
         case 5: if (b.arrived) { this.stage = 6; this.hooks.done(); } break;
       }

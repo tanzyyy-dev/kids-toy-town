@@ -37,6 +37,13 @@ export const parseIncidentId = (id: string) => {
   return { epoch: Number(epoch), seq: Number(seq), kind: kind as IncidentKind, target: target! };
 };
 
+/** 番号の頭の文字。m: メタルボスの被害（報酬が2倍） / w: 再戦のいたずら。「w1.0」は、1回目の1つ目 */
+const tagOf = (id: string) => id.split('|')[1] ?? '';
+export const isMetal = (id: string) => tagOf(id).startsWith('m');
+export const isRaid = (id: string) => /^m?w/.test(tagOf(id));
+/** 報酬を渡した記録に使う目印。再戦のいたずらは、やり直すと相手が変わるので、何回目の何番目かだけで見分ける */
+export const claimKey = (id: string) => (isRaid(id) ? id.split('|').slice(0, 2).join('|') : id);
+
 /** 事件の一覧と状態。だれが直すかは DispatchSystem が決める。 */
 export class IncidentSystem {
   readonly all = new Map<string, Incident>();

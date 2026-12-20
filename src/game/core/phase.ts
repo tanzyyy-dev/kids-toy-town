@@ -21,6 +21,12 @@ const NEXT: Record<Phase, readonly Phase[]> = {
 export const canGo = (from: Phase, to: Phase) =>
   NEXT[from].includes(to) || (to === 'SESSION_END_INVASION' && from !== 'COOLDOWN' && from !== 'SESSION_END_INVASION');
 
+/** 途中の進みぐあいが残っている場面は、そこから続ける。記録がなければ、下の resumePhase の決まりで進める */
+export function resumeFrom(m: { phase: Phase; left: readonly string[]; paradeDone: boolean }): Phase {
+  if (m.phase === 'BOSS_INVASION' && m.left.length) return 'BOSS_INVASION';
+  if (m.phase === 'VICTORY_PARADE' && !m.paradeDone) return 'VICTORY_PARADE';
+  return resumePhase(m.phase);
+}
 /**
  * ページを開き直したときの続き方。演出の途中からは再開せず、
  * 同じ出来事が二度起きない側のフェーズへ進める（または戻す）。

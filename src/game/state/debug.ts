@@ -16,21 +16,21 @@ import type { createGameStore } from './store';
 type Store = ReturnType<typeof createGameStore>;
 const T = BALANCE.session, MIN = 60_000;
 
-const startedAgo = (ms: number, s: Pick<SessionData, 'warned' | 'ended' | 'visits'>): SessionData => {
+const startedAgo = (ms: number, s: Pick<SessionData, 'warned' | 'ended' | 'visits'> & Partial<Pick<SessionData, 'extended'>>): SessionData => {
   const startedAt = clock.now() - ms;
-  return { startedAt, endsAt: startedAt + T.play, restUntil: startedAt + T.play + T.rest, ...s };
+  return { startedAt, endsAt: startedAt + T.play, restUntil: startedAt + T.play + T.rest, extended: false, ...s };
 };
 /** 遊びはじめてから min 分たったことにする。時計はずらさず、はじめた時刻のほうを動かす。もう終わったセッションを、遊べる時刻へは戻さない */
 export function sessionAt(store: Store, min: number) {
   store.getState().mutate((s) => (!s.session || (s.session.ended && min * MIN < T.play) ? s
-    : { ...s, session: startedAgo(min * MIN, { ended: s.session.ended, visits: s.session.visits, warned: min * MIN > T.warnAt && s.session.warned }) }));
+    : { ...s, session: startedAgo(min * MIN, { extended: s.session.extended, ended: s.session.ended, visits: s.session.visits, warned: min * MIN > T.warnAt && s.session.warned }) }));
 }
 /** 休憩を、いま終わったことにする。ふつうに休憩が明けたときと同じ続き方になる。ずらした時計も戻す */
 export function finishRest(store: Store) {
   store.getState().endSession();
   if (!store.getState().save.session?.ended) return;
   clock.reset();
-  store.getState().mutate((s) => ({ ...s, session: startedAgo(T.play + T.rest, { ended: true, warned: true, visits: s.session!.visits }) }));
+  store.getState().mutate((s) => ({ ...s, session: startedAgo(T.play + T.rest, { extended: s.session!.extended, ended: true, warned: true, visits: s.session!.visits }) }));
 }
 /** セッションだけを、まだ始めていない状態に戻す。次にマップを選ぶと、新しい30分が始まる */
 export function clearSession(store: Store) {
@@ -42,13 +42,19 @@ const edit = (store: Store, fn: (list: Visit[], played: number) => Visit[]) => s
   ? { ...s, session: { ...s.session, visits: fn(s.session.visits, clock.now() - s.session.startedAt) } } : s));
 const put = (list: Visit[], v: Visit) => [...list.filter((x) => x.map !== v.map), v].sort((a, b) => a.at - b.at);
 /** 任意のマップに、いまボスが来ることにする。平和なマップでなければ、予定どおりのときと同じく何も起きない */
-export const visitNow = (store: Store, map: string) => edit(store, (list, at) => put(list, { map, at, state: 'wait', told: false }));
+export const visitNow = (store: Store, map: string, metal = false) => edit(store, (list, at) => put(list, { map, at, state: 'wait', told: false, metal }));
+/** いない街で、ボスが待っている状態を作る。null で取り消す。動いている街なら、しまってから呼ぶ */
+export const standby = (store: Store, map: string, raid: MapSave['raid']) => store.getState().mutate((s) => withMaps(s, [map], (_, m) => ({ ...m, raid, phase: raid ? 'PEACEFUL' : m.phase, bossWins: Math.max(1, m.bossWins), ...(raid ? { open: [], work: [], left: [] } : {}) })));
+/** 30分の延長を、使った・使っていないことにする */
+export const setExtended = (store: Store, extended: boolean) => store.getState().mutate((s) => (s.session ? { ...s, session: { ...s.session, extended } } : s));
+/** 渡しそびれたコインがある状態を作る。次に街へ入ると受け取れる */
+export const oweCoins = (store: Store, map: string, n: number) => store.getState().mutate((s) => withMaps(s, [map], (_, m) => ({ ...m, due: [...m.due, [`${m.epoch}|debug${clock.now()}|owed`, n]] })));
 /** 次に来る予定を、いまにする */
 export const nextVisitNow = (store: Store) => edit(store, (list, at) => { const n = list.find((v) => v.state === 'wait'); return n ? put(list, { ...n, at: Math.min(n.at, at) }) : list; });
 /** 予定を作り直す。もう過ぎた時間帯の分は、来ないことにする */
 export const replanVisits = (store: Store) => edit(store, (_, at) => planVisits(Object.keys(MAPS), new Rng()).map((v) => (v.at < at ? { ...v, state: 'skip' } : v)));
 /** 街は壊さずに、緊急ニュースの画面と声だけを確かめる */
-export const tryAlert = (store: Store, map: string) => edit(store, (list, at) => put(list, { map, at, state: 'came', told: false }));
+export const tryAlert = (store: Store, map: string) => edit(store, (list, at) => put(list, { map, at, state: 'came', told: false, metal: false }));
 
 /** 0以上の安全な整数だけを受けつける。だめなら null */
 export function parseCoins(text: string): number | null {
@@ -63,7 +69,7 @@ const cleared = (id: string, m: MapSave): MapSave => {
   const def = MAPS[id]!;
   return {
     ...m, played: true, phase: 'PEACEFUL', facilities: Object.fromEntries(def.facilities.map((f) => [f.id, f.levels.length])),
-    epoch: Math.max(1, m.epoch), open: [], work: [], bossWins: Math.max(1, m.bossWins), paradeDone: true, back: false, gifts: [...def.gifts],
+    epoch: Math.max(1, m.epoch), open: [], work: [], bossWins: Math.max(1, m.bossWins), paradeDone: true, back: false, raid: null, metal: false, left: [], gifts: [...def.gifts],
   };
 };
 const withMaps = (s: SaveData, ids: readonly string[], fn: (id: string, m: MapSave) => MapSave): SaveData =>

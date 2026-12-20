@@ -62,6 +62,8 @@ export const reach = (g: Game, phase: Phase, every: number, max: number) => unti
 export function playThrough(seed: number, every: number, mapId = 'kotokoto') {
   clock.reset();
   const g = newGame(seed, memoryStorage(), mapId), play = kid(g, every, { onTap: () => { taps++; } }), move = () => play(), at: Partial<Record<Phase, number>> = {};
+  let shoos = 0;
+  g.sim.on((e) => { if (e.type === 'news' && e.news.what === 'shoo') shoos++; });
   let taps = 0, stuck = 0, queue = 0, travel = 0, first = 0;
   while (g.sim.phase !== 'PEACEFUL') {
     if (g.sim.time > 1700) throw new Error(`30分で終わらない: ${JSON.stringify(g.sim.snapshot()).slice(0, 900)}`);
@@ -72,7 +74,8 @@ export function playThrough(seed: number, every: number, mapId = 'kotokoto') {
     for (const v of g.sim.traffic.vehicles) if (!v.frozen && !v.parked && !v.scripted) stuck = Math.max(stuck, v.stuck);
   }
   const s = g.sim.stats, solved = s.rescued + s.repaired;
-  if (100 + solved * 10 - 600 !== g.coins) throw new Error(`コインの計算が合わない: ${solved}件 ${g.coins}枚`);
+  // はじめのコイン + 事件 + 追い返したごほうび + パレードのごほうび − 施設
+  if (100 + solved * 10 + shoos * 20 + 100 - 600 !== g.coins) throw new Error(`コインの計算が合わない: ${solved}件 ${g.coins}枚`);
   if (queue > 90) throw new Error(`列が詰まった: ${queue}秒`);
   const r = { map: mapId, every, seed, taps, firstBuild: Math.round(first), ready: Math.round(at.BOSS_READY ?? at.BOSS_BATTLE ?? 0), victory: Math.round(at.VICTORY_PARADE!), peaceful: Math.round(at.PEACEFUL!), solved, coins: g.coins, maxQueue: Math.round(queue), maxTravel: Math.round(travel), maxStuck: Math.round(stuck) };
   console.log(JSON.stringify(r));

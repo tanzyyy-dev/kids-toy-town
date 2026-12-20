@@ -104,6 +104,7 @@ export class Battle {
     if (!main) return;
     this.e.boss.hurt(s.might === 0 ? 0.55 : 0.95);
     this.hooks.sfx('boom', (wet ? 1.25 : 1) * this.rng.range(0.92, 1.12), s.might === 0 ? 0.34 : 0.62);
+    if (this.e.metal) { this.hooks.sfx('clang', this.rng.range(0.95, 1.2), s.might === 0 ? 0.3 : 0.6); this.hooks.fx('star', s.to.x, s.to.y, s.to.z, 2); }
     this.hooks.shake(s.might === 0 ? 0.08 : 0.22);
     this.hooks.fx(wet ? 'water' : 'star', s.to.x, s.to.y, s.to.z, s.might === 0 ? 3 : 7);
     if (s.might < 2) { this.dry = 0; this.e.land(); this.cheerUp(); }
@@ -131,7 +132,8 @@ export class Battle {
   }
   private release() {
     const { look, color, orbs } = this.def.battle.counter, c = this.target, b = this.e.boss;
-    this.hooks.sfx('shockwave', 1, 0.75); this.hooks.shake(0.45);
+    this.hooks.sfx('shockwave', 1, 0.75); this.hooks.shake(this.e.metal ? 0.8 : 0.45);
+    if (this.e.metal) this.hooks.sfx('clang', 0.75, 0.8);
     this.blast({ x: b.x, y: this.floor + 0.3, z: b.z }, look === 'bubble' ? 'water' : 'dust', 1, color, 11);
     const near = this.fighters.filter((f) => f.body).sort((p, q) => Number(q.near) - Number(p.near) || Math.hypot(p.x - c.x, p.z - c.z) - Math.hypot(q.x - c.x, q.z - c.z)), at = this.rng.range(0, Math.max(1, near.length));
     for (let i = 0; i < Math.min(orbs, near.length); i++) {

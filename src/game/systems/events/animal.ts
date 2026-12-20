@@ -75,14 +75,21 @@ export class Animal {
   get cruise() { return this.kind === 'cat' ? 2.1 : 3.9; }
   get onTray() { return Math.abs(this.x) < 22; }
 
-  /** なでられた */
-  pet() {
-    if (this.phase === 'gone') return;
+  /** なでられた。いたずらの前に見つけたのなら true */
+  pet(): boolean {
+    if (this.phase === 'gone') return false;
+    const caught = this.phase === 'dash' && !this.swipe?.done;
     this.act = 'love'; this.actT = 0; this.swipe = null;
     this.world.emit(this.kind === 'cat' ? 'meow' : 'bark', this);
     this.world.emit('love', this);
     // 見つかったら、いたずらはやめて帰る
     if (this.phase === 'dash') this.flee();
+    return caught;
+  }
+  /** 交差点で、座って待っているところから始める */
+  waitAt(id: NodeId) {
+    const n = nodeDef(id);
+    this.x = n.x; this.z = n.z; this.y = elevation(n.x, n.z); this.last = id; this.route = [neighbors(id)[0]!]; this.phase = 'sit'; this.phaseT = 0;
   }
   private flee() {
     this.phase = 'flee'; this.phaseT = 0;

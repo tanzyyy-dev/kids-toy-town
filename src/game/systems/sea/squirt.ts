@@ -18,7 +18,8 @@ export class Squirt {
   get up() { return this.stage === 'rise' ? Math.min(1, this.t / 0.8) : this.stage === 'dive' ? Math.max(0, 1 - this.t / 0.7) : this.stage === 'gone' ? 0 : 1; }
   /** 腕ののび 0〜1 */
   get reach() { return this.stage === 'slap' ? Math.sin(Math.min(1, this.t / 0.9) * Math.PI) : 0; }
-  startle() { if (this.stage === 'dive' || this.stage === 'gone') return; this.hop = 1; this.emit('startled'); this.to('dive'); this.emit('dive'); }
+  /** いたずらの前に見つけたのなら true */
+  startle(): boolean { if (this.stage === 'dive' || this.stage === 'gone') return false; this.hop = 1; this.emit('startled'); this.to('dive'); this.emit('dive'); return !this.done; }
 
   update(dt: number) {
     this.t += dt; this.hop = Math.max(0, this.hop - dt * 1.5);

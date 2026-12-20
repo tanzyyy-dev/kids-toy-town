@@ -1,12 +1,14 @@
 import { create } from 'zustand';
 import { backupKey, browserStorage, defaultSave, loadSave, mapOf, writeSave, type MapSave, type SaveData, type SaveStorage, type SoundSettings } from '../../persistence/save';
 import { clock } from '../core/clock';
-import { resumePhase } from '../core/phase';
+import { resumeFrom } from '../core/phase';
 import { dueVisits, markVisits, planVisits, tooLate } from '../core/visits';
-import { newSession, normalizeSession, sessionStatus, type SessionStatus } from '../core/session';
+import { canExtend, newSession, normalizeSession, sessionStatus, type SessionStatus } from '../core/session';
 import { MAPS } from '../maps';
 import { BALANCE } from '../config/balance';
-import { buyLevel, grantDaily, rewardIncident, withMap, type PurchaseResult } from '../systems/economy/economy';
+import { buyLevel, grantDaily, grantOnce, rewardIncident, settleDue, withMap, type PurchaseResult } from '../systems/economy/economy';
+import { metalWreck, targetKey } from '../systems/boss/metal';
+import { isMetal, parseIncidentId } from '../systems/incidents/incidents';
 import { Rng } from '../../utils/math';
 import { advanceWorkStage, buyBlocks, buyLot, hasClearedBaseTowns, markBlockPlaced, markStageCelebrated, syncBuildUnlock, type BlocksBuyResult, type LotBuyResult } from '../build/logic';
 
@@ -24,6 +26,10 @@ export interface GameStore {
   checkDaily(): number;
   /** on は操作元の街のマップ。書く瞬間の記録が別のマップに移っていたら、何もしない（reward・buy・patchMap） */
   reward(id: string, amount: number, on?: string): number;
+  /** 事件ではない、ごほうび。目印1つにつき1回だけ */
+  bonus(id: string, amount: number, on?: string): number;
+  /** この街で渡しそびれていたコインを渡す */
+  collectDue(on?: string): number;
   buy(id: string, on?: string): PurchaseResult;
   patchMap(p: Partial<MapSave> | ((m: MapSave) => Partial<MapSave>), on?: string): void;
   session(): SessionStatus;
@@ -34,6 +40,8 @@ export interface GameStore {
   markWarned(): void;
   /** 30分が過ぎたことを街に反映する。何度呼んでも1回だけ */
   endSession(): boolean;
+  /** おとなが、休憩を30分のびた遊びの時間に替える。1回の休憩につき1回だけ。できたら true */
+  extend(): boolean;
   /**
    * 時刻の来たボスの再襲来を、街の記録に反映する。何度呼んでも、1つの予定につき1回だけ。
    * live は、いま動いている街。そこへ来る番なら、記録は変えずに true を返す（街が落ちついてから、いつもの襲来を始める）
@@ -58,10 +66,13 @@ export interface GameStore {
 }
 
 /** 事件の一覧を、保存用の番号つきの文字列にする */
-export const numbered = (epoch: number, from: number, list: readonly string[]) => list.map((t, i) => `${epoch}|${from + i}|${t}`);
+const numbered = (epoch: number, list: readonly string[], metal: boolean) => list.map((t, i) => `${epoch}|${metal ? 'm' : ''}${i}|${t}`);
+/** 勝利パレードのごほうびの目印と、枚数。メタルボスに勝ったときは2倍 */
+export const paradeKey = (epoch: number) => `${epoch}|parade`;
+export const paradeBonus = (metal: boolean) => BALANCE.economy.parade * (metal ? BALANCE.economy.metal : 1);
 
-/** 追い返したことがあり、いまは平和なマップ */
-const calm = (m: MapSave) => m.bossWins > 0 && resumePhase(m.phase) === 'PEACEFUL';
+/** 追い返したことがあり、いまは平和なマップ。パレードの続きを待っている街も入る */
+const calm = (m: MapSave) => m.bossWins > 0 && (m.phase === 'PEACEFUL' || m.phase === 'VICTORY_PARADE');
 /** 平和になったことのあるマップに、ボスがもう1回だけ来る約束をする。壊れたままのマップや、復興の途中のマップには来ない */
 const invite = (maps: SaveData['maps']): SaveData['maps'] =>
   Object.fromEntries(Object.entries(maps).map(([id, m]) => [id, calm(m) ? { ...m, back: true } : m]));
@@ -73,26 +84,42 @@ function begin(s: SaveData, now: number, rested: boolean): SaveData {
 }
 
 /** 終わりの襲来で壊れるもの。建っている施設は、止まるだけでなくならない */
-function wreckFor(save: SaveData, kind: 'first' | 'session', id = save.mapId): Partial<MapSave> {
-  const m = save.maps[id]!, def = MAPS[id]!, epoch = m.epoch + 1;
+function wreckFor(save: SaveData, kind: 'first' | 'session' | 'metal', keep: readonly string[] = []): Partial<MapSave> {
+  const m = mapOf(save), def = MAPS[save.mapId]!, epoch = m.epoch + 1, metal = kind === 'metal';
   const halted = def.facilities.filter((f) => (m.facilities[f.id] ?? 0) > 0).map((f) => `facility|${f.id}`);
-  const list = [...halted, ...(kind === 'first' ? def.wreck : def.sessionWreck)];
-  return { epoch, work: [], back: false, open: numbered(epoch, 0, list), seq: list.length, damage: list.length };
+  // まだ直していない物は、前の番号（と報酬）のまま残す。同じ物を二重に壊さない
+  const key = (w: string) => { const { kind: k, target } = parseIncidentId(w); return targetKey(k, target); }, held = new Set(keep.map(key));
+  const fresh = numbered(epoch, [...halted, ...(kind === 'first' ? def.wreck : metal ? metalWreck(def) : def.sessionWreck)].filter((w) => !held.has(key(`||${w}`))), metal), open = [...fresh, ...keep];
+  return { epoch, work: m.work.filter(([id]) => keep.includes(id)), back: false, left: [], metal: metal || keep.some(isMetal), open, seq: fresh.length, damage: open.length };
 }
 
 /**
- * 時刻の来た予定を片づける。平和な街だけが壊れ、もう壊れている街や、直している途中の街は何も変わらない。
+ * 時刻の来た予定を片づける。平和な街だけで、ボスが待ちはじめる。街はまだ壊さない。壊れている街や、直している途中の街、もう待っている街は何も変わらない。
  * hold の街は動いているので、平和なら触らずに残す。skip の街には来なかったことにする。
  */
 function settle(s: SaveData, now: number, hold: string | null, skip: string | null = null): SaveData {
   for (const v of dueVisits(s.session, now)) {
     const m = s.maps[v.map], here = v.map === hold;
     if (here && m?.phase === 'PEACEFUL' && !tooLate(s.session!, now)) continue;
-    const hit = !!m && !here && v.map !== skip && calm(m);
+    const hit = !!m && !here && v.map !== skip && calm(m) && !m.raid;
     s = { ...s, session: markVisits(s.session!, (x) => x === v, { state: hit ? 'came' : 'skip' }) };
-    if (hit) s = { ...s, maps: { ...s.maps, [v.map]: { ...m, ...wreckFor(s, 'session', v.map), phase: 'DEVASTATED', paradeDone: false } } };
+    if (hit) s = { ...s, maps: { ...s.maps, [v.map]: { ...m, raid: v.metal ? 'metal' : 'normal' } } };
   }
   return s;
+}
+
+/**
+ * 終わりの襲来で途切れるもののうち、もらう権利があるコイン。次にこの街へ来たときに渡す。
+ * 見ていた途中のパレードのごほうびと、もう作業が始まっていて、終わりの襲来では壊れない物の報酬。
+ */
+function owed(m: MapSave, id: string, next: readonly string[]): MapSave['due'] {
+  const key = (w: string) => { const { kind, target } = parseIncidentId(w); return targetKey(kind, target); }, again = new Set(next.map(key));
+  const work = m.work.flatMap(([w, done]): [string, number][] => {
+    const def = MAPS[id]!.incidents[parseIncidentId(w).kind];
+    return def && done > 0 && m.open.includes(w) && !again.has(key(w)) ? [[w, def.reward]] : [];
+  });
+  const parade: [string, number][] = m.phase === 'VICTORY_PARADE' && !m.paradeDone ? [[paradeKey(m.epoch), paradeBonus(m.metal)]] : [];
+  return [...m.due, ...[...work, ...parade].filter(([k]) => !m.rewarded.includes(k))];
 }
 
 const moved = (s: SaveData, on?: string) => on !== undefined && s.mapId !== on;
@@ -120,8 +147,18 @@ export function createGameStore(storage: SaveStorage | null) {
       },
       reward(id, amount, on) {
         let paid = 0;
-        // 時間切れのあとは、コインを増やさない
-        mutate((s) => { if (moved(s, on) || sessionStatus(s.session, clock.now()).kind !== 'play') return s; const r = rewardIncident(s, id, amount); paid = r.paid; return r.save; });
+        // 終わりの襲来のあとは、コインを増やさない。その直前（0.5秒以内）に直ったものは、なくさずに渡す
+        mutate((s) => { if (moved(s, on) || !s.session || s.session.ended) return s; const r = rewardIncident(s, id, amount); paid = r.paid; return r.save; });
+        return paid;
+      },
+      bonus(id, amount, on) {
+        let paid = 0;
+        mutate((s) => { if (moved(s, on) || !s.session || s.session.ended) return s; const r = grantOnce(s, id, amount); paid = r.paid; return r.save; });
+        return paid;
+      },
+      collectDue(on) {
+        let paid = 0;
+        mutate((s) => { if (moved(s, on) || sessionStatus(s.session, clock.now()).kind !== 'play') return s; const r = settleDue(s); paid = r.paid; return r.save; });
         return paid;
       },
       buy(id, on) {
@@ -155,7 +192,7 @@ export function createGameStore(storage: SaveStorage | null) {
           // 遊んでいる途中なら、来ていた襲来を先に反映する。行き先のことは、もう知らせなくてよい
           const on = st.kind === 'play' ? settle({ ...s, session }, now, null) : begin(s, now, st.kind === 'over');
           const next = { ...on, mapId: id, session: markVisits(on.session!, (v) => v.map === id && v.state === 'came', { told: true }) }, m = mapOf(next);
-          return withMap(next, { played: true, phase: m.phase === 'COOLDOWN' ? 'DEVASTATED' : resumePhase(m.phase) });
+          return withMap(next, { played: true, phase: m.phase === 'COOLDOWN' ? 'DEVASTATED' : resumeFrom(m) });
         });
         return ok;
       },
@@ -166,10 +203,26 @@ export function createGameStore(storage: SaveStorage | null) {
           if (!s.session || s.session.ended || sessionStatus(s.session, clock.now()).kind === 'play') return s;
           done = true;
           // 閉じているあいだに来ていたボスも、ここで街に残す。最後に遊んだマップは、終わりの襲来だけ
-          const last = settle(s, s.session.endsAt, null, s.mapId);
-          return withMap({ ...last, session: { ...last.session!, ended: true } }, { ...wreckFor(last, 'session'), phase: 'COOLDOWN', paradeDone: false });
+          // 直していないメタルボスの被害は、2倍の報酬のまま残る。待っているボス（raid）も、そのまま待つ
+          const last = settle(s, s.session.endsAt, null, s.mapId), m = mapOf(last), w = wreckFor(last, 'session', m.open.filter(isMetal));
+          const duel = m.metal && (m.phase === 'RECOVERY' || m.phase === 'BOSS_READY' || m.phase === 'BOSS_BATTLE');
+          return withMap({ ...last, session: { ...last.session!, ended: true } }, { ...w, work: [], metal: w.metal || duel, due: owed(m, s.mapId, w.open!), phase: 'COOLDOWN', paradeDone: false });
         });
         return done;
+      },
+      extend() {
+        let ok = false;
+        // 終わりの襲来がまだなら、先に済ませる
+        get().endSession();
+        mutate((s) => {
+          const now = clock.now();
+          if (!canExtend(s.session, now)) return s;
+          ok = true;
+          // 新しく30分を数える。予告・終わりの襲来・60分の休憩は、いつもと同じ。街とコインには触らない
+          const visits = hasClearedBaseTowns(s) ? planVisits(Object.keys(MAPS), new Rng()) : [];
+          return { ...s, session: { ...newSession(now, visits), extended: true } };
+        });
+        return ok;
       },
       settleVisits(live) {
         const now = clock.now();
@@ -258,14 +311,16 @@ export function createGameStore(storage: SaveStorage | null) {
 }
 /** 襲来の始まりに、壊れるものを先に記録する。途中でページを閉じても、街の状態が決まっている */
 export const beginFirstInvasion = (save: SaveData) => withMap(save, { ...wreckFor(save, 'first'), phase: 'BOSS_INVASION' });
-/** 再襲来。休憩明けの約束か、時刻の来た予定が残っているときだけ始まり、書いた瞬間に消える（リロードや別のタブで重ならない） */
+/** 再襲来。休憩明けの約束か、待っているボスか、時刻の来た予定があるときだけ始まり、書いた瞬間に消える（リロードや別のタブで重ならない） */
 export function beginReturn(save: SaveData): SaveData {
-  const due = dueVisits(save.session, clock.now()).some((v) => v.map === save.mapId);
-  if (!mapOf(save).back && !due) return save;
-  const next = withMap(save, { ...wreckFor(save, 'session'), phase: 'BOSS_INVASION', paradeDone: false });
+  const due = dueVisits(save.session, clock.now()).find((v) => v.map === save.mapId), m = mapOf(save);
+  if (!m.back && !m.raid && !due) return save;
+  const w = wreckFor(save, m.raid === 'metal' || due?.metal ? 'metal' : 'session', m.open);
+  // left は、これから壊すもの。暴れている途中で閉じても、続きから始められる
+  const next = withMap(save, { ...w, left: w.open!.filter((id) => !m.open.includes(id)), raid: null, phase: 'BOSS_INVASION', paradeDone: false });
   return due ? { ...next, session: markVisits(next.session!, (v) => v.map === save.mapId, { state: 'came', told: true }) } : next;
 }
-/** この30分にボスが来て、まだ直し終えていない、ほかのマップがあるか */
+/** ボスが待っているか、この30分に来てまだ直し終えていない、ほかのマップがあるか */
 export const callingElsewhere = (save: SaveData, live: string | null) =>
-  !!save.session && !save.session.ended && save.session.visits.some((v) => v.state === 'came' && v.map !== live && ['BOSS_INVASION', 'DEVASTATED', 'RECOVERY'].includes(save.maps[v.map]?.phase ?? ''));
+  !!save.session && !save.session.ended && (Object.entries(save.maps).some(([id, m]) => id !== live && !!m.raid) || save.session.visits.some((v) => v.state === 'came' && v.map !== live && ['BOSS_INVASION', 'DEVASTATED', 'RECOVERY'].includes(save.maps[v.map]?.phase ?? '')));
 export const useGame = createGameStore(typeof window === 'undefined' ? null : browserStorage());

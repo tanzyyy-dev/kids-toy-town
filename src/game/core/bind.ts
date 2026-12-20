@@ -20,6 +20,9 @@ export function createTown(store: Store, seed?: number): ToyTownSim {
       return open;
     },
     reward: (i, amount) => store.getState().reward(i, amount, id),
+    bonus: (i, amount) => store.getState().bonus(i, amount, id),
+    given: (i) => mapOf(store.getState().save).rewarded.includes(i),
+    collect: () => store.getState().collectDue(id),
     save: (p) => store.getState().patchMap(p, id),
   };
   return new ToyTownSim(bridge, mapOf(store.getState().save), seed);
@@ -41,7 +44,10 @@ export function isStale(store: Store, sim: ToyTownSim): boolean {
 }
 /** 30分が過ぎていたら、一度だけ街を終わりの状態にして、襲来の演出を始める */
 export function endSessionIfDue(store: Store, sim: ToyTownSim): boolean {
-  if (!store.getState().endSession()) return false;
+  const { save, session, endSession } = store.getState(), st = session().kind;
+  // 途中の作業を先に書いておく。終わりの襲来で途切れても、もらえるはずのコインを覚えておくため
+  if (save.session && !save.session.ended && (st === 'rest' || st === 'over') && save.mapId === MAP.id) sim.suspend();
+  if (!endSession()) return false;
   if (store.getState().save.mapId === MAP.id) sim.startSessionEnd(mapOf(store.getState().save).open);
   return true;
 }

@@ -47,7 +47,7 @@ describe('報酬と購入', () => {
 describe('セーブデータ', () => {
   it('書いたものを、そのまま読み戻せる', () => {
     const s = defaultSave(), m = mapOf(s);
-    s.coins = 55; s.lastGrant = '2026-12-18'; s.session = { startedAt: 1000, endsAt: 2000, restUntil: 3000, visits: [], warned: true, ended: false };
+    s.coins = 55; s.lastGrant = '2026-12-18'; s.session = { startedAt: 1000, endsAt: 2000, restUntil: 3000, visits: [], warned: true, ended: false, extended: false };
     Object.assign(m, { phase: 'RECOVERY', facilities: { fire: 2 }, epoch: 3, seq: 40, open: ['3|1|fire|houseN2'], rewarded: ['3|0|rescue|1'], damage: 35, bossWins: 1, paradeDone: true, gifts: ['ferris'], stats: { rescued: 4, repaired: 5, built: 2 } });
     expect(parseSave(JSON.stringify(s))).toEqual(s);
   });

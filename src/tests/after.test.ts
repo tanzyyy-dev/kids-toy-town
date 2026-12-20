@@ -90,8 +90,10 @@ describe('休憩が明けたあとの再襲来', () => {
     expect(g.map.back).toBe(true);
     until(g, (s) => s.phase === 'BOSS_INVASION', 60);
     expect(g.sim.incidents.list.some((i) => i.id.startsWith('1|39|'))).toBe(false);
-    g.reload();
-    expect(g.sim.phase).toBe('DEVASTATED'); expect(g.map.back).toBe(false);
+    // 登場したところで閉じても、こわれたことにはせず、同じ襲来の続きから
+    const { epoch, open } = g.map; g.reload();
+    expect(g.sim.phase).toBe('BOSS_INVASION'); expect(g.map.back).toBe(false); expect(g.map).toMatchObject({ epoch, open });
+    until(g, (s) => s.phase === 'DEVASTATED', 60); expect(g.sim.incidents.list).toHaveLength(open.length);
   });
 
   it('復興の途中で移っても開き直しても、壊れた数のぶんだけコインが入る', () => {
@@ -166,14 +168,14 @@ describe('平和なときだけの、おてつだい', () => {
     for (let n = 0; n < 4 && !offered(g); n++) { g.move('minato'); g.move('kotokoto'); for (let k = 0; k < 15 && !offered(g); k++) { step(g, 1); t++; } }
     if (offered(g)) expect(t).toBeGreaterThanOrEqual(J.every[0] - 4); else until(g, () => !!offered(g), J.every[1]);
   });
-  it.each(IDS)('仕事の途中でマップを移ると、払わずに片づき、戻ると改めて頼めて、1回ぶんだけもらえる：%s', (id) => {
+  it.each(IDS)('仕事の途中でマップを移っても、戻ると同じ仕事が続きから進み、1回ぶんだけもらえる：%s', (id) => {
     const other = IDS.find((x) => x !== id)!, g = played(id, [id, other]); let paid = 0;
     const count = () => g.sim.on((e) => { if (e.type === 'reward' && e.amount >= 30) paid++; });
     count(); until(g, () => !!offered(g), 60); const first = offered(g)!.id; g.sim.doGoal(); until(g, (s) => s.incidents.all.get(first)?.state === 'working', 60); step(g, 1);
     g.move(other); count(); step(g, 3); expect(offered(g)).toBeUndefined(); expect(paid).toBe(0);
-    g.move(id); count(); until(g, () => !!offered(g), J.first + 8); const next = offered(g)!; expect(next.id).not.toBe(first);
-    g.sim.ask(next.id); until(g, (s) => !s.incidents.all.has(next.id), 60); expect(paid).toBe(1);
-    expect(g.map.rewarded.filter((r) => r === next.id)).toHaveLength(1); expect(g.map.rewarded).not.toContain(first);
+    g.move(id); count(); const next = offered(g)!; expect(next).toMatchObject({ id: first, state: 'queued' }); expect(next.progress).toBeGreaterThan(0);
+    until(g, (s) => !s.incidents.all.has(first), 60); expect(paid).toBe(1);
+    expect(g.map.rewarded.filter((r) => r === first)).toHaveLength(1); expect(g.map.open).not.toContain(first);
     // 書いた記録を読み直しても、同じ中身になる
     expect(parseSave(JSON.stringify(raw(g.storage as ReturnType<typeof memoryStorage>)))).toEqual(g.store.getState().save);
   });

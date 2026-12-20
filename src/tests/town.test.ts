@@ -213,9 +213,11 @@ describe('再戦とパレード', () => {
     expect(g.map.gifts.sort()).toEqual([...MAP.gifts].sort());
     expect(g.sim.traffic.vehicles.some((v) => v.role === 'parade')).toBe(false);
   });
-  it('パレードの途中で閉じたら、平和な街から。もう一度は始まらない', () => {
+  it('パレードの途中で閉じたら、パレードの続きから。勝ちの数は増えず、最後まで見ると平和になる', () => {
     const g = ready(); g.sim.debugPhase('VICTORY_PARADE'); step(g, 10); g.reload(); step(g, 5);
-    expect(g.sim.phase).toBe('PEACEFUL'); expect(g.map.bossWins).toBe(1);
+    expect(g.sim.phase).toBe('VICTORY_PARADE'); expect(g.sim.parade).not.toBeNull();
+    until(g, (s) => s.phase === 'PEACEFUL', 90); expect(g.map.bossWins).toBe(1);
+    g.reload(); step(g, 5); expect(g.sim.phase).toBe('PEACEFUL');
   });
   it('平和な街では、何もしなくても事件が起きて、解決する', () => {
     const g = newGame(); levels(g, 3); g.sim.debugPhase('PEACEFUL');

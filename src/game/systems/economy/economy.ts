@@ -1,6 +1,7 @@
 import { mapOf, type MapSave, type SaveData } from '../../../persistence/save';
 import { BALANCE } from '../../config/balance';
 import { facilityDef, MAPS } from '../../maps';
+import { claimKey } from '../incidents/incidents';
 import type { IncidentKind } from '../../maps/types';
 
 /** コインの出入りは、すべてこのファイルの関数を通す。 */
@@ -24,17 +25,28 @@ export function grantDaily(save: SaveData, now: Date): { save: SaveData; granted
 export const withMap = (save: SaveData, patch: Partial<MapSave>): SaveData =>
   ({ ...save, maps: { ...save.maps, [save.mapId]: { ...mapOf(save), ...patch } } });
 
+/** 目印1つにつき、1回だけコインを渡す。番号は増える一方なので、古いものから忘れてよい */
+export function grantOnce(save: SaveData, id: string, amount: number): { save: SaveData; paid: number } {
+  const m = mapOf(save), key = claimKey(id);
+  if (m.rewarded.includes(key)) return { save, paid: 0 };
+  return { paid: amount, save: withMap({ ...save, coins: save.coins + amount }, { rewarded: [...m.rewarded, key].slice(-240) }) };
+}
+/** 渡しそびれていたコインを、まとめて渡す */
+export function settleDue(save: SaveData): { save: SaveData; paid: number } {
+  let s = save, paid = 0;
+  for (const [id, n] of mapOf(save).due) { const r = grantOnce(s, id, n); s = r.save; paid += r.paid; }
+  return { save: mapOf(save).due.length ? withMap(s, { due: [] }) : save, paid };
+}
 /** 事件1件ぶんの報酬。同じ事件には二度渡さない。 */
 export function rewardIncident(save: SaveData, id: string, amount: number): { save: SaveData; paid: number } {
-  const m = mapOf(save);
-  if (m.rewarded.includes(id)) return { save, paid: 0 };
+  const { save: next, paid } = grantOnce(save, id, amount);
+  if (!paid) return { save, paid };
+  const m = mapOf(next);
   const person = !!MAPS[save.mapId]!.incidents[id.split('|')[2] as IncidentKind]?.person;
   return {
-    paid: amount,
-    save: withMap({ ...save, coins: save.coins + amount }, {
+    paid,
+    save: withMap(next, {
       open: m.open.filter((o) => o !== id),
-      // 番号は増える一方なので、古いものから忘れてよい
-      rewarded: [...m.rewarded, id].slice(-240),
       stats: { ...m.stats, rescued: m.stats.rescued + (person ? 1 : 0), repaired: m.stats.repaired + (person ? 0 : 1) },
     }),
   };

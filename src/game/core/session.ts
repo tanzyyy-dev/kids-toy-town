@@ -10,6 +10,8 @@ export interface SessionData {
   warned: boolean;
   /** 終了時の襲来を、街の状態に反映したか */
   ended: boolean;
+  /** 休憩に入ってから、おとなが30分のばした。1回の休憩につき1回だけ */
+  extended: boolean;
   /** このセッションで、ボスがどのマップへいつ来るか。全マップをクリアするまでは空 */
   visits: Visit[];
 }
@@ -21,7 +23,7 @@ export type SessionStatus =
 
 const T = BALANCE.session;
 export const newSession = (now: number, visits: Visit[] = []): SessionData =>
-  ({ startedAt: now, endsAt: now + T.play, restUntil: now + T.play + T.rest, warned: false, ended: false, visits });
+  ({ startedAt: now, endsAt: now + T.play, restUntil: now + T.play + T.rest, warned: false, ended: false, extended: false, visits });
 
 export function sessionStatus(s: SessionData | null, now: number): SessionStatus {
   if (!s) return { kind: 'none' };
@@ -40,10 +42,13 @@ export function normalizeSession(s: SessionData, now: number): SessionData {
   return s;
 }
 
+/** いま、おとなが30分のばせるか。終わりの襲来がすんで、休憩しているあいだだけ */
+export const canExtend = (s: SessionData | null, now: number) => !!s?.ended && !s.extended && sessionStatus(s, now).kind === 'rest';
+
 export function parseSession(v: unknown): SessionData | null {
   if (!v || typeof v !== 'object') return null;
   const d = v as Record<string, unknown>;
   const ok = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;
   if (!ok(d.startedAt) || !ok(d.endsAt) || !ok(d.restUntil) || d.endsAt < d.startedAt || d.restUntil < d.endsAt) return null;
-  return { startedAt: d.startedAt, endsAt: d.endsAt, restUntil: d.restUntil, warned: d.warned === true, ended: d.ended === true, visits: parseVisits(d.visits) };
+  return { startedAt: d.startedAt, endsAt: d.endsAt, restUntil: d.restUntil, warned: d.warned === true, ended: d.ended === true, extended: d.extended === true, visits: parseVisits(d.visits) };
 }
