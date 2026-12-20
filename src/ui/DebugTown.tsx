@@ -34,9 +34,12 @@ export default function DebugTown({ sim, show }: { sim: ToyTownSim; show: boolea
         {(['INTRO', 'BOSS_INVASION', 'DEVASTATED'] as const).map((p) => <B key={p} id={p} on={() => sim.debugPhase(p)}>{p}</B>)}
         {(['BOSS_READY', 'BOSS_BATTLE', 'VICTORY_PARADE', 'PEACEFUL'] as const).map((p) => <B key={p} id={p} on={() => { maxAll(); sim.debugPhase(p); }}>{p}</B>)}
         {sim.battle && ([['attack', '攻撃'], ['counter', 'ボスの反撃'], ['ready', '必殺技の準備完了'], ['special', '必殺技']] as const).map(([k, n]) => <B key={k} id={`battle-${k}`} on={() => sim.debugBattle(k)}>{n}</B>)}
+        <B id="metal" on={() => { sim.metal = !sim.metal; tick((n) => n + 1); }}>メタル:{sim.metal ? 'on' : 'off'}（再戦・パレードの前に）</B>
+        {sim.prize && <B id="prize" on={() => tick((n) => n + 1)}>パレードのごほうび {sim.prize.amount}：{sim.prize.got ? '渡した' : 'まだ'}</B>}
         <B on={() => { maxAll(); sim.debugPhase('PEACEFUL'); useGame.getState().patchMap({ back: true }); sim.back = true; }}>休憩明けの再襲来</B>
       </Box>
       <Box name="事件・イベント">
+        {([['cat', 'ねこ'], ['dog', 'いぬ'], ['rascal', 'どろぼう']] as const).map(([k, n]) => <B key={k} id={`call-${k}`} on={() => sim.debugCaller(k)}>{n}を呼ぶ</B>)}
         {kinds.filter((k) => !['facility', 'roof'].includes(MAP.incidents[k]!.on)).map((k) => <B key={k} on={() => sim.raise(k)}>{k}</B>)}
         {kinds.filter((k) => MAP.incidents[k]!.prank).map((k) => <B key={`p-${k}`} on={() => sim.stage(k)}>いたずら:{k}</B>)}
       </Box>
