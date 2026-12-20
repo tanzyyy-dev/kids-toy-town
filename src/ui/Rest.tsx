@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { SessionStatus } from '../game/core/session';
 import { MAPS } from '../game/maps';
 import { useGame } from '../game/state/store';
+import { Extend } from './Extend';
 import { Boss } from './icons';
 import { mapArt } from './mapArt';
 
@@ -33,6 +34,7 @@ export function Rest({ status }: { status: SessionStatus & { kind: 'rest' } }) {
         <div className="naps" data-testid="naps">{Object.values(MAPS).map((d) => { const a = mapArt(d.id); return <figure key={d.id} style={{ background: a.color }}><a.Scene /><i>zzz</i><figcaption>{d.name}</figcaption></figure>; })}</div>
         <small>30分遊んだので、1時間の休憩中です。画面を閉じて大丈夫です。コインと施設は、そのまま残っています。</small>
       </div>
+      <Extend />
     </Frame>
   );
 }
