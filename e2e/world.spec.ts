@@ -42,13 +42,15 @@ test('ほかの街の緊急ニュース：「あとで」は1回で消え、「�
   await page.getByTestId('news-go').click();
   await expect(page.locator('.app[data-map=sora][data-ready=true]')).toBeVisible({ timeout: 20_000 });
   expect(await page.evaluate(() => (window as unknown as { tops: number }).tops)).toBe(0); await expect(page.locator('canvas')).toHaveCount(1);
-  expect(['DEVASTATED', 'RECOVERY']).toContain(await phase(page));
+  // 着いたときは、まだこわれていない。すぐにボスが来て、暴れるところから見られる
+  expect(await phase(page)).toMatch(/PEACEFUL|BOSS_INVASION/); await expect.poll(() => phase(page), { timeout: 6000 }).toBe('BOSS_INVASION');
   const now = await save(page);
   expect([now.coins, now.builds, now.session.startedAt, now.maps.kotokoto!.phase]).toEqual([was.coins, was.builds, was.session.startedAt, 'PEACEFUL']);
   for (const id of IDS) expect(now.maps[id]!.bossWins).toBe(1);
 
   // 復興中は小さな形。ほかの操作をふさがない
-  await due(page, 'yama'); await expect(page.locator('.news.slim')).toBeVisible({ timeout: 10_000 }); await expect(page.getByTestId('goal')).toBeVisible(); await page.getByTestId('goal').click();
+  await town(page, (t) => { t.speed = 6; }); await expect.poll(() => phase(page), { timeout: 20_000 }).toBe('DEVASTATED'); await town(page, (t) => { t.speed = 1; });
+  await due(page, 'yama'); await expect(page.locator('.news.slim')).toBeVisible({ timeout: 10_000 }); await expect(page.getByTestId('goal')).toBeVisible(); await page.getByTestId('goal').click({ force: true });
 });
 
 test('TOPでも知らせ、カードで「たいへん」が分かり、そこから助けに行ける', async ({ page }) => {

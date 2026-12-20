@@ -47,6 +47,11 @@ node scripts/screenshots.mjs <出力先>             # 主要な87場面を撮�
 - `wreck` に、`rescue` 以外の人の事件を入れない。助けに行く人がいなくなる。
 - 現在時刻は `clock.now()` だけを使う。遊ぶ時間と休憩は絶対時刻で計算する。
 - 全マップをクリアしたあとのボスの再襲来は、予定を `session.visits`（`core/visits.ts`）に持ち、`store.settleVisits` だけで街に反映する。いない街は記録だけを変え、動かさない。緊急ニュースは `claimAlert` で1つの襲来に1回だけ。30分の終わりの襲来とは別のもの（[SESSION_MANAGEMENT.md](docs/SESSION_MANAGEMENT.md#ワールドの再襲来)）。
+- いない街へのボスは、待っている印（`raid`）を付けるだけ。壊すのは、訪ねて現れてから。途中で離れたら、残り（`left`）から続ける。
+- 報酬や勝利は、演出の終わりではなく、決まった瞬間に保存する（頼んだ作業は `sim.request()`、勝利は `sim.win()`）。事件でないごほうびは `bridge.bonus(目印, 枚数)` で1回だけ。再戦・パレード中の移動の制限（`sim.locked`）で、保存の漏れをかくさない（[ARCHITECTURE.md](docs/ARCHITECTURE.md#報酬と状態の保存)）。
+- メタルボスは `systems/boss/metal.ts` と `economy.metal` の数字だけで変える。はじめての襲来と、30分の終わりの襲来には出さない。
+- 30分の延長（`store.extend`）は、休憩画面の「おうちの かたへ」だけから。1回の休憩につき1回を崩さない。
+- カメラは `view.yaw` で回す。街は回さない。画面のボタンは `.ui` の中に置き、2本指を使う場所に `touch-action: manipulation` を書かない。
 - フェーズの移り方は `core/phase.ts` だけで決める。
 - 声は `VoiceGuide`（`audio/voice.ts`）に任せる。`sim` からは `news` で出来事だけを伝える。時間だけで鳴る声や、休憩中に繰り返す声を足さない（[AUDIO_GENERATION.md](docs/AUDIO_GENERATION.md)）。
 - セーブは `store.mutate` を通す（ほかのタブの変更を消さないため）。報酬は事件のIDごとに1回だけ。

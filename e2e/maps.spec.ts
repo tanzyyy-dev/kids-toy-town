@@ -52,8 +52,9 @@ test('襲来や再戦の途中でも安全に出られ、開き直すとTOPか�
   await page.waitForFunction(() => '__debug' in window);
   await debug(page, 'maxAll()');
   await town(page, (t) => t.debugPhase('BOSS_BATTLE'));
+  // 再戦のあいだは、ボタンではTOPへ出られない。ページを閉じて開き直すのは、いつでもできる
+  await expect(page.getByTestId('to-top')).toHaveAttribute('aria-disabled', 'true');
   await page.waitForTimeout(1500);
-  await toTop(page);
   await page.goto('/?seed=1');
   await pick(page, 'minato');
   await expect.poll(() => phase(page)).toMatch(/RECOVERY|BOSS_READY|BOSS_BATTLE/);
@@ -85,7 +86,7 @@ test('TOPにいるあいだに30分たつと休憩になり、最後に遊んだ
   await toTop(page);
   await page.evaluate(() => (window as unknown as W).__clock.shift(30 * 60_000));
   await expect(page.getByTestId('rest')).toBeVisible();
-  await expect(page.locator('button')).toHaveCount(0);
+  await expect(page.locator('button:not([data-testid=adult])')).toHaveCount(0);
   expect((await save(page)).maps).toMatchObject({ minato: { phase: 'COOLDOWN' }, kotokoto: { phase: 'PEACEFUL' } });
   await page.goto('/?seed=1&map=kotokoto');
   await expect(page.getByTestId('rest')).toBeVisible();

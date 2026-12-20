@@ -17,8 +17,10 @@ test('休憩が明けると、平和なマップにボスがもう1回だけ来�
   expect(await phase(page)).toBe('PEACEFUL');
   await page.evaluate(setSpeed(4));
   await expect.poll(() => phase(page), { timeout: 60_000 }).toBe('BOSS_INVASION');
+  // 登場したところで開き直すと、同じ襲来の続きから。もう一度は来ない
   await page.reload(); await ready(page);
-  expect(['DEVASTATED', 'RECOVERY']).toContain(await phase(page));
+  expect(await phase(page)).toBe('BOSS_INVASION'); await page.evaluate(setSpeed(4));
+  await expect.poll(() => phase(page), { timeout: 30_000 }).toBe('DEVASTATED');
   const s = await snap(page);
   expect(s.levels).toEqual({ fire: 3, rescue: 3, works: 3, guard: 3 });
   expect(await page.evaluate('__game.getState().save.maps.minato.back')).toBe(false);

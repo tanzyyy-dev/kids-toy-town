@@ -14,6 +14,7 @@ test('画面からはみ出さず、ボタンは十分大きく、人を助け�
   await expect(page.getByTestId('goal')).toBeVisible();
   await page.waitForTimeout(700);
   for (const id of ['sound', 'settings', 'clock', 'coins', 'goal']) await inside(id, 48);
+  for (const id of ['turn-left', 'turn-right']) await inside(id, 42);
   await info.attach('town', { body: await page.screenshot(), contentType: 'image/png' });
   await tapThing(page, `inc:${(await snap(page)).goal!.id}`);
   await expect.poll(() => coins(page), { timeout: 20_000 }).toBe(110);

@@ -18,7 +18,7 @@ test('15分で予告、30分で終わりの襲来、休憩中は何もできず�
   // 3Dも操作もなく、開き直しても休憩のまま
   for (let i = 0; i < 2; i++) {
     await expect(page.locator('canvas')).toHaveCount(0);
-    await expect(page.locator('button')).toHaveCount(0);
+    await expect(page.locator('button:not([data-testid=adult])')).toHaveCount(0);
     await expect(page.getByTestId('rest-left')).toContainText(/あと (59|60)ふん/);
     await page.reload();
     await expect(page.getByTestId('rest')).toBeVisible();

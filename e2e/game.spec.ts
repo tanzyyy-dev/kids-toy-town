@@ -131,7 +131,7 @@ test('最初のタップまで音声を読まず、タップすると読み込�
   await page.waitForTimeout(800);
   expect(audio).toEqual([]);
   await tapThing(page, 'fountain');
-  await expect.poll(() => audio.filter((a) => a.startsWith('200') && !a.includes('voice/')).length).toBe(30);
+  await expect.poll(() => audio.filter((a) => a.startsWith('200') && !a.includes('voice/')).length).toBe(31);
   // 声は、このマップだけのものを先に読む。共通の声は、使うときに1つずつ
   expect(audio.filter((a) => a.includes('voice/')).every((a) => a.startsWith('200 voice/kotokoto/'))).toBe(true);
   expect(audio).toContain('200 bgm/town.mp3');
