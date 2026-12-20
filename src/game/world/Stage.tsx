@@ -17,6 +17,8 @@ const DAY_LENGTH = 260;
 export const view = {
   /** ピンチやホイールでの拡大と、ずらした量 */
   zoom: 1, panX: 0, panZ: 0,
+  /** 水平にまわした角度（ラジアン）。0 が、はじめの向き。たての傾きは変えない */
+  yaw: 0,
   /** 隣接建築エリアのワールド範囲（ないマップは null） */
   buildDef: null as BuildWorkDef | null,
   /** カメラが今見ているワールド中心座標（距離減衰や画面外判定に使う。ゲーム状態とは無関係） */
@@ -24,7 +26,7 @@ export const view = {
   /** デバッグ・案内用のカメラ基準ターゲット（null は通常の街中心） */
   anchor: null as 'town' | 'build' | 'all' | null,
   /** 街へもどる、1回きりのカメラの動き。さわったら、その場でやめる */
-  glide: null as { t: number; x: number; z: number; zoom: number; toX: number; toZ: number; toZoom: number } | null,
+  glide: null as { t: number; x: number; z: number; zoom: number; toX: number; toZ: number; toZoom: number; yaw: number; toYaw: number } | null,
   /** 再戦の見せ場へ、こちらから寄せたままか。さわって動かしたら、もう動かさない */
   auto: false,
   /** デバッグ用：時刻を固定する（0〜1） */
@@ -61,7 +63,19 @@ export function glideToTown() {
   glideTo(0, 0, 1);
   return true;
 }
-function glideTo(toX: number, toZ: number, toZoom: number) { view.glide = { t: 0, x: view.focusX, z: view.focusZ, zoom: view.zoom, toX, toZ, toZoom }; }
+/** toYaw を省くと、いまの向きのまま */
+function glideTo(toX: number, toZ: number, toZoom: number, toYaw = view.yaw) { view.glide = { t: 0, x: view.focusX, z: view.focusZ, zoom: view.zoom, toX, toZ, toZoom, yaw: view.yaw, toYaw }; }
+/** はじめの向きに、いちばん近い角度。何周していても、巻きもどさない */
+const front = () => Math.round(view.yaw / (Math.PI * 2)) * Math.PI * 2;
+/** はじめの位置・向き・大きさへもどす */
+export function resetView() { takeOver(); view.anchor = null; clearFocus(); glideTo(0, 0, 1, front()); }
+/** はじめの見え方から、動かしてあるか */
+export const isViewMoved = () => !view.glide && (Math.abs(view.yaw - front()) > 0.02 || Math.abs(view.zoom - 1) > 0.02 || Math.hypot(view.panX, view.panZ) > 0.3);
+/** 街のほうは動かさず、カメラだけを水平にまわす。時計まわりが正 */
+export function rotate(by: number) { takeOver(); view.yaw += by; }
+/** 回すボタン1回ぶん */
+export const TURN = Math.PI / 4;
+const clearFocus = () => { const g = useGame.getState(); if (g.focus) g.setFocus(null); };
 /** 再戦の見せ場。始まりに1回、ボスと車が入るところへ寄り、必殺技で少し引き、終わったら街へもどる */
 export function battleCamera(at: 'start' | 'finale' | 'end') {
   if (at !== 'start' && !view.auto) return;
@@ -69,7 +83,8 @@ export function battleCamera(at: 'start' | 'finale' | 'end') {
   if (g.focus) g.setFocus(null);
   view.anchor = null;
   if (at === 'end') { glideTo(0, 0, 1); view.auto = false; return; }
-  glideTo(x * 0.8, z * 0.8, at === 'start' ? 1.45 : finale.splash ? 1.15 : 1.2);
+  // ボスが山や建物にかくれないように、向きもはじめに戻す
+  glideTo(x * 0.8, z * 0.8, at === 'start' ? 1.45 : finale.splash ? 1.15 : 1.2, front());
   view.auto = true;
 }
 /** さわって動かし始めたら、こちらからはもう動かさない */
@@ -100,6 +115,7 @@ export function setCamMode(mode: CameraMode) {
     view.panX = 0;
     view.panZ = 0;
     view.zoom = 1;
+    view.yaw = front();
     view.anchor = null;
   }
   clampPan();
@@ -247,7 +263,7 @@ export function CameraRig() {
   const sim = useSim();
   const camera = useThree((s) => s.camera) as THREE.OrthographicCamera;
   const size = useThree((s) => s.size);
-  const st = useRef({ cx: 0, cz: 0, panX: 0, panZ: 0, zoom: 1, fit: 18, ready: false });
+  const st = useRef({ cx: 0, cz: 0, panX: 0, panZ: 0, zoom: 1, yaw: 0, fit: 18, ready: false });
   const still = useMemo(reducedMotion, []);
 
   useFrame((_, raw) => {
@@ -257,9 +273,10 @@ export function CameraRig() {
 
     const az = lerp(1.36, 0.62, wide);
     const el = lerp(0.86, 0.68, wide);
-    const right = V.set(Math.cos(az), 0, -Math.sin(az)).clone();
-    const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
-    const up = new THREE.Vector3().crossVectors(dir, right);
+    // 大きさと置き場所は、はじめの向きで決める。まわしても、街が大きくなったり小さくなったりしない
+    let right = V.set(Math.cos(az), 0, -Math.sin(az)).clone();
+    let dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+    let up = new THREE.Vector3().crossVectors(dir, right);
 
     // 基準スケールは常に既存タウンが見やすいサイズ（全体表示に固定して縮小しない）
     const hx = lerp(MAP.frame.x, TRAY.halfX + 0.6, wide), hz = lerp(MAP.frame.z, TRAY.halfZ + 0.6, wide);
@@ -288,7 +305,7 @@ export function CameraRig() {
     if (gl) {
       gl.t = still ? 1 : Math.min(1, gl.t + dt / GLIDE_SEC);
       const u = smooth(gl.t);
-      view.panX = lerp(gl.x, gl.toX, u); view.panZ = lerp(gl.z, gl.toZ, u); view.zoom = lerp(gl.zoom, gl.toZoom, u);
+      view.panX = lerp(gl.x, gl.toX, u); view.panZ = lerp(gl.z, gl.toZ, u); view.zoom = lerp(gl.zoom, gl.toZoom, u); view.yaw = lerp(gl.yaw, gl.toYaw, u);
       if (gl.t >= 1) view.glide = null;
     }
 
@@ -305,12 +322,14 @@ export function CameraRig() {
     s.panZ = damp(s.panZ, targetPanZ, rate * 1.4, dt || 0.016);
     s.fit = damp(s.fit, targetFit, rate, dt || 0.016);
     s.zoom = damp(s.zoom, targetZoom, rate, dt || 0.016);
+    s.yaw = damp(s.yaw, view.yaw, s.ready && !still ? 11 : 1e6, dt || 0.016);
     s.ready = true;
 
     view.focusX = s.cx + s.panX;
     view.focusZ = s.cz + s.panZ;
 
     const mid = (lo + hi) / 2 + (bottom - top) / 2 / s.fit * -1;
+    if (s.yaw) { const a = az + s.yaw; right = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)); dir = new THREE.Vector3(Math.sin(a) * Math.cos(el), Math.sin(el), Math.cos(a) * Math.cos(el)); up = new THREE.Vector3().crossVectors(dir, right); }
     const center = new THREE.Vector3(view.focusX, 0, view.focusZ).addScaledVector(up, mid * (1 / s.zoom));
     // どすん、と小さく揺れる。動きを減らす設定では揺らさない
     if (!still && sim.quake > 0.01) center.addScaledVector(up, Math.sin(now * 34) * sim.quake * 0.13).addScaledVector(right, Math.sin(now * 27) * sim.quake * 0.05);
@@ -328,8 +347,8 @@ export function CameraRig() {
 
 export function setZoom(z: number) {
   takeOver();
-  const minZ = view.buildDef ? 0.52 : 0.75;
-  view.zoom = clamp(z, minZ, 3);
+  // 横から見ると街がはみ出すので、どのマップでも全体が入るところまで引ける
+  view.zoom = clamp(z, 0.52, 3);
   clampPan();
 }
 export function pan(dx: number, dz: number) { takeOver(); view.panX += dx; view.panZ += dz; view.anchor = null; clampPan(); }

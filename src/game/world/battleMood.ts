@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { bossGlow } from '../models/materials';
+import { bossGlow, bossMetal } from '../models/materials';
 import type { ToyTownSim } from '../sim';
 import { clamp01, damp } from '../../utils/math';
 
@@ -10,6 +10,7 @@ import { clamp01, damp } from '../../utils/math';
  */
 export function reactBoss(sim: ToyTownSim, root: THREE.Object3D, memo: { weak?: number }, dt: number): boolean {
   const e = sim.encounter, b = e?.boss;
+  bossMetal.k.value = e?.metal ? 1 : 0; bossMetal.t.value = sim.time;
   if (!e || !b) { bossGlow.value = 0; return false; }
   const t = sim.time, fight = e.kind === 'battle' && !e.surrendered, f = b.flinch, hold = e.finishing ? 1 : 0;
   const weak = (memo.weak = damp(memo.weak ?? 0, fight && b.act !== 'walk' ? clamp01((e.power - 0.5) / 0.4) : 0, 3, dt));

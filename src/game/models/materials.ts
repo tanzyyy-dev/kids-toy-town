@@ -29,11 +29,22 @@ plastic.onBeforeCompile = patch;
 
 /** ボスの体だけの材質。攻撃が当たったとき、ふわっと明るくする（ほかの物まで光らせないために分ける） */
 export const bossGlow = { value: 0 };
+/** メタルボス。k: 0 いつもの体 … 1 ぴかぴかの銀色。t: 光のすじが、ゆっくり体を流れる時間 */
+export const bossMetal = { k: { value: 0 }, t: { value: 0 } };
 export const bossPlastic = shiny();
 bossPlastic.onBeforeCompile = (s) => {
   patch(s);
-  s.uniforms.uHit = bossGlow;
-  s.fragmentShader = s.fragmentShader.replace('uniform float uNight;', 'uniform float uNight;\nuniform float uHit;').replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, vec3(1.0, 0.93, 0.72), uHit);\n#include <opaque_fragment>');
+  s.uniforms.uHit = bossGlow; s.uniforms.uMetal = bossMetal.k; s.uniforms.uShine = bossMetal.t;
+  // 色のちがいは、銀の明るさのちがいとして残す。顔や模様が分からなくならないように
+  s.fragmentShader = s.fragmentShader
+    .replace('float roughnessFactor = vFx.y;', 'float roughnessFactor = mix(vFx.y, 0.2, uMetal);')
+    .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.82, uMetal);')
+    .replace('#include <color_fragment>', '#include <color_fragment>\n{ float g = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.94, 1.04) * smoothstep(-0.06, 0.62, g) * 1.15, uMetal); }')
+    .replace('#include <opaque_fragment>', `{ vec3 n = normalize(normal); float rim = pow(1.0 - clamp(n.z, 0.0, 1.0), 2.2);
+      float band = smoothstep(0.965, 1.0, sin((vViewPosition.y + vViewPosition.x * 0.6) * 0.55 + uShine * 1.5));
+      outgoingLight += uMetal * (vec3(0.5, 0.68, 0.95) * rim * 0.55 + vec3(0.9, 0.96, 1.0) * band * 0.5); }
+#include <opaque_fragment>`);
+  s.fragmentShader = s.fragmentShader.replace('uniform float uNight;', 'uniform float uNight;\nuniform float uHit;\nuniform float uMetal;\nuniform float uShine;').replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, vec3(1.0, 0.93, 0.72), uHit);\n#include <opaque_fragment>');
 };
 bossPlastic.customProgramCacheKey = () => 'boss';
 

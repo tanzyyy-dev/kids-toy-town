@@ -16,7 +16,7 @@ import { VIEW } from './mapView';
 import { Particles } from './Particles';
 import { PeopleLayer } from './PeopleLayer';
 import { PropLayer } from './PropLayer';
-import { CameraRig, Lights, pan, setZoom, stopGlide, view } from './Stage';
+import { CameraRig, Lights, pan, rotate, setZoom, stopGlide, view } from './Stage';
 import { Troubles } from './Troubles';
 import { VehicleLayer } from './VehicleLayer';
 
@@ -55,7 +55,9 @@ function Touch({
     const el = gl.domElement;
     const v = new THREE.Vector3();
     const ptr = new Map<number, { x: number; y: number }>();
-    let start: { x: number; y: number; t: number } | null = null, moved = false, pinch = 0;
+    let start: { x: number; y: number; t: number } | null = null, moved = false, turning = false;
+    /** 2本指の、前の位置。ひねりとピンチは、それぞれ少し動かしてから始める（片方だけのつもりの手ぶれで、もう片方が動かないように） */
+    let two: { gap: number; angle: number; twist: number; stretch: number; spins: boolean; zooms: boolean } | null = null;
 
     const pick = (px: number, py: number) => {
       const zoom = (camera as THREE.OrthographicCamera).zoom;
@@ -104,19 +106,31 @@ function Touch({
       sim.tapGround(v.x, v.z);
     };
     const pos = (e: PointerEvent) => { const r = el.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
-    const spread = () => { const [a, b] = [...ptr.values()]; return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; };
+    const fingers = () => { const [a, b] = [...ptr.values()] as [{ x: number; y: number }, { x: number; y: number }]; return { gap: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), angle: Math.atan2(b.y - a.y, b.x - a.x) }; };
     const down = (e: PointerEvent) => {
       onTouch();
       stopGlide();
       ptr.set(e.pointerId, pos(e));
-      if (ptr.size === 1) { start = { ...pos(e), t: performance.now() }; moved = false; } else { moved = true; pinch = spread(); }
+      turning = e.pointerType === 'mouse' && (e.button !== 0 || e.shiftKey);
+      // マウスを押したまま外へ出ても、動かしつづけられる
+      if (turning) { try { el.setPointerCapture(e.pointerId); } catch { /* もう離れている */ } }
+      if (ptr.size === 1) { start = { ...pos(e), t: performance.now() }; moved = turning; } else { moved = true; two = ptr.size === 2 ? { ...fingers(), twist: 0, stretch: 0, spins: false, zooms: false } : null; }
     };
     const move = (e: PointerEvent) => {
       const last = ptr.get(e.pointerId);
       if (!last) return;
       const now = pos(e);
       ptr.set(e.pointerId, now);
-      if (ptr.size === 2) { const s = spread(); if (pinch > 0) setZoom(view.zoom * (s / pinch)); pinch = s; return; }
+      if (ptr.size > 1) {
+        if (!two || ptr.size > 2) return;
+        const f = fingers(), by = Math.log(f.gap / two.gap), turn = Math.atan2(Math.sin(f.angle - two.angle), Math.cos(f.angle - two.angle));
+        two.gap = f.gap; two.angle = f.angle; two.stretch += by; two.twist += turn;
+        if (two.zooms) setZoom(view.zoom * Math.exp(by)); else two.zooms = Math.abs(two.stretch) > (two.spins ? 0.14 : 0.04);
+        // 指が近いほど角度はぶれやすいので、動いた長さで見る
+        if (two.spins) rotate(turn); else two.spins = Math.abs(two.twist) > (two.zooms ? 0.24 : 0.12) && Math.abs(two.twist) * f.gap > 14;
+        return;
+      }
+      if (turning) { rotate(-(now.x - last.x) * 0.007); return; }
       if (start && Math.hypot(now.x - start.x, now.y - start.y) > 14) moved = true;
       if (moved) {
         const cam = camera as THREE.OrthographicCamera;
@@ -129,16 +143,17 @@ function Touch({
     const up = (e: PointerEvent) => {
       const had = ptr.delete(e.pointerId);
       if (had && e.type === 'pointerup' && !moved && start && ptr.size === 0) { const p = pos(e); pick(p.x, p.y); }
-      pinch = 0;
+      two = null;
     };
     const wheel = (e: WheelEvent) => { e.preventDefault(); setZoom(view.zoom * Math.exp(-e.deltaY * 0.0016)); };
     el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move);
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('pointerleave', up);
-    el.addEventListener('wheel', wheel, { passive: false });
+    const menu = (e: Event) => e.preventDefault();
+    el.addEventListener('wheel', wheel, { passive: false }); el.addEventListener('contextmenu', menu);
     return () => {
       el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); el.removeEventListener('pointerleave', up);
-      el.removeEventListener('wheel', wheel);
+      el.removeEventListener('wheel', wheel); el.removeEventListener('contextmenu', menu);
     };
   }, [camera, gl, size, sim, build, onTouch]);
   useEffect(() => {
@@ -193,7 +208,7 @@ export function GameCanvas({
     annex.area = s ? { x0: s.offset[0] - s.tray.halfX - 2.1, x1: s.offset[0] + s.tray.halfX, z0: s.offset[1] - s.tray.halfZ, z1: s.offset[1] + s.tray.halfZ } : null;
   }, [build?.def]);
   useEffect(() => {
-    return () => { annex.area = null; view.buildDef = null; view.anchor = null; view.glide = null; view.auto = false; view.panX = 0; view.panZ = 0; view.zoom = 1; };
+    return () => { annex.area = null; view.buildDef = null; view.anchor = null; view.glide = null; view.auto = false; view.panX = 0; view.panZ = 0; view.zoom = 1; view.yaw = 0; };
   }, []);
   return (
     <Canvas

@@ -55,6 +55,9 @@ const Yamagoron: Face = ({ sleepy = false }) => (
 const FACES: Record<string, Face> = { kotokoto: Mokodon, minato: Takopon, sora: Sorapoppo, yama: Yamagoron };
 /** ボスの顔。何も書かなければ、いま遊んでいるマップのボス */
 export const Boss = ({ sleepy, map = MAP.id }: { sleepy?: boolean; map?: string }) => { const F = FACES[map]!; return <F sleepy={sleepy} />; };
+/** まわす矢印と、もとの眺めへもどる矢印 */
+export const Turn = ({ left }: { left?: boolean }) => <svg viewBox="0 0 40 40" className="ico" aria-hidden><g transform={left ? 'translate(40 0) scale(-1 1)' : undefined}><path d="M8 27a13.500 13.500 0 1 1 22.500 1" stroke="#3f8fe0" strokeWidth="5.500" strokeLinecap="round" fill="none" /><path d="M36.500 23.500L31 35l-10-7z" fill="#3f8fe0" stroke="#3f8fe0" strokeWidth="2" strokeLinejoin="round" /></g></svg>;
+export const Home = () => <svg viewBox="0 0 40 40" className="ico" aria-hidden><g stroke="#37a860" strokeWidth="4.500" strokeLinecap="round" fill="none"><path d="M5 13V8q0-3 3-3h5M27 5h5q3 0 3 3v5M35 27v5q0 3-3 3h-5M13 35H8q-3 0-3-3v-5" /></g><path d="M11 20.500L20 12l9 8.500h-2.500V28h-13v-7.500z" fill="#37a860" /></svg>;
 export const Arrow = () => <svg viewBox="0 0 40 40" className="ico" aria-hidden><path d="M5 15h14V6l17 14-17 14v-9H5z" fill="#43c46f" /></svg>;
 export const Close = () => <svg viewBox="0 0 40 40" className="ico" aria-hidden><path d="M11 11l18 18m0-18L11 29" stroke="currentColor" strokeWidth="6" strokeLinecap="round" /></svg>;
 export const Check = () => <svg viewBox="0 0 40 40" className="ico" aria-hidden><circle cx="20" cy="20" r="18" fill="#4fbf7a" /><path d="M11 20.5l6 6 12-13" stroke="#fff" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" fill="none" /></svg>;

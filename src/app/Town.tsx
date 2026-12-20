@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { audio, voice } from '../audio/engine';
-import { BATTLE_SFX } from '../audio/names';
+import { BATTLE_SFX, METAL_SFX } from '../audio/names';
 import { TownVoice } from '../audio/townVoice';
 import { worksForMap } from '../game/build';
 import { hasClearedBaseTowns, isBuildUnlocked, workSaveOf } from '../game/build/logic';
@@ -11,6 +11,7 @@ import type { Goal, ToyTownSim } from '../game/sim';
 import { useGame } from '../game/state/store';
 import { GameCanvas, type GameCanvasBuild } from '../game/world/GameCanvas';
 import { battleCamera, cameraDistTo, glideToTown, lookingAtTown, panToWorld, projectPoint, setCamMode } from '../game/world/Stage';
+import { followViewport } from './viewport';
 import { BuildPanel } from '../ui/BuildPanel';
 import { BuildWorldSign } from '../ui/BuildWorldSign';
 import { Hud } from '../ui/Hud';
@@ -42,6 +43,8 @@ export default function Town({ sim, covered, onEnd, onStale, onMap, onHelp, onRe
   const [buildToast, setBuildToast] = useState<number | null>(null);
   const [showBuildPanel, setShowBuildPanel] = useState(false);
   const pendingToastRef = useRef<number | null>(null);
+  const ui = useRef<HTMLDivElement>(null);
+  useEffect(() => followViewport(ui.current!), []);
 
   const mapWorks = worksForMap(MAP.id);
   const buildDef = unlocked && mapWorks.length > 0 ? mapWorks[0]! : null;
@@ -130,9 +133,10 @@ export default function Town({ sim, covered, onEnd, onStale, onMap, onHelp, onRe
   useEffect(() => {
     audio.enter(buildDef ? [...MAP.sfx, ...buildDef.sfx] : MAP.sfx, MAP.id);
     // 戦いの音は、再戦が近づいてから読む。はじめて入るときを重くしない
-    const arm = (p: ToyTownSim['phase']) => { if (p === 'BOSS_READY' || p === 'BOSS_BATTLE') audio.more(BATTLE_SFX); };
+    const arm = (p: ToyTownSim['phase']) => { if (p === 'BOSS_READY' || p === 'BOSS_BATTLE') audio.more(BATTLE_SFX); if (sim.metal && p !== 'PEACEFUL' && p !== 'VICTORY_PARADE') audio.more(METAL_SFX); };
+    const track = () => audio.setTrack(sim.shiny ? 'metal' : MAP.bgm[sim.mood]);
     arm(sim.phase);
-    audio.setTrack(MAP.bgm[sim.mood]);
+    track();
     const guide = new TownVoice(sim, MAP.voice, (id, o) => voice.say(id, o), () => voice.forget());
     guide.opened();
     const id = setInterval(() => { if (!document.hidden) guide.look(useGame.getState().panel !== 'none'); }, 500);
@@ -140,7 +144,7 @@ export default function Town({ sim, covered, onEnd, onStale, onMap, onHelp, onRe
       guide.event(e);
       if (e.type === 'sfx') audio.play(e.name, e.rate, e.volume);
       else if (e.type === 'news' && e.news.what === 'finale') battleCamera('finale');
-      else if (e.type === 'mood') audio.setTrack(MAP.bgm[e.mood]);
+      else if (e.type === 'mood') track();
       else if (e.type === 'wipe') setWipe((n) => n + 1);
       else if (e.type === 'facility') useGame.getState().openFacility(e.id);
       else if (e.type === 'phase') {
@@ -238,47 +242,50 @@ export default function Town({ sim, covered, onEnd, onStale, onMap, onHelp, onRe
   return (
     <main className="app" data-ready={ready && !covered} data-map={MAP.id}>
       <GameCanvas sim={sim} build={canvasBuild} onTouch={closePanels} onReady={onReady} />
-      <Hud sim={sim} onMap={onMap} onGoalFocus={onGoalFocus} />
-      {buildDef && (
-        <BuildWorldSign
-          def={buildDef}
-          hidden={panel !== 'none' || showBuildPanel || isBossPhase(phase)}
-          onTapSign={onTapBuildSite}
-          onTapEdge={() => focusBuildSite(true)}
-        />
-      )}
-      {buildDef && showBuildPanel && panel === 'none' && (
-        <BuildPanel
-          def={buildDef}
-          onClose={() => setShowBuildPanel(false)}
-          onLotBought={() => { audio.play('blocksnap', 0.9, 0.8); }}
-        />
-      )}
-      {panel === 'facility' && <Suspense fallback={null}><FacilityPanel onBuy={onBuy} /></Suspense>}
-      {panel === 'settings' && <Settings />}
-      {notice && <div className="notice" role="status" data-testid="notice"><span><Boss /></span><b>もうすこししたら<br />おやすみの じかん</b></div>}
-      {buildToast !== null && !isBossPhase(phase) && (
-        <button
-          className="notice bdone-toast"
-          role="status"
-          data-testid="build-complete-toast"
-          onClick={() => { setBuildToast(null); focusBuildSite(true); }}
-        >
-          <span><Blocks /></span><b>できたよ！ みにいこう！</b>
-        </button>
-      )}
-      {unlockedToast && (!isBossPhase(phase) || phase === 'VICTORY_PARADE') && (
-        <div className="notice bunlock-toast" role="status" data-testid="build-unlocked-toast">
-          <span><Star on /></span><b>みんなの まちが へいわになったね！<br />こんどは なにか つくってみよう！</b>
-        </div>
-      )}
-      {world && (
-        <WorldNews
-          live={MAP.id} slim={phase === 'DEVASTATED' || phase === 'RECOVERY'} calm={3500} onGo={onHelp}
-          off={phase !== 'PEACEFUL' && phase !== 'DEVASTATED' && phase !== 'RECOVERY'}
-          hold={covered || panel !== 'none' || notice || buildToast !== null || unlockedToast}
-        />
-      )}
+      {/* 3Dの街と、上に重ねる画面を分ける。こちらだけを、見えている範囲に合わせる */}
+      <div className="ui" ref={ui}>
+        <Hud sim={sim} onMap={onMap} onGoalFocus={onGoalFocus} />
+        {buildDef && (
+          <BuildWorldSign
+            def={buildDef}
+            hidden={panel !== 'none' || showBuildPanel || isBossPhase(phase)}
+            onTapSign={onTapBuildSite}
+            onTapEdge={() => focusBuildSite(true)}
+          />
+        )}
+        {buildDef && showBuildPanel && panel === 'none' && (
+          <BuildPanel
+            def={buildDef}
+            onClose={() => setShowBuildPanel(false)}
+            onLotBought={() => { audio.play('blocksnap', 0.9, 0.8); }}
+          />
+        )}
+        {panel === 'facility' && <Suspense fallback={null}><FacilityPanel onBuy={onBuy} /></Suspense>}
+        {panel === 'settings' && <Settings />}
+        {notice && <div className="notice" role="status" data-testid="notice"><span><Boss /></span><b>もうすこししたら<br />おやすみの じかん</b></div>}
+        {buildToast !== null && !isBossPhase(phase) && (
+          <button
+            className="notice bdone-toast"
+            role="status"
+            data-testid="build-complete-toast"
+            onClick={() => { setBuildToast(null); focusBuildSite(true); }}
+          >
+            <span><Blocks /></span><b>できたよ！ みにいこう！</b>
+          </button>
+        )}
+        {unlockedToast && (!isBossPhase(phase) || phase === 'VICTORY_PARADE') && (
+          <div className="notice bunlock-toast" role="status" data-testid="build-unlocked-toast">
+            <span><Star on /></span><b>みんなの まちが へいわになったね！<br />こんどは なにか つくってみよう！</b>
+          </div>
+        )}
+        {world && (
+          <WorldNews
+            live={MAP.id} slim={phase === 'DEVASTATED' || phase === 'RECOVERY'} calm={3500} onGo={onHelp}
+            off={phase !== 'PEACEFUL' && phase !== 'DEVASTATED' && phase !== 'RECOVERY'}
+            hold={covered || panel !== 'none' || notice || buildToast !== null || unlockedToast}
+          />
+        )}
+      </div>
       {wipe > 0 && <div key={wipe} className="wipe" aria-hidden><i /></div>}
     </main>
   );

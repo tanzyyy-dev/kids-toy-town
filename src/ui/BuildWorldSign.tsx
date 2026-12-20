@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { blocksUpToStage, stageProgress, workSaveOf } from '../game/build/logic';
 import type { BuildWorkDef } from '../game/build/types';
 import { useGame } from '../game/state/store';
+import { toUi } from '../app/viewport';
 import { projectPoint } from '../game/world/Stage';
 import { Blocks, Star } from './icons';
 
@@ -49,8 +50,9 @@ export function BuildWorldSign({
         return;
       }
       // 見えているかどうかは土地のまんなかで決める。背の高い作品でも、現場が見えているのに「あっち」と出さない
-      const p = projectPoint(ox, 1, oz), top = projectPoint(ox, anchorY, oz);
-      if (!p || !top) return;
+      const a = projectPoint(ox, 1, oz), b = projectPoint(ox, anchorY, oz);
+      if (!a || !b) return;
+      const p = toUi(a), top = toUi(b);
 
       const onScreen = p.x >= 56 && p.x <= p.w - 56 && p.y >= 76 && p.y <= p.h - 90;
       if (onScreen) {
@@ -65,8 +67,9 @@ export function BuildWorldSign({
           lastKey = key;
         }
       } else {
-        const ex = Math.round(Math.max(46, Math.min(p.w - 46, p.x)));
         const ey = Math.round(Math.max(108, Math.min(p.h - 118, p.y)));
+        // 右のまんなかには、カメラのボタンがある
+        const ex = Math.round(Math.max(46, Math.min(p.w - (Math.abs(ey - p.h / 2) < 118 ? 116 : 46), p.x)));
         // 画面のまんなかから見た向き
         const dx = p.x / p.w - 0.5;
         const dy = p.y / p.h - 0.5;

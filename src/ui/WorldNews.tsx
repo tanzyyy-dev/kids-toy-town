@@ -25,6 +25,7 @@ export function WorldNews({ live, off, hold, slim, calm, onGo }: {
   onGo: (id: string) => void;
 }) {
   const [map, setMap] = useState<string | null>(null);
+  const metal = useGame((s) => !!map && s.save.maps[map]?.raid === 'metal');
   const now = useRef(map), wait = off || hold;
   now.current = wait ? null : map;
   useEffect(() => { audio.more(WORLD_SFX); }, []);
@@ -39,18 +40,18 @@ export function WorldNews({ live, off, hold, slim, calm, onGo }: {
       setMap(to); now.current = to;
       audio.play('alert', 1, slim ? 0.6 : 1);
       const still = () => now.current === to;
-      voice.say(MAPS[to]!.voice.alert, { still }); voice.say('common/alert-wait', { still });
+      voice.say(MAPS[to]!.voice.alert, { still }); voice.say(useGame.getState().save.maps[to]?.raid === 'metal' ? 'common/metal' : 'common/alert-wait', { still });
     }, 400);
     return () => clearInterval(id);
   }, [wait, map, live, slim, calm]);
   if (!map || wait) return null;
   const a = mapArt(map), { name } = MAPS[map]!;
   return (
-    <section className={`panel news ${slim ? 'slim' : ''}`} role="alert" data-testid="news" data-map={map} style={{ '--c': a.color, '--d': a.dark, '--sky': a.sky } as React.CSSProperties}>
+    <section className={`panel news ${slim ? 'slim' : ''} ${metal ? 'shiny' : ''}`} role="alert" data-testid="news" data-map={map} data-metal={metal} style={{ '--c': a.color, '--d': a.dark, '--sky': a.sky } as React.CSSProperties}>
       <h2><i><Siren /></i>きんきゅうニュース！<i><Siren /></i></h2>
       <div className="news-body">
         <span className="news-pic" aria-hidden><a.Scene /><i><Boss map={map} /></i></span>
-        <p><b>{name}に</b><br />かいじゅうが きたよ！</p>
+        <p><b>{name}に</b><br />{metal ? 'メタルかいじゅうが きたよ！' : 'かいじゅうが きたよ！'}</p>
       </div>
       <div className="news-do">
         <button className="btn news-later" data-testid="news-later" onClick={() => { audio.play('tap'); setMap(null); }}>あとで いく</button>

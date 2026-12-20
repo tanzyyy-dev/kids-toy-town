@@ -40,7 +40,8 @@ function Game() {
     if (busy.current) return;
     const g = useGame.getState(), direct = !!now.current;
     // 街にいるあいだの時間切れは、その街の終わりの演出に任せる
-    if (direct) { if (g.session().kind !== 'play') return; } else g.endSession();
+    // 再戦・必殺技・パレードの途中でも、移らない
+    if (direct) { if (g.session().kind !== 'play' || now.current!.locked) return; } else g.endSession();
     if (g.session().kind === 'rest') return;
     busy.current = true; since.current = performance.now();
     const depart = () => { audio.play('engine', 1.1, 0.6); audio.setTrack(null); voice.enter('town'); voice.say(help ? 'common/alert-go' : 'common/go'); };
@@ -63,8 +64,8 @@ function Game() {
     await wait(COVER_OUT);
     setCover(null); busy.current = false;
   }, []);
-  const onMap = useCallback(async () => {
-    if (busy.current) return;
+  const onMap = useCallback(async (force?: boolean) => {
+    if (busy.current || (now.current?.locked && force !== true)) return;
     busy.current = true;
     setCover({ to: null, out: false });
     await wait(COVER_IN);
@@ -81,7 +82,7 @@ function Game() {
 
   // デバッグ用：?map=minato で、TOPを通らずに始める
   useEffect(() => { const id = param('map'); if (id) void go(id); }, [go]);
-  const jump = useCallback(async (id: string | null) => { if (now.current) await onMap(); if (id) await go(id); }, [go, onMap]);
+  const jump = useCallback(async (id: string | null) => { if (now.current) await onMap(true); if (id) await go(id); }, [go, onMap]);
   useEffect(() => { if (__DEBUG_TOOLS__) Object.assign(window, { __go: (id: string | null) => void jump(id) }); }, [jump]);
   return (
     <>

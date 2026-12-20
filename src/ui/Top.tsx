@@ -20,6 +20,8 @@ type Stage = 'new' | 'repair' | 'grow' | 'won' | 'peace' | 'alarm' | 'fixing' | 
 /** カードに出す、いまの進み具合。world は、全マップをクリアしたあと */
 export function stageOf(m: MapSave, world = false): Stage {
   if (!m.played) return 'new';
+  // ボスが来て、助けを待っている。着いてから暴れはじめるので、街はまだ壊れていない
+  if (m.raid) return 'alarm';
   if (m.phase === 'PEACEFUL' || m.phase === 'VICTORY_PARADE') return 'peace';
   if (world) return m.phase === 'RECOVERY' ? 'fixing' : m.phase === 'BOSS_READY' || m.phase === 'BOSS_BATTLE' ? 'duel' : 'alarm';
   if (m.bossWins) return 'won';
@@ -29,7 +31,7 @@ function Badge({ map, m, world }: { map: string; m: MapSave; world: boolean }) {
   const s = stageOf(m, world);
   const [icon, text] = { new: [<Star key="i" on />, 'はじめて'], repair: [<Wrench key="i" />, 'なおしている とちゅう'], grow: [<House key="i" />, 'しせつが そだっている'], won: [<Boss key="i" map={map} sleepy />, 'おいかえした'], peace: [<Help key="i" />, 'へいわ'],
     alarm: [<Siren key="i" />, 'たいへん！'], fixing: [<Wrench key="i" />, 'ふっこうちゅう'], duel: [<Boss key="i" map={map} />, 'たいけつ！'] }[s] as [React.ReactElement, string];
-  return <span className="badge" data-stage={s}><i>{icon}{(s === 'alarm' || s === 'fixing' || s === 'duel') && <em><Star on /></em>}</i><span>{text}</span></span>;
+  return <span className="badge" data-stage={s} data-metal={m.raid === 'metal'}><i>{icon}{(s === 'alarm' || s === 'fixing' || s === 'duel') && <em><Star on /></em>}</i><span>{text}</span></span>;
 }
 /** 建築エリアの状態バッジ（完成前に作品の正体や名前は出さない） */
 function BuildBadge({ mapId, save }: { mapId: string; save: SaveData }) {
